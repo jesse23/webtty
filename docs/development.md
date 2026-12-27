@@ -1,6 +1,8 @@
 # Live Spec Driven Development
 
-A lightweight development process using a single living SPEC per module and Architecture Decision Records (ADRs)
+A lightweight development process using a single living SPEC per module and Architecture Decision Records (ADRs).
+
+This guide is authoritative for process; skills supply document structure.
 
 ---
 
@@ -10,14 +12,16 @@ Two document types, two purposes:
 
 | Document | Purpose | Lifecycle |
 |----------|---------|-----------|
-| **SPEC** | Living architecture document + feature tracker for progress | Created once, updated continuously |
-| **ADR** | Individual architectural or technology decision record | Created per decision, updated as needed |
+| **SPEC** | Describes what a module does and how it is built, and tracks its features | Created once, updated continuously |
+| **ADR** | One decision and its implementation design | Created per change, revised in place |
 
-**When to write a SPEC**: New module, new repo-level concern, or any initiative that needs a living architecture overview. A SPEC is not triggered by a count of ADRs — it represents a module or flow you want to track over time.
+**When to write a SPEC**: A new module, or a repo-level concern that needs a living overview. One SPEC per module or concern.
 
-**When to write an ADR**: Any architectural or technology decision — even if the answer seems obvious. ADRs are the atomic unit that drives incremental development. Recording "obvious" decisions prevents future re-evaluation and makes onboarding faster.
+**When to write an ADR**: A change that involves an architectural or technology decision. Each ADR is context for the next one: prior architecture, tech debt and caveats.
 
-**When to write neither**: Bug fixes, minor version upgrades, routine maintenance, implementation details.
+**When to write neither**: Bug fixes, minor upgrades, routine maintenance, implementation details.
+
+> **Reference SPECs** record existing or external state: a convention, an inspection, a third-party protocol, another repository. Mark one with `**Kind**: Reference` under the title. It has no Features table and no ADRs, and uses any structure that fits.
 
 ---
 
@@ -36,74 +40,50 @@ docs/
     └── {seq}.{spec-title}.{adr-title}.md
 ```
 
-**Sequencing**: ADR numbers are 3-digit, sequential across the entire repo, starting at `001`. They do not reset per SPEC — a single global sequence avoids conflicts when multiple SPECs produce ADRs simultaneously.
+**Sequencing**: ADR numbers are 3-digit and sequential across the entire repo, starting at `001`. A new ADR takes the highest number + 1. Never renumber.
 
-**SPEC-title prefix**: The SPEC name embedded in each ADR filename is the modularization axis. It enables filtering by scope (`ls adrs/*.server.*`) and makes ownership clear at a glance.
+**SPEC-title prefix**: The SPEC name in each ADR filename makes it possible to filter by scope (`ls docs/adrs/*.server.*`).
 
----
-
-## SPEC Guidelines
-
-- Use the **`create-live-spec`** skill to generate SPECs.
-- SPECs have no ID — they're living documents, not versioned artifacts
-- Update `Last Updated` and the Features table whenever an ADR is accepted or a feature ships
-- One SPEC per module or repo-level concept — don't combine unrelated topics. Or one SPEC to a given repo level flow or mechanism
+**Referring to an ADR**: `ADR 077`, everywhere: documents, code comments, test names, commits and PRs.
 
 ---
 
-## ADR Guidelines
+## Keeping Decisions Current
 
-- Use the **`architecture-decision-records`** skill to generate or verify ADRs.
-- ADRs are the atomic unit of incremental implementation — one work per ADR
-- Include Considered Options when meaningful alternatives exist, but don't force it if the decision is straightforward
-- ADRs can be updated (git history preserves the evolution) — if a decision fundamentally changes, write a new ADR and mark the old one `Superseded`
-- Rejected decisions can be revised into a new Proposed ADR with better options, if the team decides to pursue the topic further
-- Related Decisions is optional — include only when ADRs are genuinely related.
+- **Revise in place.** A follow-up that corrects, extends or reverses a decision edits that ADR until it reads as the current state. Don't add a second ADR for the same decision. A replaced approach becomes a one- or two-sentence rejected Considered Option. Git holds the history.
+- **No amendment overlays.** No "Amends" or "Amended by" markers, no Update or Addendum sections, no strikethrough.
+- **Headers.** `Date` is the original decision date and never changes.
+- **SPECs follow.** The same PR updates the affected SPEC sections, its Features table and `Last Updated`. A Features row states the current state in at most three sentences.
 
----
+ADRs written before this rule can keep their form. Bring one up to date when its decision next changes.
 
-## Status Lifecycle
-
-```
-Proposed → Accepted → (Implemented via Features table in SPEC)
-    ↓           ↓
- Rejected   Superseded
-    ↓
- Proposed (revised with better options, if pursuing the topic further)
-```
-
-| Status | Meaning | Who Transitions |
-|--------|---------|-----------------|
-| **Proposed** | Under review, not yet agreed upon | Author creates |
-| **Accepted** | Team agreed, ready to implement | Reviewer approves MR |
-| **Superseded** | Replaced by a newer ADR (must link to it) | Author of replacement ADR / new MR |
-| **Rejected** | Decision was not adopted | Reviewer rejects MR; author creates a doc MR to put a new Proposed ADR if needed |
-
-**Acceptance criteria**: SPEC author + 1 reviewer approve the MR containing the ADR.
+| Status | Meaning |
+|--------|---------|
+| **Proposed** | Under review, not decided yet |
+| **Accepted** | Decided; merged with the change or ready to implement |
+| **Rejected** | Not adopted; kept so that it isn't explored again |
 
 ---
 
-## MR Workflow
+## Writing SPECs and ADRs
 
-### Submitting a SPEC or ADR
+- Follow the structure of the existing files. The `create-live-spec` skill in `docs/skills/` has the SPEC template.
+- State the current decision in the present tense, each fact once.
+- Leave out drafts, fix rounds and the conversation that led to a decision.
+- Measurements that justify a decision stay, with date and method. Run logs and screenshots go in the PR.
+- No local paths. Code only where it is the contract, kept short.
+- Include Considered Options when meaningful alternatives exist, and Related Decisions when ADRs are genuinely related.
+- A document that digests external material (a third-party document, protocol or another repository) ends with `## Sources`: one link per source, plus "retrieved YYYY-MM-DD" when it changes over time, and code as a permalink. Label our own analysis as ours.
 
-Bundle the ADR (and SPEC updates) in the same MR as the implementation:
+---
 
-1. Include the ADR file(s) in the same MR as the implementation code
-2. Mark the ADR status as `Accepted` directly (since the MR proves the decision)
-3. Update the SPEC's Features table (`⬜` → `✅`) in the same MR
-4. Reviewer approves code + decision together
+## PR Workflow
 
-If a developer wants to propose a SPEC or ADR independently first, they can submit a separate MR for it without having implementation ready.
-
-### MR Template Checklist (recommended)
-
-```markdown
-## Decision Documentation
-- [ ] Does this MR introduce a new architectural decision? If yes, include an ADR.
-- [ ] Does this MR implement an existing ADR? If yes, link it below.
-- [ ] ADR link: {url}
-```
+1. Put the ADR and SPEC updates in the same PR as the implementation. A SPEC or ADR can also be proposed on its own first.
+2. Mark the ADR `Accepted`, since merging the PR is the decision.
+3. Tick the feature in the SPEC's Features table (`⬜` → `✅`).
+4. Title the PR as a Conventional Commit, `type(scope): description`, and fill in every section of the PR template. Keep the description to what and why; the diff and the ADR carry the detail.
+5. The reviewer approves code and decision together.
 
 ---
 
@@ -111,12 +91,13 @@ If a developer wants to propose a SPEC or ADR independently first, they can subm
 
 | Scenario | Action |
 |----------|--------|
-| New module or repo-level concern | Write a **SPEC** in `docs/specs/`, then ADRs for each decision |
-| New incremental change you decide to make | Write an **ADR** in `docs/adrs/` + link from spec |
-| Implement a decided feature | Update SPEC's Features table `⬜` → `✅` |
-| Change a previous decision | New ADR with `Superseded` status + update old ADR's status |
-| Reject a considered approach | Revise into a new Proposed ADR with better options, if pursuing the topic further |
-| Bug fix, config change, or routine update | Just write code — no spec or ADR needed |
+| New module or repo-level concern | Write a **SPEC** in `docs/specs/`, then ADRs for its decisions |
+| New change that involves a decision | Write an **ADR** in `docs/adrs/` and update the SPEC |
+| Implement an accepted decision | Tick it in the SPEC's Features table |
+| Change or reverse an earlier decision | Edit its ADR in place |
+| Reject an approach | Record it as a rejected Considered Option, or set the ADR's status to `Rejected` |
+| Document existing or external state | Write a reference SPEC |
+| Bug fix, config change or routine update | Just write code, no SPEC or ADR needed |
 
 ---
 
@@ -124,8 +105,8 @@ If a developer wants to propose a SPEC or ADR independently first, they can subm
 
 | Anti-Pattern | Why It's Bad | Prevention |
 |---|---|---|
-| **Over-documentation** | Not every code change needs an ADR — process becomes a tax | Write ADRs for architectural/technology decisions, not implementation details |
-| **Orphaned ADRs** | ADRs that are never updated after implementation | Tie "Done?" in the SPEC to actual implementation MRs |
-| **ADR-as-permission** | Process gates implementation instead of recording decisions | If the team agrees in a call, write the ADR after — don't block shipping |
-| **Stale SPECs** | Living doc that nobody updates is worse than no doc | Assign an owner per SPEC; review at sprint boundaries |
-| **Skipping rejected decisions** | Future engineers will re-explore the same dead ends | Revise it back to Proposed ADR if needed |
+| **Over-documentation** | Not every code change needs an ADR; the process becomes a tax | Write ADRs for decisions, not implementation details |
+| **Orphaned ADRs** | ADRs that are never updated after implementation | Update the ADR in the PR that changes its decision |
+| **ADR-as-permission** | Process gates implementation instead of recording decisions | Bundle the ADR with the code; don't block shipping |
+| **Stale SPECs** | A living doc that nobody updates is worse than no doc | Update the SPEC in the same PR as the change |
+| **Skipping rejected decisions** | The same dead ends get explored again | Keep them as rejected options or ADRs |
