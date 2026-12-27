@@ -30,7 +30,7 @@ afterAll(() => h.stop());
 beforeEach(() => h.reset());
 
 describe('routes golden — server', () => {
-  test('OPTIONS on any path is 204 with CORS and no body', async () => {
+  test('OPTIONS on any path is 204 with no body', async () => {
     for (const url of ['/', '/api/sessions', '/nowhere']) {
       expect(await call('OPTIONS', url)).toEqual({ status: 204, headers: plain(0), body: '' });
     }

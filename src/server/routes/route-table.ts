@@ -3,6 +3,7 @@
 // first match wins, so precedence is unchanged.
 import type http from 'node:http';
 import type { Config } from '../../config';
+import { createRequestGate } from '../http/request-gate';
 import { sendText } from '../http/respond';
 import { ANY_PATH, createRouter, type Route } from '../http/router';
 import type { SessionStore } from '../sessions/session-store';
@@ -18,7 +19,7 @@ import { sessionRoutes } from './session-routes';
 /** Everything the routes need from the composition root. */
 export interface RouteDeps {
   store: SessionStore;
-  /** Called per request (`/api/config`) and per command (`/execute`), never cached. */
+  /** Called per request that needs it (`/api/config`, the request gate) and per `/execute`, never cached. */
   loadConfig: () => Config;
   /** The wasm served at `/ghostty-vt-small.wasm`. */
   wasmPath: string;
@@ -30,11 +31,19 @@ export interface RouteDeps {
   spawn?: SpawnFn;
 }
 
-/** The CORS preflight: `204` with no body on any path. */
+/**
+ * The CORS preflight: `204` with no body on any path. The gate has refused unknown origins by
+ * now, so a browser asking whether a public page may reach this private address gets a yes.
+ */
 const preflight: Route = {
   method: 'OPTIONS',
   path: ANY_PATH,
-  handle: ({ res }) => sendText(res, 204),
+  handle: ({ req, res }) => {
+    if (req.headers.origin && req.headers['access-control-request-private-network'] === 'true') {
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    }
+    sendText(res, 204);
+  },
 };
 
 /** Every route, in the old if-chain's order. Unmatched requests end in the router's 404. */
@@ -52,9 +61,9 @@ export function createRouteTable(deps: RouteDeps): Route[] {
   ];
 }
 
-/** The server's request handler: the route table behind the router. */
+/** The server's request handler: the route table behind the request gate and the router. */
 export function createRequestHandler(
   deps: RouteDeps,
 ): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
-  return createRouter(createRouteTable(deps));
+  return createRouter(createRouteTable(deps), createRequestGate(deps.loadConfig));
 }

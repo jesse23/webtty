@@ -41,6 +41,7 @@ export const DEFAULT_KEYBOARD_BINDINGS: KeyboardBinding[] = [];
 export const DEFAULT_CONFIG: Config = {
   port: 2346,
   host: '127.0.0.1',
+  allowedOrigins: [],
   shell: defaultShell(),
   term: 'xterm-256color',
   colorTerm: 'truecolor',

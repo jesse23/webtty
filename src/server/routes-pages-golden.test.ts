@@ -100,7 +100,7 @@ describe('routes golden — static assets', () => {
       const reply = await rawGet(raw);
       expect(reply.status).toBe(404);
       expect(reply.body).toBe('Not Found');
-      expect(reply.headers['access-control-allow-origin']).toBe('*');
+      expect(reply.headers.vary).toBe('Origin');
     }
   });
 
@@ -120,7 +120,7 @@ describe('routes golden — static assets', () => {
     expect((await call('POST', '/ghostty-vt-small.wasm')).status).toBe(200);
   });
 
-  test('unknown paths and unsupported methods are 404 with CORS', async () => {
+  test('unknown paths and unsupported methods are 404', async () => {
     for (const [method, url] of [
       ['GET', '/unknown'],
       ['GET', '/api'],

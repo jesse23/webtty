@@ -1,6 +1,6 @@
 # SPEC: Config
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -91,6 +91,7 @@ spawn PTY with fresh: shell, term, colorTerm, scrollback
 - **Env overrides**: `PORT` overrides `config.port` at runtime. Applied after file load, never written back.
 - **Hot config reload**:
   - `port` / `host` — locked at startup (server socket already bound; restart required).
+  - `allowedOrigins` — re-read by each request that needs it; an edit applies at once.
   - `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollback`, `scrollbackLines`, `theme`, `copyOnSelect`, `rightClickBehavior`, `clipboardWrite`, `bellTitle`, `desktopNotifications`, `mouseScrollSpeed`, `padding`, `keyboardBindings` — re-read on every tab reload. `cursorStyle` and `cursorStyleBlink` set the terminal's default cursor; apps override it at runtime via DECSCUSR (mode 12 is ignored, as in Ghostty with `cursor-style-blink` set), and DECSCUSR 0 or a reset restores it.
   - `shell`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
   - An already-running session is never affected mid-flight.
@@ -104,6 +105,7 @@ All keys are optional — omit any key to use the default value.
 |-----|------|---------|-------------|
 | `port` | number | `2346` | HTTP listen port; env `PORT` takes precedence |
 | `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access |
+| `allowedOrigins` | string[] | `[]` | Web origins outside this machine that may use the server, such as `"https://app.example.com"`. Loopback origins (`http://localhost:3000`) and the page's own IP address need no entry. Add one when webtty is reached by a DNS name (a proxy, a tunnel, `http://mybox.local:2346`) or used by a web app on another host. Each entry is an exact `scheme://host[:port]` with no path or trailing slash; `"*"`, wildcards, `"null"` and other invalid entries are dropped. Never sent to the client. See [ADR 071](../adrs/071.server.request-origin-checks.md). |
 | `shell` | string | `$SHELL` / `%COMSPEC%` | Shell for new sessions |
 | `term` | string | `"xterm-256color"` | `$TERM` env var passed to the shell. Fixed to `xterm-256color` — the PTY child talks to webtty, not to the parent terminal. See [ADR 016](../adrs/016.config.term-default.md). |
 | `colorTerm` | string | `"truecolor"` | `$COLORTERM` env var passed to the shell |
@@ -227,6 +229,7 @@ All theme keys are optional; omitted keys fall back to the Campbell (Windows Ter
 
 | Feature | Description | ADR | Done? |
 |---------|-------------|-----|-------|
+| Allowed origins | `allowedOrigins` (default `[]`) lists the web origins outside this machine that may use the server; exact origins only, applied without a restart | [ADR 071](../adrs/071.server.request-origin-checks.md) | ✅ |
 | Config lifecycle | First-run write, merge with defaults, env overrides, hot-reload on tab reload | [ADR 008](../adrs/008.webtty.config.md) | ✅ |
 | Server settings | `port`, `host` — locked at startup; `shell`, `term`, `colorTerm` — applied per new PTY. `term` defaults to `xterm-256color` (not inherited from parent process) | [ADR 008](../adrs/008.webtty.config.md), [ADR 016](../adrs/016.config.term-default.md) | ✅ |
 | Terminal appearance | `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollback`, `theme` — re-read on tab reload | [ADR 008](../adrs/008.webtty.config.md) | ✅ |

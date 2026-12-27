@@ -1,8 +1,9 @@
 // A small ordered HTTP router: a list of (method, path, handler) routes where the first match
-// wins, CORS on every response and a plain 404 when nothing matches (ADR 062). A utility; the
+// wins, behind the request gate (ADR 071), and a plain 404 when nothing matches (ADR 062). A utility; the
 // webtty routes themselves are listed in routes/route-table.ts.
 import type http from 'node:http';
-import { sendNotFound, setCors } from './respond';
+import type { RequestGate } from './request-gate';
+import { sendForbidden, sendNotFound, setCors } from './respond';
 
 /** What a matched route's handler receives. */
 export interface RouteContext {
@@ -45,17 +46,22 @@ export function matchRoute(
 }
 
 /**
- * Builds the request handler for `routes`. The URL is parsed before anything is written (a
- * malformed Host header rejects with no headers set), then the CORS headers, then the first
- * matching route runs; with no match the reply is `404 Not Found`.
+ * Builds the request handler for `routes`. The gate runs first: a request it refuses gets a
+ * 403 with no CORS headers and reaches no route. Then the URL is parsed, the CORS headers are
+ * set and the first matching route runs; with no match the reply is `404 Not Found`.
  */
 export function createRouter(
   routes: readonly Route[],
+  gate: RequestGate,
 ): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
-    const pathname = url.pathname;
-    setCors(res);
+    const verdict = gate(req);
+    if (!verdict.allowed) {
+      sendForbidden(res, verdict.reason);
+      return;
+    }
+    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    setCors(res, verdict.origin);
     const match = matchRoute(routes, req.method, pathname);
     if (!match) {
       sendNotFound(res);

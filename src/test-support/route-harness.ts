@@ -17,12 +17,16 @@ export interface Reply {
   body: string;
 }
 
-/** The CORS headers every response carries, 404s and errors included. */
-export const CORS = {
+/** What a reply to a request with no Origin carries of CORS, 404s and errors included (ADR 071). */
+export const CORS = { vary: 'Origin' };
+
+/** The CORS headers of a reply to the allowed `origin`. */
+export const corsFor = (origin: string) => ({
+  ...CORS,
   'access-control-allow-headers': 'Content-Type',
   'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'access-control-allow-origin': '*',
-};
+  'access-control-allow-origin': origin,
+});
 
 /** Headers of a `res.end(text)` reply with no Content-Type, its framing as pinnedHeaders() writes it. */
 export const plain = (length: number) => ({ ...CORS, 'content-length': String(length) });
