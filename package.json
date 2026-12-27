@@ -30,7 +30,7 @@
     "postpack": "bun scripts/clean-pkg-scripts.ts restore"
   },
   "dependencies": {
-    "@lydell/node-pty": "1.2.0-beta.15",
+    "@lydell/node-pty": "1.2.0-beta.19",
     "ws": "8.21.3"
   },
   "devDependencies": {
