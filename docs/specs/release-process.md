@@ -1,6 +1,6 @@
 # Release Process
 
-**Last Updated**: 2026-03-21
+**Last Updated**: 2026-12-27 (one Bun version for CI, release and development)
 
 ## Overview
 
@@ -56,7 +56,7 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR. No versioning.
+Runs on every push to an open PR. Three jobs, `lint`, `build` and `test`, each in the `oven/bun:1.5.0-alpine` container. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 
@@ -67,24 +67,42 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    container: oven/bun:1.5.0-alpine
     permissions:
       contents: write
     steps:
+      - run: apk add --no-cache git ca-certificates
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.10
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Strip dev scripts before publish
+        run: bun scripts/clean-pkg-scripts.ts strip
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: bunx semantic-release
+      - name: Restore dev scripts after publish
+        if: always()
+        run: bun scripts/clean-pkg-scripts.ts restore
 ```
+
+### Bun Version
+
+CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in both workflows, `@types/bun` in `package.json`, and this SPEC.
+
+The Bun version also decides which semantic-release can run. The Alpine image has no Node.js: its `node` is a link to Bun, which reports the Node version it is compatible with. semantic-release checks that version before it does anything, and exits if it is too old. Bun 1.5.0 reports `v26.12.1`:
+
+| semantic-release | Needs Node | Runs on Bun 1.5.0 |
+|------------------|------------|-------------------|
+| 25.0.9 (used) | `^22.14.0 \|\| >=24.10.0` | Yes |
+| 26.0.3 | `>=26.13` | No |
+
+Before changing either version, compare `bun -e 'console.log(process.version)'` with the `engines.node` of the semantic-release version.
 
 ## Configuration
 
