@@ -1,6 +1,6 @@
 # SPEC: Client
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -92,7 +92,7 @@ The vendored TS is excluded from Biome so Coder's lines are not reformatted and 
   bellTitle,              // TabTitle: 🔔 in the tab title after a bell (ADR 053)
   desktopNotifications,   // Terminal option: report OSC 9 / OSC 777 notifications (ADR 056)
   mouseScrollSpeed,       // Terminal option: SGR wheel ticks per line/page event when the app tracks the mouse
-  padding,                // px around the canvas, used by fit(); coloured by theme.padding or theme.background
+  padding,                // px around the canvas, used by fit(); coloured by theme.padding or the terminal's background (ADR 073)
   keyboardBindings        // used by the keydown capture handler, not passed to Terminal constructor
 }
 ```
@@ -337,6 +337,20 @@ Programs ask for desktop notifications with OSC 9 (`ESC ] 9 ; <body> BEL`, iTerm
 
 Permission is never asked on load. The first live notification while it is `default` (focused or not) arms the request, and the next `keydown` or `mousedown` in the tab that gives the page user activation (`navigator.userActivation.isActive`; without it, any but Esc) calls `Notification.requestPermission()`, once per page load. Esc, which does not, leaves the request armed.
 
+## Program Colours
+
+A program can change the default foreground (OSC 10), background (OSC 11) and cursor colour (OSC 12), and swap foreground and background with reverse screen (DECSCNM) ([ADR 073](../adrs/073.client.app-colours.md)):
+
+| What | Colour while a program changed it |
+|---|---|
+| Canvas background: cells, blank rows, overscan, the scrollbar's strip, the edge strips | the program's background |
+| Cursor, and the text under a block cursor | the program's cursor colour; the program's background, unless `theme.cursorAccent` is set |
+| Padding | the program's background, unless `theme.padding` is set |
+| IME overlay | the program's foreground and background |
+| Selection, find highlights, find bar | the theme's, always |
+
+The configured colours come back with OSC 110, 111 and 112, reverse screen off, RIS (`ESC c`, the `reset` command), a terminal reset, and a reconnect, whose replay then sets again what is still in it. The colours are kept when a program leaves the alternate screen, as in Ghostty. Colour queries (`OSC 10;?`, `11;?`, `12;?`) are answered by libghostty-vt with the colour now set.
+
 ## Behavior Notes
 
 ### Tab close on session end
@@ -391,8 +405,9 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Font-size zoom | `Ctrl/Cmd` + `=`/`-`/`0` adjust terminal font size in-session; not configurable; same shortcuts as VS Code | [ADR 023](../adrs/023.client.font-size-zoom.md) | ✅ |
 | Kitty graphics | Client intercepts kitty graphics APC sequences and draws images on an overlay canvas; enables terminal-browser and `icat`-style tools | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Tighter fit | Grid sized by the vendored `FitAddon` from the full container, with no scrollbar reserve, shrinking the strip at the edges to under one cell; what is left over is handled by the padding and edge-extension rows below | [ADR 033](../adrs/033.client.padding-fit.md), [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
-| Configurable padding | Top-level `padding` (px, default `0`) reserves space around the canvas on all sides; the grid is fitted to what remains; the top and left gap is exactly `padding` and the leftover goes to the right and bottom; optional `theme.padding` colours the space `padding` adds (default: `theme.background`) but not the leftover | [ADR 034](../adrs/034.client.padding-config.md) | ✅ |
+| Configurable padding | Top-level `padding` (px, default `0`) reserves space around the canvas on all sides; the grid is fitted to what remains; the top and left gap is exactly `padding` and the leftover goes to the right and bottom; optional `theme.padding` colours the space `padding` adds (default: the terminal's background) but not the leftover | [ADR 034](../adrs/034.client.padding-config.md), [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
 | Edge extension | The leftover strip at the right and bottom takes the edge cells' own background, by repainting the canvas' last pixel row and column across it; always on, no setting | [ADR 035](../adrs/035.client.edge-extend.md) | ✅ |
 | Theme key mapping | The config's `purple`, `brightPurple` and `selection` are translated to the terminal's `magenta`, `brightMagenta` and `selectionBackground`, which were previously ignored; `selectionForeground` is new and defaults to `background` when `selection` is set | [ADR 036](../adrs/036.client.theme-key-mapping.md) | ✅ |
+| Program colours | The canvas, cursor, padding and IME overlay follow the default colours a program sets (OSC 10/11/12, reverse screen), not only the cells; a configured `theme.padding` stays. RIS, a terminal reset and a reconnect bring the configured colours back | [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
 | Output keeps a scrolled view | On the normal screen, output no longer pulls a scrolled-back view to the bottom (coder/ghostty-web's rule): before each write Ghostty's viewport is pinned on the view's top row, and after it the view goes where the pin went, so the same text stays in view through new lines, through the pages Ghostty prunes at the scrollback limit and through a cleared scrollback; the smooth-scroll glide moves with it for every input device. A key or a paste still scrolls to the bottom, as Ghostty's `scroll-to-bottom = keystroke, no-output`. A view less than a line back (a smooth scroll's sub-line offset) is a scrolled view too and stays on its text. A redraw in place repaints only the rows it changed in view. Ends the flicker when scrolling back through an app that redraws while it works | [ADR 066](../adrs/066.client.output-keeps-scrolled-view.md) | ✅ |
 | Synchronized output | While the app sends a synchronized update (DEC mode 2026), the terminal, the echo of typed input and the kitty overlay do not paint, so an app that redraws the whole screen across several WebSocket messages is never shown half drawn. As in Ghostty, every `CSI ? 2026 h` restarts a one-second timer, and when it runs out the mode is turned off, so an app that never ends an update cannot freeze the view. After a held frame, an update is painted as it ends, before the next one begins, so an app sending updates back to back (Claude Code scrolled hard) is not starved of paints | [ADR 067](../adrs/067.client.synchronized-output.md) | ✅ |

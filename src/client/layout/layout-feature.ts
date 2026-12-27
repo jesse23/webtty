@@ -1,6 +1,7 @@
 // Keeps the grid fitted to `#terminal` (feature, ADR 031, ADR 033, ADR 039, ADR 060): the
 // fit addon and the Fitter, the first fit, and the signals that refit: ResizeObserver,
-// window `resize`, the web font loading and device pixel ratio changes.
+// window `resize`, the web font loading and device pixel ratio changes. It also keeps the
+// padding in the background the app set (ADR 073).
 
 import type { ClientConfig } from '../app/client-config';
 import type { ClientContext, Feature } from '../app/client-context';
@@ -40,17 +41,20 @@ export interface LayoutFeature extends Feature {
 }
 
 /**
- * Colours the space around the canvas. The canvas paints theme.background; the container
- * shows only in the padding around it, so theme.padding (default: background) colours the
- * space set by config.padding. The sub-cell leftover at the right and bottom is not
+ * Colours the space around the canvas. The canvas paints the terminal's background; the
+ * container shows only in the padding around it, so theme.padding colours the space set by
+ * config.padding. Without it the padding is the terminal's background: `appBackground` while
+ * the app set one (OSC 11, reverse screen; ADR 073), else theme.background. The sub-cell leftover at the right and bottom is not
  * coloured: EdgeExtender stretches the edge cells' own background into it (ADR 035, ADR 036).
  * Called before the terminal opens, so the first paint already has it.
  */
-export function applyPaddingColor(container: HTMLElement, config: ClientConfig): void {
-  const paddingColor = config.theme?.padding ?? config.theme?.background;
-  if (paddingColor) {
-    container.style.background = paddingColor;
-  }
+export function applyPaddingColor(
+  container: HTMLElement,
+  config: ClientConfig,
+  appBackground?: string,
+): void {
+  const { padding, background } = config.theme ?? {};
+  container.style.background = padding ?? appBackground ?? background ?? '';
 }
 
 /** Loads the fit addon, fits on the next frame and refits on every layout signal. */
@@ -67,6 +71,12 @@ export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeatu
   store.add(fitter.onFitted(() => deps.edges.update()));
   store.add(fitter.onFitted(() => deps.smoothScroll.update()));
   const schedule = (): void => fitter.schedule();
+  const appColors = term.renderer?.appColors;
+  if (appColors) {
+    store.add(
+      appColors.onChange(({ background }) => applyPaddingColor(container, config, background)),
+    );
+  }
 
   schedule();
   const observer = new deps.ResizeObserver(() => schedule());

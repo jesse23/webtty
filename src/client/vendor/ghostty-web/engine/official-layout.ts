@@ -143,6 +143,8 @@ export function resolveOfficialLayout(layout: VtLayout) {
       sizeField: layout.offset('GhosttyRenderStateColors', 'size'),
       background: layout.offset('GhosttyRenderStateColors', 'background'),
       foreground: layout.offset('GhosttyRenderStateColors', 'foreground'),
+      cursor: layout.offset('GhosttyRenderStateColors', 'cursor'),
+      cursorHasValue: layout.offset('GhosttyRenderStateColors', 'cursor_has_value'),
       palette: layout.offset('GhosttyRenderStateColors', 'palette'),
       rgbSize: layout.size('GhosttyColorRgb'),
       r: layout.offset('GhosttyColorRgb', 'r'),

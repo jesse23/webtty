@@ -1,4 +1,4 @@
-// webtty (ADR 042, ADR 047, ADR 061, ADR 066), not from upstream.
+// webtty (ADR 042, ADR 047, ADR 061, ADR 066, ADR 073), not from upstream.
 // The terminal on the official libghostty-vt wasm (facade): `OfficialTerminal` implements
 // the `GhosttyTerminal` interface the rest of the vendored layer uses, on the wasm instance
 // (`EngineHost`) that `Ghostty.createTerminal` passes it. It owns the writes, the size,
@@ -11,6 +11,7 @@ import { type ConfigSlot, configSlots, EngineConfig } from './engine-config';
 import { EngineContext } from './engine-context';
 import { type EffectsSlot, EngineEffects, effectsSlots } from './engine-effects';
 import type {
+  ColorOverrides,
   EngineHost,
   GhosttyTerminal,
   GhosttyTerminalConfig,
@@ -30,6 +31,7 @@ import {
 import type { OfficialLayout } from './official-layout';
 import { type PasteFocusSlot, PasteFocusBinding, pasteFocusSlots } from './paste-focus-binding';
 import { RenderState, type RenderStateSlot, renderStateSlots } from './render-state';
+import { RESET_COLORS, RisScan } from './ris-scan';
 import { copyRow, graphemeOf } from './row-ref';
 import { ScrollbackPages } from './scrollback-pages';
 import { type SearchSlot, SearchBinding, searchSlots } from './search-binding';
@@ -111,6 +113,7 @@ export class OfficialTerminal implements GhosttyTerminal {
   private readonly pasteFocus: PasteFocusBinding;
   private readonly effects: EngineEffects;
   private readonly config: EngineConfig;
+  private readonly ris = new RisScan();
 
   // The view's offset: lines scrolled up from the bottom. Ghostty's viewport stays at
   // the bottom; only page reads move it, and they move it back.
@@ -154,8 +157,35 @@ export class OfficialTerminal implements GhosttyTerminal {
     return this.feed(data, undefined, true);
   }
 
-  /** vt_write, or vt_write_until_ground: the bytes consumed, null if ground was not reached. */
+  /**
+   * Feeds output: the bytes consumed, null if `untilGround` did not reach ground. A RIS also
+   * resets the dynamic colours, which libghostty-vt's own RIS keeps, before the output
+   * after it. (ADR 073)
+   */
   private feed(bytes: Uint8Array, text: string | undefined, untilGround: boolean): number | null {
+    let from = 0;
+    let end = this.ris.next(bytes);
+    if (!untilGround) {
+      for (; end !== -1; end = this.ris.next(bytes, from)) {
+        this.vtWrite(bytes.subarray(from, end), false);
+        this.vtWrite(RESET_COLORS, false);
+        from = end;
+      }
+    }
+    const rest = this.vtWrite(from ? bytes.subarray(from) : bytes, untilGround);
+    // A RIS ends at ground, where an until-ground write stops
+    if (untilGround && rest !== null && rest === end) this.vtWrite(RESET_COLORS, false);
+    const consumed = rest === null ? null : from + rest;
+    const fed = consumed ?? bytes.length;
+    this.ris.fed(bytes.subarray(0, fed));
+    if (fed > 0) this.config.afterWrite(text ?? LATIN1.decode(bytes.subarray(0, fed)));
+    this.ctx.generation++;
+    this.effects.afterWrite();
+    return consumed;
+  }
+
+  /** vt_write, or vt_write_until_ground: the bytes consumed, null if ground was not reached. */
+  private vtWrite(bytes: Uint8Array, untilGround: boolean): number | null {
     // The view's offset is kept: a write leaves Ghostty's viewport at the bottom (a pin is
     // released after it, ADR 066), and the renderer repaints what the write changed.
     const { ex, at, L } = this.ctx;
@@ -171,10 +201,6 @@ export class OfficialTerminal implements GhosttyTerminal {
       ex.ghostty_terminal_vt_write(this.ctx.term, ptr, bytes.length);
     }
     if (ptr) ex.ghostty_wasm_free(ptr, bytes.length);
-    const fed = consumed ?? bytes.length;
-    if (fed > 0) this.config.afterWrite(text ?? LATIN1.decode(bytes.subarray(0, fed)));
-    this.ctx.generation++;
-    this.effects.afterWrite();
     return consumed;
   }
 
@@ -254,6 +280,10 @@ export class OfficialTerminal implements GhosttyTerminal {
 
   getCursor(): RenderStateCursor {
     return this.render.getCursor();
+  }
+
+  getColorOverrides(): ColorOverrides {
+    return this.config.colorOverrides(this.render.getColors());
   }
 
   isRowDirty(y: number): boolean {

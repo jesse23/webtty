@@ -25,14 +25,15 @@ export function rgbToCSS(r: number, g: number, b: number): string {
 /**
  * The colour a cell's background is filled with, or null to leave the row's theme
  * background: the selection over a search match (the selected match in its own colour)
- * over the cell's own background, which INVERSE swaps with its foreground. Black is the
- * engine's default background and is not filled.
+ * over the cell's own background, which INVERSE swaps with its foreground. A cell in
+ * `unfilled` (0xRRGGBB) is not filled: black, or the app's default background (ADR 073).
  */
 export function cellBackground(
   cell: GhosttyCell,
   selected: boolean,
   match: 0 | 1 | 2,
-  theme: Required<ITheme>
+  theme: Required<ITheme>,
+  unfilled = 0
 ): string | null {
   // Selection background replaces cell background
   if (selected) return theme.selectionBackground;
@@ -43,9 +44,9 @@ export function cellBackground(
   const r = inverse ? cell.fg_r : cell.bg_r;
   const g = inverse ? cell.fg_g : cell.bg_g;
   const b = inverse ? cell.fg_b : cell.bg_b;
-  // Only draw cell background if it's different from the default (black)
+  // Only draw cell background if it's different from the default
   // This lets the theme background (drawn earlier) show through for default cells
-  if (r === 0 && g === 0 && b === 0) return null;
+  if (((r << 16) | (g << 8) | b) === unfilled) return null;
   return rgbToCSS(r, g, b);
 }
 
@@ -174,9 +175,10 @@ export class CellPainter implements RowPainter, CellTextPainter {
    * complex glyphs (like Devanagari) that extend outside their cell bounds.
    */
   paintCellBackground(ctx: CanvasRenderingContext2D, cell: GhosttyCell, x: number, y: number): void {
-    const { metrics, theme } = this.settings;
+    const { metrics, theme, unfilledBackground } = this.settings;
     const selected = cellInRange(this.frame.selection, x, y);
-    const fill = cellBackground(cell, selected, highlightAt(this.frame.searchSpans[y], x), theme);
+    const match = highlightAt(this.frame.searchSpans[y], x);
+    const fill = cellBackground(cell, selected, match, theme, unfilledBackground);
     if (fill === null) return;
     ctx.fillStyle = fill;
     ctx.fillRect(x * metrics.width, y * metrics.height, metrics.width * cell.width, metrics.height);

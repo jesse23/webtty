@@ -60,6 +60,13 @@ describe('cell colours', () => {
     expect(cellBackground(c, selected, match, theme)).toBe(expected);
   });
 
+  test("background: only the app's own default is left unfilled, not black (ADR 073)", () => {
+    const at = (c: GhosttyCell) => cellBackground(c, false, 0, theme, 0x00005a);
+    expect(at(cell())).toBeNull();
+    expect(at(cell(0, { bg_b: 0 }))).toBe('rgb(0, 0, 0)');
+    expect(at(cell(CellFlags.INVERSE))).toBe('rgb(200, 0, 0)');
+  });
+
   test.each([
     ['selected', true, 0, cell(), theme.selectionForeground],
     ['selected over a match', true, 1, cell(), theme.selectionForeground],

@@ -1,4 +1,4 @@
-// webtty (ADR 042, ADR 046, ADR 049, ADR 061), not from upstream.
+// webtty (ADR 042, ADR 046, ADR 049, ADR 061, ADR 073), not from upstream.
 // The terminal's configuration (object): the scrollback limits, default modes, cursor
 // and colours applied at creation, and the cursor blink that DECSCUSR sets, kept in
 // Ghostty's mode 12 bit after every write.
@@ -6,7 +6,7 @@
 import type { RenderStateCursor } from './cell-types';
 import { scanCursorBlink } from './cursor-blink';
 import type { EngineContext } from './engine-context';
-import type { GhosttyTerminalConfig } from './engine-types';
+import type { ColorOverrides, EngineColors, GhosttyTerminalConfig } from './engine-types';
 import type { OfficialLayout } from './official-layout';
 
 /** The scrollback byte ceiling under the line limit (ADR 046). */
@@ -50,6 +50,15 @@ export class EngineConfig {
   private blinkIsDefault = true;
   private blink = false;
   private blinkCarry = '';
+  // The default colours `apply` set, which OSC 110/111/112 restore (ADR 073)
+  private defaults: EngineColors = {
+    foreground: FALLBACK_FOREGROUND,
+    background: FALLBACK_BACKGROUND,
+    cursor: null,
+  };
+  // The colours `overrides` was last worked out from
+  private colors?: EngineColors;
+  private overrides: ColorOverrides = { foreground: null, background: null, cursor: null };
 
   constructor(ctx: EngineContext<ConfigSlot>) {
     this.ctx = ctx;
@@ -104,6 +113,22 @@ export class EngineConfig {
   }
 
   /**
+   * Which of the colours `now` the app changed from the configured ones; the same object
+   * while `now` is. (ADR 073)
+   */
+  colorOverrides(now: EngineColors): ColorOverrides {
+    if (now === this.colors) return this.overrides;
+    const { foreground, background, cursor } = this.defaults;
+    this.colors = now;
+    this.overrides = {
+      foreground: now.foreground === foreground ? null : now.foreground,
+      background: now.background === background ? null : now.background,
+      cursor: now.cursor === cursor ? null : now.cursor,
+    };
+    return this.overrides;
+  }
+
+  /**
    * Foreground and background are always both set: Ghostty's render state copies the
    * default colours only when both are set (render.zig `bg_fg`), otherwise it keeps
    * white on black and ignores the given colour, OSC 10/11 and DECSCNM. An unset one
@@ -115,8 +140,16 @@ export class EngineConfig {
       writeRgb(this.ctx, at.u32, value);
       this.ctx.setOption(option, at.u32, what);
     };
-    setColor(L.opt.COLOR_FOREGROUND, config?.fgColor ?? FALLBACK_FOREGROUND, 'COLOR_FOREGROUND');
-    setColor(L.opt.COLOR_BACKGROUND, config?.bgColor ?? FALLBACK_BACKGROUND, 'COLOR_BACKGROUND');
+    const foreground = config?.fgColor ?? FALLBACK_FOREGROUND;
+    const background = config?.bgColor ?? FALLBACK_BACKGROUND;
+    setColor(L.opt.COLOR_FOREGROUND, foreground, 'COLOR_FOREGROUND');
+    setColor(L.opt.COLOR_BACKGROUND, background, 'COLOR_BACKGROUND');
+    // Ghostty keeps 24 bits; a theme colour with an alpha parses to more
+    this.defaults = {
+      foreground: foreground & 0xffffff,
+      background: background & 0xffffff,
+      cursor: config?.cursorColor === undefined ? null : config.cursorColor & 0xffffff,
+    };
     if (!config) return;
     if (config.cursorColor !== undefined) {
       setColor(L.opt.COLOR_CURSOR, config.cursorColor, 'COLOR_CURSOR');

@@ -5,6 +5,7 @@
 // other or the facade (ADR 061).
 
 import type { GhosttyCell } from '../engine/cell-types';
+import type { ColorOverrides } from '../engine/engine-types';
 import type { ITheme } from '../interfaces';
 import type { HighlightSpan } from '../search';
 import type { CellRange } from './cell-range';
@@ -40,6 +41,11 @@ export interface IRenderable {
     blinking?: boolean;
   };
   getDimensions(): { cols: number; rows: number };
+  /**
+   * What the app changed of the default colours, the same object until one changes; the
+   * theme's colours without it. (webtty, ADR 073)
+   */
+  getColorOverrides?(): ColorOverrides;
   isRowDirty(y: number): boolean;
   /** Returns true if a full redraw is needed (e.g., screen change) */
   needsFullRedraw?(): boolean;
@@ -81,7 +87,13 @@ export interface PaintSettings {
   fontSize: number;
   fontFamily: string;
   metrics: FontMetrics;
+  /** The configured colours, with the default ones the app changed over them (ADR 073). */
   theme: Required<ITheme>;
+  /**
+   * The cell background (0xRRGGBB) left unfilled, so the row's background shows: the app's
+   * own default background while it set one, else black. (webtty, ADR 073)
+   */
+  unfilledBackground?: number;
   /** The whole ratio the canvas backing store is drawn at. */
   devicePixelRatio: number;
 }
