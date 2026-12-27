@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
+**Last Updated:** 2026-12-27 (`sessions/answering-tab.ts` and `query-filter.ts`, ADR 076; `http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
 
 ---
 
@@ -107,6 +107,8 @@ src/
       input-modes.ts            object: InputModes (input modes the output set, restored before the replay)
       kitty-stripper.ts         object (pure): KittyStripper (keeps kitty graphics commands out of the stored scrollback)
       image-moves.ts            object (pure): ImageMoves (the cursor move stored in place of an image)
+      answering-tab.ts          object: AnsweringTab (which tab is sent the terminal queries)
+      query-filter.ts           util (pure) + object: dropQueries, QueryFilter (output without terminal queries)
       scrollback-trim.ts        util (pure): trimScrollback (the limit, never cutting inside an escape sequence)
     ws/
       close-codes.ts            constants: WS_CLOSE

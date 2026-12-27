@@ -58,7 +58,7 @@ export function handlePtySocket(
       // A control message whose handling throws (node-pty refuses to resize a PTY that
       // has exited) is written to the PTY as raw input, as it always has been.
     }
-    session.pty?.write(message);
+    session.input(ws, message);
   });
 
   ws.on('close', () => {

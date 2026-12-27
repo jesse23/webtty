@@ -130,6 +130,68 @@ describe('Session.ensurePty', () => {
     expect(second.sent).toEqual(['\x1b[?1000;1006;2004h23456789']);
   });
 
+  describe('terminal queries (ADR 076)', () => {
+    /** Joins a socket: a tab, or a client that does not acknowledge, such as a script. */
+    const joiner = ({ deps, host, session }: ReturnType<typeof fixture>) => {
+      return (tab = true) => {
+        const ws = new FakeSocket();
+        session.attach(ws, tab);
+        session.ensurePty(ws, 80, 24, deps, host);
+        return ws;
+      };
+    };
+    const banner = sessionBanner('bunx');
+
+    test('those a tab was sent are not replayed; those no tab was sent are, once', () => {
+      const f = fixture();
+      const join = joiner(f);
+      join();
+      f.pty.emitData('a\x1b[>q\x1b[6');
+      f.pty.emitData('nb');
+      expect(join().sent).toEqual([`${banner}ab`]);
+
+      for (const ws of [...f.session.clients]) f.session.detach(ws);
+      f.pty.emitData('c\x1b[cd');
+      expect(join().sent).toEqual([`${banner}abc\x1b[cd`]);
+      expect(join().sent).toEqual([`${banner}abcd`]);
+    });
+
+    test('a client that is not a tab leaves them for the next tab', () => {
+      const f = fixture();
+      const join = joiner(f);
+      const script = join(false);
+      f.pty.emitData('\x1b[c');
+      expect(script.sent.slice(1)).toEqual(['\x1b[c']);
+      expect(join(false).sent).toEqual([`${banner}\x1b[c`]);
+      expect(join().sent).toEqual([`${banner}\x1b[c`]);
+      expect(join().sent).toEqual([banner]);
+    });
+
+    test('one split between a tab that left and no tab is replayed whole', () => {
+      const f = fixture();
+      const join = joiner(f);
+      const first = join();
+      f.pty.emitData('\x1b[');
+      f.session.detach(first);
+      f.pty.emitData('6n');
+      expect(join().sent).toEqual([`${banner}\x1b[6n`]);
+    });
+
+    test('live, only the tab opened or typed in last is sent them', () => {
+      const f = fixture();
+      const join = joiner(f);
+      const [a, b] = [join(), join()];
+      f.pty.emitData('1\x1b[c');
+      f.session.input(a, 'tmux\r');
+      expect(f.log.at(-1)).toBe('pty.write "tmux\\r"');
+      f.pty.emitData('2\x1b[c');
+      f.session.detach(a);
+      f.pty.emitData('3\x1b[c');
+      expect(a.sent.slice(1)).toEqual(['1', '2\x1b[c']);
+      expect(b.sent.slice(1)).toEqual(['1\x1b[c', '2', '3\x1b[c']);
+    });
+  });
+
   test('a later client with no scrollback is only resized', () => {
     const { log, deps, host, session } = fixture();
     session.pty = new FakePty(log);
@@ -180,7 +242,7 @@ describe('Session.ensurePty', () => {
     expect(late.sent).toEqual([`${sessionBanner('bunx')}before \x1b_X`]);
     pty.emitData('QUJDQUJD\x1b');
     pty.emitData('\\after');
-    expect(first.sent.slice(-2)).toEqual(['QUJDQUJD\x1b', '\\after']);
+    expect(first.sent.slice(-2).join('')).toBe('QUJDQUJD\x1b\\after');
 
     const splitter = new ApcSplitter();
     const segments = late.sent.flatMap((data) => splitter.feed(data));

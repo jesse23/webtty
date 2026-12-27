@@ -7,8 +7,10 @@ import type { Config } from '../../config';
 import type { IntegrateShell, PtyProcess, SpawnPty } from '../../pty';
 import { type FlowSocket, OutputPacer } from '../output-pacer';
 import { WS_CLOSE } from '../ws/close-codes';
+import { AnsweringTab } from './answering-tab';
 import { InputModes } from './input-modes';
 import { KittyStripper } from './kitty-stripper';
+import { dropQueries } from './query-filter';
 import { trimScrollback } from './scrollback-trim';
 import { sessionBanner } from './session-banner';
 
@@ -47,12 +49,19 @@ export class Session {
    * (ADR 072), replayed when a client joins.
    */
   scrollback = '';
+  /**
+   * How many characters at the end of `scrollback` no tab has been sent: output that came
+   * while none was connected. Its queries still wait for an answer (ADR 076).
+   */
+  private unsent = 0;
   /** The input modes the output last set, restored ahead of the replay (ADR 070). */
   readonly inputModes = new InputModes();
   /** Keeps image data out of `scrollback`; the clients are sent the output as it is. */
   private readonly images = new KittyStripper();
   /** Paces PTY output to the clients by their acknowledgements (ADR 048). */
   readonly output = new OutputPacer(() => this.pty);
+  /** The clients that are webtty tabs, and which of them answers queries (ADR 076). */
+  private readonly tabs = new AnsweringTab<FlowSocket>((ws, data) => this.output.send(ws, data));
 
   /**
    * @param id - Unique session identifier; SessionStore.rename changes it.
@@ -71,19 +80,22 @@ export class Session {
   attach(ws: FlowSocket, acks: boolean): void {
     this.clients.add(ws);
     this.output.add(ws, acks);
+    if (acks) this.tabs.add(ws);
   }
 
   /** Removes a PTY client whose socket closed, dropping what was queued for it. */
   detach(ws: FlowSocket): void {
     this.clients.delete(ws);
     this.output.remove(ws);
+    this.tabs.remove(ws);
   }
 
   /**
    * Greets a newly attached client. The first client spawns the shell and is sent the
    * banner, which starts the scrollback, then the shell is sent a newline so it prints a
    * prompt. A later client is sent the input modes the output has set (ADR 070), then the
-   * scrollback and what joins it to the live output (ADR 072), and only then resizes the PTY.
+   * scrollback, without the queries an earlier tab answered (ADR 076), and what joins it
+   * to the live output (ADR 072), and only then resizes the PTY.
    *
    * @param ws - The client just passed to {@link attach}.
    * @param cols - The client's width, used for the spawn or the resize.
@@ -99,7 +111,7 @@ export class Session {
     host: SessionExitHost,
   ): void {
     if (this.pty) {
-      const replay = this.inputModes.restore() + this.scrollback + this.images.joinSuffix;
+      const replay = this.inputModes.restore() + this.replayFor(ws) + this.images.joinSuffix;
       if (replay) this.output.send(ws, replay);
       this.pty.resize(cols, rows);
       return;
@@ -127,8 +139,9 @@ export class Session {
     pty.onData((data: string) => {
       const kept = this.images.strip(data);
       if (kept) this.scrollback = trimScrollback(this.scrollback + kept, limit);
+      if (!this.tabs.present) this.unsent += kept.length;
       this.inputModes.observe(data);
-      this.output.broadcast(data);
+      this.output.broadcast(data, (client, chunk) => this.tabs.view(client, chunk));
     });
     pty.onExit(() => this.handleExit(host));
 
@@ -136,6 +149,12 @@ export class Session {
     this.output.send(ws, banner);
     this.scrollback = banner;
     pty.write('\n');
+  }
+
+  /** Writes what the user typed in `ws`, or its terminal's answers, to the PTY. */
+  input(ws: FlowSocket, data: string): void {
+    this.tabs.used(ws);
+    this.pty?.write(data);
   }
 
   /**
@@ -154,6 +173,13 @@ export class Session {
     for (const sub of this.subscribers) {
       if (sub.readyState === sub.OPEN) sub.send(line);
     }
+  }
+
+  /** The scrollback for a joining client; a tab answers the queries no tab was sent (ADR 076). */
+  private replayFor(ws: FlowSocket): string {
+    const sent = Math.max(0, this.scrollback.length - this.unsent);
+    if (this.tabs.answers(ws)) this.unsent = 0;
+    return dropQueries(this.scrollback.slice(0, sent)) + this.scrollback.slice(sent);
   }
 
   /** The shell exited: unregister, close the subscribers, then flush and close the clients. */
