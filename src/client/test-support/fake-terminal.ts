@@ -33,6 +33,8 @@ export type TerminalEventName = keyof TerminalEvents;
 export interface FakeRenderer {
   render(buffer: object, forceAll: boolean, viewportY: number): void;
   remeasureFont(): void;
+  /** The default colours the app changed (ADR 073); fire `appColorsChange` to change them. */
+  appColors: { onChange: IEvent<{ background?: string }> };
 }
 
 /** A fake `Terminal`: fire its events, read what was written, called and subscribed. */
@@ -54,6 +56,8 @@ export class FakeTerminal {
   mouseTracking = false;
   /** The cursor, as kitty graphics reads it. */
   readonly buffer = { active: { cursorX: 0, cursorY: 0 } };
+  /** Stands for the renderer's `appColors.onChange`. */
+  readonly appColorsChange = new EventEmitter<{ background?: string }>();
   /** The wheel handler, wheel pace and before-render hook last attached; the test calls them. */
   wheelHandler: ((event: WheelEvent) => boolean) | undefined;
   wheelPace: ((event: WheelEvent) => Pace) | undefined;
@@ -148,6 +152,7 @@ export class FakeTerminal {
       render: (_buffer, forceAll, viewportY) =>
         this.calls.push(`render:${forceAll ? 'all' : 'dirty'}@${viewportY}`),
       remeasureFont: () => this.calls.push('remeasureFont'),
+      appColors: { onChange: this.appColorsChange.event },
     };
     return this.renderer;
   }

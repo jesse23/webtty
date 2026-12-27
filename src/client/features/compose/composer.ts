@@ -4,7 +4,7 @@
  * The vendored terminal keeps focus on its hidden textarea and anchors the textarea at
  * the cursor cell, so the OS dictation and candidate panels follow the cursor. The
  * textarea is clipped, so the composition itself is invisible; an overlay shows it over
- * the cursor cell in the theme's colours. Committed text still reaches the PTY through
+ * the cursor cell in the terminal's colours: the theme's, or the ones the app set (ADR 073). Committed text still reaches the PTY through
  * ghostty-web's own compositionend handling.
  */
 
@@ -23,7 +23,11 @@ const BOX_PROPS = ['left', 'top', 'height', 'lineHeight', 'maxWidth'] as const;
 export interface ComposerTerminal {
   getCursorCellOffset(): { left: number; top: number } | undefined;
   readonly options: { fontFamily: string; fontSize: number };
-  readonly renderer?: { getMetrics(): { width: number; height: number } | undefined };
+  readonly renderer?: {
+    getMetrics(): { width: number; height: number } | undefined;
+    /** The default colours the app changed (OSC 10/11, reverse screen; ADR 073). */
+    readonly appColors?: { readonly current: { foreground?: string; background?: string } };
+  };
 }
 
 /** The browser objects the overlay is built in and follows the cursor with. */
@@ -126,8 +130,9 @@ export class Composer {
     for (const prop of BOX_PROPS) setPx(o, prop, box[prop]);
     o.style.fontFamily = this.term.options.fontFamily;
     o.style.fontSize = `${this.term.options.fontSize}px`;
-    o.style.color = this.theme.foreground ?? DEFAULT_FOREGROUND;
-    o.style.background = this.theme.background ?? DEFAULT_BACKGROUND;
+    const app = this.term.renderer?.appColors?.current;
+    o.style.color = app?.foreground ?? this.theme.foreground ?? DEFAULT_FOREGROUND;
+    o.style.background = app?.background ?? this.theme.background ?? DEFAULT_BACKGROUND;
   }
 
   private cell(): { width: number; height: number } {

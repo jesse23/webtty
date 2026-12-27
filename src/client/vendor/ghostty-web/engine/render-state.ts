@@ -5,6 +5,7 @@
 
 import { CellFlags, DirtyState, type GhosttyCell, type RenderStateCursor } from './cell-types';
 import type { EngineContext } from './engine-context';
+import type { EngineColors } from './engine-types';
 import type { OfficialLayout } from './official-layout';
 import { blankCell, blankCells, type RowRef, setRgb } from './row-ref';
 import { readBits } from './vt-layout';
@@ -78,6 +79,8 @@ export class RenderState {
   private defFg = 0xffffff;
   private defBg = 0;
   private readonly palette = new Uint8Array(256 * 3);
+  // The default colours, replaced (never written) when one changes (ADR 073)
+  private colors: EngineColors = { foreground: this.defFg, background: this.defBg, cursor: null };
 
   constructor(ctx: EngineContext<RenderStateSlot>) {
     this.ctx = ctx;
@@ -119,6 +122,12 @@ export class RenderState {
       blinking: this.cursorBlinking,
       style: this.cursorStyle,
     };
+  }
+
+  /** The default colours as of the latest content; the same object until one changes. (ADR 073) */
+  getColors(): EngineColors {
+    this.refresh();
+    return this.colors;
   }
 
   /** Whether active row `y` changed since `markClean()`. */
@@ -281,6 +290,11 @@ export class RenderState {
     let changed = defBg !== this.defBg || defFg !== this.defFg;
     this.defBg = defBg;
     this.defFg = defFg;
+    const cursor = u8[at.colors + K.cursorHasValue] ? this.rgbAt(at.colors + K.cursor) : null;
+    // The cursor colour is in no cell, so it alone decodes nothing again
+    if (changed || cursor !== this.colors.cursor) {
+      this.colors = { foreground: defFg, background: defBg, cursor };
+    }
     const pal = at.colors + K.palette;
     const out = this.palette;
     for (let i = 0; i < 256; i++) {

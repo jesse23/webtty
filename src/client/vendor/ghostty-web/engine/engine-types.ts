@@ -44,6 +44,24 @@ export interface GhosttyTerminalConfig {
   desktopNotifications?: boolean;
 }
 
+/**
+ * The terminal's default colours now, as 0xRRGGBB: OSC 10/11/12 over the configured ones,
+ * foreground and background swapped in reverse screen (DECSCNM). (ADR 073)
+ */
+export interface EngineColors {
+  readonly foreground: number;
+  readonly background: number;
+  /** Null when neither the config nor the app set one. */
+  readonly cursor: number | null;
+}
+
+/** The default colours that differ from the configured ones; null for one that does not. (ADR 073) */
+export interface ColorOverrides {
+  readonly foreground: number | null;
+  readonly background: number | null;
+  readonly cursor: number | null;
+}
+
 /** A mouse button as Ghostty names it: four/five are the wheel, eight/nine back/forward. */
 export type MouseButton = 'left' | 'middle' | 'right' | 'four' | 'five' | 'eight' | 'nine';
 
@@ -169,6 +187,8 @@ export interface GhosttyTerminal {
   needsFullRedraw(): boolean;
   clearDirty(): void;
   getDimensions(): { cols: number; rows: number };
+  /** What the app changed of the default colours; the same object until one changes. (ADR 073) */
+  getColorOverrides(): ColorOverrides;
 
   // Modes
   isAlternateScreen(): boolean;

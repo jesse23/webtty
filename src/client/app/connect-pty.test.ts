@@ -3,7 +3,8 @@ import { fakeWebSocket } from '../test-support/fake-socket';
 import { FakeTerminal } from '../test-support/fake-terminal';
 import { FakeWindow } from '../test-support/fake-window';
 import { ManualClock } from '../test-support/manual-clock';
-import { connectPty, type PtyParts } from './connect-pty';
+import { loadGhostty } from '../vendor/tests/support/wasm';
+import { connectPty, type PtyParts, RESET_COLORS } from './connect-pty';
 
 /** A connection on fakes whose parts and terminal log each call into one list. */
 function connected() {
@@ -86,6 +87,24 @@ describe('connectPty', () => {
     expect(socket.sent).toHaveLength(1);
   });
 
+  test('a reconnect after a lost connection resets the app colours before the replay (ADR 073)', () => {
+    const { log, sockets, clock } = connected();
+    sockets.last().open();
+    expect(log.some((entry) => entry.startsWith('term.write'))).toBe(false);
+    sockets.last().serverClose(1006);
+    clock.advance(2000);
+    log.length = 0;
+    sockets.last().open();
+    sockets.last().receive('replay');
+    expect(log.slice(0, 5)).toEqual([
+      'graphics.reset sent=0',
+      `term.write ${RESET_COLORS.length}`,
+      'term.resyncFocus sent=1',
+      'replay.output 6',
+      'graphics.feed replay',
+    ]);
+  });
+
   test('a fell-behind close resets the terminal before the replay; a gone session closes the tab', () => {
     const { log, sockets, clock, win } = connected();
     sockets.last().open();
@@ -95,5 +114,17 @@ describe('connectPty', () => {
     sockets.last().serverClose(4001);
     clock.advance(2000);
     expect(win.calls).toEqual(['close']);
+  });
+});
+
+describe('RESET_COLORS', () => {
+  test('puts the configured colours back in the real engine (ADR 073)', async () => {
+    const term = (await loadGhostty()).createTerminal(10, 3, { bgColor: 0x1f2021 });
+    term.write('\x1b]10;#aabbcc\x07\x1b]11;#112233\x07\x1b]12;#010203\x07\x1b[?5h');
+    expect(term.getColorOverrides().background).toBe(0xaabbcc);
+    // The connection was lost inside a sequence
+    term.write(`\x1b]0;cut${RESET_COLORS}`);
+    expect(term.getColorOverrides()).toEqual({ foreground: null, background: null, cursor: null });
+    term.free();
   });
 });

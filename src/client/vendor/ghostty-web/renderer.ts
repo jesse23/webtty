@@ -4,6 +4,7 @@
 // on the context it chooses (ADR 040, ADR 043, ADR 061).
 
 import { DisposableStore, listen, toDisposable } from './lifecycle/disposable-store';
+import { AppColors } from './render/app-colors';
 import { CellPainter } from './render/cell-painter';
 import { DecorationTracker, type SelectionSource } from './render/decoration-tracker';
 import { CursorBlink, CursorPainter } from './render/cursor-painter';
@@ -70,6 +71,8 @@ export class CanvasRenderer {
   private readonly cursor: CursorPainter;
   private readonly blink: CursorBlink;
   private readonly scrollbar: ScrollbarPainter;
+  /** The default colours the app changed (OSC 10/11/12, DECSCNM), for the embedder (ADR 073). */
+  public readonly appColors: AppColors;
   private readonly disposables = new DisposableStore();
 
   private readonly moves = new ScrollTracker();
@@ -130,6 +133,7 @@ export class CanvasRenderer {
     }
     this.settings.metrics = this.measureFont();
 
+    this.appColors = this.disposables.add(new AppColors(this.settings, options.theme));
     this.cells = new CellPainter(this.settings, this.decorations.frame, this.counter);
     const { settings, counter } = this;
     this.repainter = new RowRepainter(this.canvas, ctx, scratch, this.cells, settings, counter);
@@ -181,11 +185,9 @@ export class CanvasRenderer {
     // Scale context to match DPI (setting canvas.width/height resets the context)
     this.ctx.scale(dpr, dpr);
 
-    // Set text rendering properties for crisp text
     this.ctx.textBaseline = 'alphabetic';
     this.ctx.textAlign = 'left';
 
-    // Fill background after resize
     this.ctx.fillStyle = this.settings.theme.background;
     this.ctx.fillRect(0, 0, cssWidth, canvasHeight);
     this.repainter.freeScratch();
@@ -268,7 +270,8 @@ export class CanvasRenderer {
   /**
    * Reads what a frame starts from: records the view's offset before any read
    * (webtty, ADR 042), then the cursor, whose engine shape and blink are drawn (a change
-   * repaints the cursor row; webtty, ADR 049), the size, and where the rows come from.
+   * repaints the cursor row; webtty, ADR 049), the app's colours (a change repaints every
+   * row; ADR 073), the size, and where the rows come from.
    */
   private readFrame(
     buffer: IRenderable,
@@ -276,11 +279,11 @@ export class CanvasRenderer {
     scrollback: IScrollbackProvider | undefined
   ) {
     buffer.setViewportOffset?.(viewportY);
-    // getCursor() calls update() internally to ensure fresh state.
-    // Multiple update() calls are safe - dirty state persists until clearDirty().
+    // getCursor() refreshes the engine's state; dirty state persists until clearDirty()
     const cursor = buffer.getCursor();
     if (cursor.style !== undefined) this.setCursorStyle(cursor.style);
     if (cursor.blinking !== undefined) this.setCursorBlink(cursor.blinking);
+    if (this.appColors.follow(buffer.getColorOverrides?.())) this.canvasStale = true;
     const { cols, rows } = buffer.getDimensions();
     const source: RowSource = {
       buffer,

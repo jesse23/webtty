@@ -77,6 +77,24 @@ describe('Composer', () => {
     expect([overlay.style.color, overlay.style.background]).toEqual(['#d4d4d4', '#1e1e1e']);
   });
 
+  test('takes the colours the app set over the theme, each on its own (ADR 073)', () => {
+    const { overlay, fire, term, composer } = setup({
+      foreground: '#111111',
+      background: '#eeeeee',
+    });
+    const appColors: { current: { foreground?: string; background?: string } } = { current: {} };
+    Object.assign(term.renderer as object, { appColors });
+    const colors = () => [overlay.style.color, overlay.style.background];
+    fire('compositionupdate', 'a');
+    expect(colors()).toEqual(['#111111', '#eeeeee']);
+    appColors.current = { background: '#223344' };
+    composer.update();
+    expect(colors()).toEqual(['#111111', '#223344']);
+    appColors.current = { foreground: '#ffffff' };
+    composer.update();
+    expect(colors()).toEqual(['#ffffff', '#eeeeee']);
+  });
+
   test('follows the cursor every frame while composing, and stops after the end', () => {
     const { cursor, clock, overlay, fire } = setup();
     fire('compositionstart');

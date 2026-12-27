@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074)
+**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073)
 
 ---
 
@@ -147,7 +147,7 @@ src/
     layout/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
       fit-insets.ts             util (pure): computeInsets (was fit.ts)
-      layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour
+      layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)
       terminal-canvas.ts        constants + util: the canvas selectors (today's exact strings) and terminalCanvas()
       edge-rects.ts             util (pure): computeEdgeRects
@@ -221,7 +221,7 @@ ghostty-web/
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
-    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  text-mime.ts  kitty-keyboard-reply.ts
+    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  ris-scan.ts  text-mime.ts  kitty-keyboard-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
     dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts
@@ -232,6 +232,7 @@ ghostty-web/
   render/               renderable.ts  default-theme.ts  device-pixel-ratio.ts  frame-lines.ts  cell-range.ts  row-band.ts
                         font-metrics.ts  cell-painter.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
+                        app-colors.ts (the default colours a program changed, ADR 073)
   input/                key-types.ts  key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
   selection/            selection-coords.ts  selection-gestures.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
