@@ -8,7 +8,7 @@
 
 The `webtty` CLI controls a running webtty server over HTTP. It handles two concerns: server lifecycle (`start` / `stop`) and session management (attach, list, remove, rename sessions).
 
-The CLI communicates with the server exclusively over HTTP — no Unix sockets, no PID files. Whether the server is running is determined by a single question: does `GET /api/sessions` respond with a JSON array? Connection refused (or a non-webtty process on the same port) means not running.
+The CLI communicates with the server over HTTP, plus the session's WebSocket when `webtty run <id>` starts a PTY — no Unix sockets, no PID files. Whether the server is running is determined by a single question: does `GET /api/sessions` respond with a JSON array? Connection refused (or a non-webtty process on the same port) means not running.
 
 ## Commands
 

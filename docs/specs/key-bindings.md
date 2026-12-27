@@ -1,6 +1,6 @@
 # SPEC: Key Bindings
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -37,9 +37,9 @@ The `chars` value is the byte sequence the target TUI app expects for that key c
 | Approach | Example (Shift+Enter) | Compatibility |
 |---|---|---|
 | Legacy encoding | `"\u001b\r"` | Works across all terminal chains |
-| [Kitty Keyboard Protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) (KKP) | `"\u001b[13;2u"` | Works in direct single-hop setups only |
+| [Kitty Keyboard Protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) (KKP) | `"\u001b[13;2u"` | Only in direct single-hop setups, with an app that reads KKP without negotiating |
 
-**Legacy encoding is recommended for general use.** Legacy escape codes require no capability negotiation — they pass through every terminal layer unconditionally. KKP sequences are only reliable when the app negotiates directly with webtty. In nested terminal setups (e.g. running a TUI app inside vim `:terminal`, tmux, or screen), the intermediate emulator does not forward KKP capability negotiation, so the app never enters KKP mode and the sequence is silently ignored. See [ADR 019](../adrs/019.key-bindings.sequence-compat.md) for the full analysis.
+**Legacy encoding is recommended for general use.** Legacy escape codes require no capability negotiation — they pass through every terminal layer unconditionally. webtty does not answer an app's KKP query ([ADR 042](../adrs/042.client.official-vt-engine.md)), so KKP sequences only work in an app that reads them without negotiating. In nested terminal setups (e.g. running a TUI app inside vim `:terminal`, tmux, or screen), the intermediate emulator does not forward KKP capability negotiation, so the app never enters KKP mode and the sequence is silently ignored. See [ADR 019](../adrs/019.key-bindings.sequence-compat.md) for the full analysis.
 
 ### Legacy encoding
 
@@ -81,7 +81,7 @@ If the captured sequence still does nothing, the app may expect a different conv
 
 ### Kitty Keyboard Protocol
 
-KKP sequences are structured and derivable from a formula. Use them only when you are certain the app runs directly against webtty with no intermediate terminal emulator.
+KKP sequences are structured and derivable from a formula. Use them only when you are certain the app reads them without negotiating and runs directly against webtty with no intermediate terminal emulator.
 
 ```
 \u001b [ {keycode} ; {modifier} u

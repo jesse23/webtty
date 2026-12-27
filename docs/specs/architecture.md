@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27 (`scripts/ghostty-vt/new-release.ts` and `engine/key-protocol-reply.ts`, ADR 077; `sessions/answering-tab.ts` and `query-filter.ts`, ADR 076; `http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -121,14 +121,14 @@ src/
     index.ts (entry)            await main(process.argv)
     main.ts                     composition root: parse args, build deps, dispatch
     cli-args.ts  help-text.ts   util (pure)
-    cli-deps.ts                 types + factory: CliDeps { client, out, err, exit, spawn, config }
+    cli-deps.ts                 types + factory: CliDeps { client, config, out, err, write, exit, version, server, openBrowser, editor, tty }
     api-client.ts               service: WebttyClient(baseUrl, fetch)
     server-process.ts           service: resolveServerEntry (pure), startServer, stopServer
     browser-opener.ts           util: openBrowser, toBrowserHost
     commands/                   one file per command: go, list, remove, rename, start-stop, edit-config, run, key; key-format.ts
     test-support/               fake-cli-deps.ts, scripted-fetch.ts
   client/
-    index.ts (entry)            ~15 lines: await startClient(browserEnv())
+    index.ts (entry)            7 lines: await startClient(browserEnv())
     client.html  index.css      (paths fixed: copied by scripts/build.ts)
     app/
       start-client.ts           composition root: bootstrap, install features in the documented order, connect
@@ -229,7 +229,7 @@ ghostty-web/
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
-    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
+    engine-config.ts (EngineConfig: apply, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
     dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts
@@ -330,7 +330,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 - **Feature installers** are `<name>-feature.ts` exporting `install<Name>`.
 - **Narrow collaborator interfaces** are `<Thing>Host` (what an object needs from its owner) or `<Thing>Source` (what it reads).
 - **Constants** sit at the top of the one module that uses them; a `*-constants.ts` file exists only when several modules share them.
-- **Banned:** `utils.ts`, `helpers.ts`, `misc.ts`, `common/`, and a bare `types.ts` at a folder root (type files are named for their domain: `key-types.ts`, `link-types.ts`). `index.ts` is only an entry or the vendor barrel.
+- **Banned:** `utils.ts`, `helpers.ts`, `misc.ts`, `common/`, and a bare `types.ts` at a folder root (type files are named for their domain: `key-types.ts`, `link-types.ts`). `index.ts` is only an entry, the facade of `config/` or `pty/`, or the vendor barrel.
 - **Basenames are unique** within `src/client` and within `src/server` where practical, so editor tabs and stack traces read without the path.
 
 ## Comments

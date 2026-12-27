@@ -1,6 +1,6 @@
 # Release Process
 
-**Last Updated**: 2026-12-27 (weekly libghostty-vt check, ADR 077; one Bun version everywhere; semantic-release 26 on Node 26)
+**Last Updated**: 2026-12-27
 
 ## Overview
 
@@ -104,7 +104,7 @@ Runs every Monday, and by hand (`workflow_dispatch`). It compares the pinned lib
 
 ### Bun Version
 
-CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in `ci.yml`, `bun-version` in `release.yml`, `@types/bun` in `package.json`, and this SPEC.
+CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in `ci.yml` and `libghostty-vt.yml`, `bun-version` in `release.yml`, `@types/bun` in `package.json`, and this SPEC.
 
 semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, and Bun 1.5.0 stands in for 26.12.1. The release job therefore installs Node 26.
 
