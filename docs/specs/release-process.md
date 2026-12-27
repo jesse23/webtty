@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      # For npm trusted publishing; without it semantic-release falls back to NPM_TOKEN.
+      # npm trusted publishing: the npm login, so there is no npm token.
       id-token: write
     steps:
       - uses: actions/checkout@v7
@@ -92,7 +92,6 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node_modules/.bin/semantic-release
       - name: Restore dev scripts after publish
         if: always()
@@ -107,7 +106,7 @@ semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, an
 
 ### npm Login
 
-semantic-release first tries npm trusted publishing, which needs no secret: the job has `id-token: write`, and the package's settings on npmjs.com must name this repository and `release.yml` as a trusted publisher that may run `npm publish`. npm also requires `repository.url` in `package.json` to match this repository. Otherwise it uses the `NPM_TOKEN` secret, which expires. A failed login stops the release before a tag is made.
+The release logs in with npm trusted publishing, so there is no npm token to keep or renew: the job has `id-token: write`, and the package's settings on npmjs.com must name this repository and `release.yml` as a trusted publisher that may run `npm publish`. npm also requires `repository.url` in `package.json` to match this repository. A failed login stops the release before a tag is made.
 
 ## Configuration
 
@@ -142,7 +141,7 @@ main branch:
 |---------|-------|-----|
 | Squash merging | Enabled | PR title becomes the commit message semantic-release reads |
 | Workflow permissions | Read and write | `GITHUB_TOKEN` needs to push tags and create releases |
-| `NPM_TOKEN` secret | npm Automation token | Settings → Secrets → Actions. Generate from npmjs.com → Access Tokens → Automation token. |
+| Trusted publisher (npmjs.com, package settings) | `jesse23/webtty`, `release.yml`, `npm publish` allowed | The npm login; see [npm Login](#npm-login) |
 
 ## Features
 

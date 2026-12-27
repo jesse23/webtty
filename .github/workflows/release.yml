@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      # For npm trusted publishing; without it semantic-release falls back to NPM_TOKEN.
+      # npm trusted publishing: the npm login, so there is no npm token.
       id-token: write
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +31,6 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node_modules/.bin/semantic-release
       - name: Restore dev scripts after publish
         if: always()
