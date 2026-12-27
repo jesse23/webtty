@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071)
+**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072)
 
 ---
 
@@ -102,6 +102,9 @@ src/
       session-id.ts             util: ID_RE, isValidId, generateId
       session-banner.ts         util (pure): sessionBanner(runner)
       input-modes.ts            object: InputModes (input modes the output set, restored before the replay)
+      kitty-stripper.ts         object (pure): KittyStripper (keeps kitty graphics commands out of the stored scrollback)
+      image-moves.ts            object (pure): ImageMoves (the cursor move stored in place of an image)
+      scrollback-trim.ts        util (pure): trimScrollback (the limit, never cutting inside an escape sequence)
     ws/
       close-codes.ts            constants: WS_CLOSE
       ws-upgrade.ts             wiring: noServer upgrade router
