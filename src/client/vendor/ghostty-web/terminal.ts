@@ -355,6 +355,11 @@ export class Terminal implements ITerminalCore {
     this.core.writes.write(data, callback);
   }
 
+  /** Runs `writes`, with engine resizes between, as one write that keeps the view (webtty, ADR 077). */
+  keepView(writes: () => void): void {
+    this.core.writes.keepView(writes);
+  }
+
   /** Resizes the grid, the engine and the canvas, fires onResize and renders every row. */
   resize(cols: number, rows: number): void {
     const parts = this.openParts();

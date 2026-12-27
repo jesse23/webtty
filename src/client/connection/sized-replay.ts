@@ -9,8 +9,13 @@ const HEADER = '{"type":"replay"';
 export interface ReplayGrid {
   /** Resizes the engine alone: the PTY is not told and nothing is painted. */
   resize(cols: number, rows: number): void;
-  /** Puts the engine back at the terminal's own size. */
-  restore(): void;
+  /**
+   * Puts the engine back at the terminal's own size, or behind ConPTY leaves it at the last
+   * part's until ConPTY has the terminal's.
+   */
+  restore(cols: number, rows: number): void;
+  /** Runs `writes`, all parts and the sizes between them, as one write to the terminal. */
+  keepView(writes: () => void): void;
   /**
    * Writes a part that follows a resize, behind ConPTY: it starts with what ConPTY still
    * printed at the size before. Without it the part is written at its size from the start.
@@ -66,22 +71,25 @@ export class SizedReplay {
     const { held, parts } = this;
     this.held = '';
     let at = 0;
-    this.replaying = true;
-    try {
-      for (const [chars, cols, rows] of parts) {
-        const part = held.slice(at, at + chars);
-        if (at > 0 && this.grid.follow) {
-          this.grid.follow(part, cols, rows, feed);
-        } else {
-          this.grid.resize(cols, rows);
-          feed(part);
+    const [, lastCols, lastRows] = parts[parts.length - 1];
+    this.grid.keepView(() => {
+      this.replaying = true;
+      try {
+        for (const [chars, cols, rows] of parts) {
+          const part = held.slice(at, at + chars);
+          if (at > 0 && this.grid.follow) {
+            this.grid.follow(part, cols, rows, feed);
+          } else {
+            this.grid.resize(cols, rows);
+            feed(part);
+          }
+          at += chars;
         }
-        at += chars;
+      } finally {
+        this.replaying = false;
+        this.grid.restore(lastCols, lastRows);
       }
-    } finally {
-      this.replaying = false;
-      this.grid.restore();
-    }
+    });
     // Live output that came in the same message
     if (at < held.length) feed(held.slice(at));
   }

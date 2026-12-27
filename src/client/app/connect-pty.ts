@@ -13,7 +13,14 @@ import type { ClientEnv } from './browser-env';
 /** The terminal as the connection's host uses it. */
 export type PtyTerminal = Pick<
   Terminal,
-  'cols' | 'rows' | 'wasmTerm' | 'syncCellPixelSize' | 'resyncFocus' | 'write' | 'reset'
+  | 'cols'
+  | 'rows'
+  | 'wasmTerm'
+  | 'syncCellPixelSize'
+  | 'resyncFocus'
+  | 'write'
+  | 'keepView'
+  | 'reset'
 >;
 
 /**
@@ -36,7 +43,7 @@ export interface PtyParts {
   graphics: OutputPipelineParts['graphics'] & { reset(): void };
   smoothScroll: OutputPipelineParts['smoothScroll'];
   /** Behind ConPTY: told of each new socket, then resizes the terminal within the output (ADR 077). */
-  conptyResize?: Pick<ConptyResize, 'connected' | 'output' | 'follow'>;
+  conptyResize?: Pick<ConptyResize, 'connected' | 'output' | 'follow' | 'joined'>;
   /** The clipboard feature's `connected()`: hold OSC 52 writes until input (ADR 052). */
   connected(): void;
 }
@@ -58,7 +65,10 @@ function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): 
       conptyResize &&
       ((part, cols, rows, feed) =>
         conptyResize.follow(part, { cols, rows }, () => resize(cols, rows), feed)),
-    restore: () => {
+    keepView: (writes) => term.keepView(writes),
+    restore: (cols, rows) => {
+      // The server resizes ConPTY after the replay, which still prints at the last size
+      if (conptyResize?.joined(cols, rows)) return;
       term.wasmTerm?.resize(term.cols, term.rows);
       // Sends the report of the size it has now, if a program still wants them
       term.syncCellPixelSize();

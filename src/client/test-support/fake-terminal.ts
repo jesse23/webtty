@@ -94,6 +94,10 @@ export class FakeTerminal {
     callback?.();
   }
 
+  keepView(writes: () => void): void {
+    writes();
+  }
+
   /** The written strings joined, for asserting on text output. */
   get output(): string {
     return this.written.filter((chunk) => typeof chunk === 'string').join('');

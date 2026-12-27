@@ -100,3 +100,28 @@ describe('a scrolled-back view during output', () => {
     expect(moves).toEqual([0, 0]);
   });
 });
+
+describe('a scrolled-back view during a replay at other sizes (ADR 077)', () => {
+  for (const resizePullScrollback of [true, false]) {
+    for (const [cols, rows] of [
+      [80, 60],
+      [80, 200],
+      [30, 5],
+      [200, 90],
+    ]) {
+      test(`keeps its text through ${cols}x${rows}, scrollback pulled: ${resizePullScrollback}`, async () => {
+        h = await openTerminal({ cols: 80, rows: 5, scrollbackLines: 1500, resizePullScrollback });
+        const { term } = h;
+        lines(term, 100);
+        term.scrollToLine(50);
+        const text = topRow(term);
+        term.keepView(() => {
+          engineOf(term).resize(cols, rows);
+          lines(term, 20);
+          engineOf(term).resize(80, 5);
+        });
+        expect(topRow(term)).toBe(text);
+      });
+    }
+  }
+});

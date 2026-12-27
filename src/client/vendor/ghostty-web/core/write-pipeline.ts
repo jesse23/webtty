@@ -16,6 +16,8 @@ import { browserFrames } from './render-loop';
 export class WritePipeline {
   // A clearScreen waiting for the output to reach ground (webtty, ADR 054)
   private pendingClear = false;
+  // Several writes run as one, see keepView (webtty, ADR 077)
+  private keeping = false;
   // Input was sent: the next write renders at once, for its echo
   private awaitingEcho = false;
   // The frames of the write callbacks not run yet
@@ -37,11 +39,11 @@ export class WritePipeline {
     // any output, calling it xterm.js' behaviour, though xterm.js keeps a scrolled view
     // too (webtty, ADR 066). A key or a paste still scrolls to the bottom. A view on a
     // selected find match is kept by the find step instead (ADR 055).
-    const pinned = !host.findAnchored() && !engine.isAlternateScreen() && host.pinView();
+    const pinned = !this.keeping && this.keepsView() && host.pinView();
     try {
       // A pinned write keeps Ghostty's viewport away from the view, and a view on a find
       // match moves back to it only in the find step: either paints on a frame
-      if (pinned || host.findAnchored()) this.feed(data);
+      if (pinned || this.keeping || host.findAnchored()) this.feed(data);
       else this.feedPainting(data);
     } finally {
       if (pinned) host.unpinView();
@@ -79,6 +81,27 @@ export class WritePipeline {
       this.awaitingEcho = false;
       host.renderEcho();
     }
+  }
+
+  /**
+   * Runs `writes`, which may also resize the engine, as one write: a view scrolled back
+   * stays on its text across all of it, and nothing paints in between. (webtty, ADR 077)
+   */
+  keepView(writes: () => void): void {
+    const unpin = this.keepsView() ? this.host.trackView() : null;
+    this.keeping = true;
+    try {
+      writes();
+    } finally {
+      this.keeping = false;
+      unpin?.();
+    }
+  }
+
+  /** Whether output leaves a view that is scrolled back on its text. */
+  private keepsView(): boolean {
+    const { host } = this;
+    return !host.findAnchored() && !host.engine()!.isAlternateScreen();
   }
 
   /**

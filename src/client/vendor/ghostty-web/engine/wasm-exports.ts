@@ -47,6 +47,10 @@ export interface OfficialWasmExports {
   ghostty_terminal_scroll_viewport(term: number, behavior: number): number;
   /** The GhosttyPoint struct is passed by value, i.e. by pointer on wasm32. */
   ghostty_terminal_grid_ref(term: number, point: number, outRef: number): number;
+  /** Like ghostty_terminal_grid_ref; the reference follows its cell and is owned. */
+  ghostty_terminal_grid_ref_track(term: number, point: number, outRef: number): number;
+  ghostty_tracked_grid_ref_point(ref: number, tag: number, out: number): number;
+  ghostty_tracked_grid_ref_free(ref: number): void;
   ghostty_grid_ref_row(ref: number, outRow: number): number;
   ghostty_terminal_point_from_grid_ref(term: number, ref: number, tag: number, out: number): number;
   ghostty_terminal_select_word(term: number, options: number, outSelection: number): number;

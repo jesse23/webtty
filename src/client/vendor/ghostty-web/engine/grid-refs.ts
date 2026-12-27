@@ -31,8 +31,8 @@ export class GridRefs {
     this.ctx = ctx;
   }
 
-  /** Resolves a point to a grid reference at `out` (by default the `gridRef` slot). */
-  gridRef(tag: number, x: number, y: number, out: number = this.ctx.at.gridRef): boolean {
+  /** Writes a point to the `point` slot. */
+  private setPoint(tag: number, x: number, y: number): void {
     const { L, at } = this.ctx;
     const P = L.point;
     this.ctx.u8().fill(0, at.point, at.point + P.size);
@@ -40,6 +40,12 @@ export class GridRefs {
     dv.setInt32(at.point + P.tag, tag, true);
     dv.setUint16(at.point + P.value + P.x, x, true);
     dv.setUint32(at.point + P.value + P.y, y, true);
+  }
+
+  /** Resolves a point to a grid reference at `out` (by default the `gridRef` slot). */
+  gridRef(tag: number, x: number, y: number, out: number = this.ctx.at.gridRef): boolean {
+    const { L, at } = this.ctx;
+    this.setPoint(tag, x, y);
     this.ctx.u8().fill(0, out, out + L.gridRef.size);
     return this.ctx.ex.ghostty_terminal_grid_ref(this.ctx.term, at.point, out) === 0;
   }
@@ -63,6 +69,24 @@ export class GridRefs {
     if (rc !== 0) return null;
     const dv = this.ctx.dv();
     return { col: dv.getUint16(at.coord + P.x, true), row: dv.getUint32(at.coord + P.y, true) };
+  }
+
+  /** A reference that follows screen row `row` with its text, also when it is wrapped again. */
+  trackRow(row: number): number {
+    const { ex, at, L, term } = this.ctx;
+    this.setPoint(L.point.SCREEN, 0, row);
+    const rc = ex.ghostty_terminal_grid_ref_track(term, at.point, at.u32);
+    return rc === 0 ? this.ctx.dv().getUint32(at.u32, true) : 0;
+  }
+
+  /** The screen row a {@link trackRow} reference is on now, null if it is gone; frees it. */
+  untrackRow(ref: number): number | null {
+    if (!ref) return null;
+    const { ex, at, L } = this.ctx;
+    const P = L.point;
+    const rc = ex.ghostty_tracked_grid_ref_point(ref, P.SCREEN, at.coord);
+    ex.ghostty_tracked_grid_ref_free(ref);
+    return rc === 0 ? this.ctx.dv().getUint32(at.coord + P.y, true) : null;
   }
 
   /** Whether active row `row` continues on the next row (a soft wrap). */

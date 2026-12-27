@@ -95,6 +95,10 @@ function recordingHost(
       return (options.viewportY ?? 0) > 0;
     },
     unpinView: () => calls.push('unpinView'),
+    trackView: () => {
+      calls.push('trackView');
+      return (options.viewportY ?? 0) > 0 ? () => calls.push('untrackView') : null;
+    },
     syncPaintPoint: () => options.paintAt ?? -1,
     paintUpdate: () => {
       calls.push('paintUpdate');
@@ -319,5 +323,33 @@ describe('WritePipeline clear at ground', () => {
     pipeline.write('\x1b[?1049l');
     expect(term.getScrollbackLength()).toBe(scrollback);
     term.free();
+  });
+});
+
+describe('WritePipeline.keepView (ADR 077)', () => {
+  test('pins the view once around all its writes, and paints in none of them', () => {
+    const { calls, pipeline } = recorded({ viewportY: 5, paintAt: 1 });
+    pipeline.keepView(() => {
+      pipeline.write('ab');
+      pipeline.write('cd');
+    });
+    const steps = calls.filter((c) => /pin|track|engine\.write|paint/i.test(c));
+    expect(steps).toEqual(['trackView', 'engine.write "ab"', 'engine.write "cd"', 'untrackView']);
+  });
+
+  test('a write that throws leaves later writes to pin the view themselves', () => {
+    const { calls, pipeline } = recorded({ viewportY: 5 });
+    expect(() =>
+      pipeline.keepView(() => {
+        throw new Error('parse');
+      }),
+    ).toThrow('parse');
+    pipeline.write('x');
+    expect(calls.filter((c) => /pin|track/i.test(c))).toEqual([
+      'trackView',
+      'untrackView',
+      'pinView',
+      'unpinView',
+    ]);
   });
 });

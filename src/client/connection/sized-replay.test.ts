@@ -8,6 +8,7 @@ function setup() {
   const replay = new SizedReplay({
     resize: (cols, rows) => log.push(`resize ${cols}x${rows}`),
     restore: () => log.push('restore'),
+    keepView: (writes) => writes(),
   });
   const receive = (data: string) => {
     const held = replay.holds(data);
@@ -38,6 +39,7 @@ describe('SizedReplay', () => {
     const replay = new SizedReplay({
       resize: (cols, rows) => log.push(`resize ${cols}x${rows}`),
       restore: () => log.push('restore'),
+      keepView: (writes) => writes(),
       follow: (part, cols, rows, feed) => {
         log.push(`follow ${cols}x${rows}`);
         feed(part);
@@ -48,6 +50,32 @@ describe('SizedReplay', () => {
     replay.holds('abcd');
     replay.write('abcd', (text) => log.push(text));
     expect(log).toEqual(['resize 80x24', 'ab', 'follow 100x30', 'cd', 'restore']);
+  });
+
+  test('the parts are one write to the terminal, and restore is told the last size', () => {
+    const log: string[] = [];
+    const replay = new SizedReplay({
+      resize: (cols, rows) => log.push(`resize ${cols}x${rows}`),
+      restore: (cols, rows) => log.push(`restore from ${cols}x${rows}`),
+      keepView: (writes) => {
+        log.push('keep');
+        writes();
+        log.push('kept');
+      },
+    });
+    replay.connected();
+    replay.holds(header([1, 80, 24], [1, 100, 30]));
+    replay.holds('ab');
+    replay.write('ab', (text) => log.push(text));
+    expect(log).toEqual([
+      'keep',
+      'resize 80x24',
+      'a',
+      'resize 100x30',
+      'b',
+      'restore from 100x30',
+      'kept',
+    ]);
   });
 
   test('live output in the last message is written after it, at the own size', () => {
@@ -101,6 +129,7 @@ describe('SizedReplay', () => {
       const replay = new SizedReplay({
         resize: (cols, rows) => term.resize(cols, rows),
         restore: () => term.resize(30, 20),
+        keepView: (writes) => writes(),
       });
       replay.connected();
       if (sized) replay.holds(header([before.length, 40, 10], [repaint.length, 30, 20]));

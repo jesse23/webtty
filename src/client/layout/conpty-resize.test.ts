@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../test-support/manual-clock';
 import type { Terminal } from '../vendor/ghostty-web';
-import { ConptyResize, MAX_MISSED, REPAINT_WAIT_MS } from './conpty-resize';
+import { loadGhostty } from '../vendor/tests/support/wasm';
+import { ConptyResize, MAX_MISSED, MAX_WAITS, REPAINT_WAIT_MS } from './conpty-resize';
 
 /** The resize over a terminal, a link and an output that log into one `log`, after its first fit. */
 function setup() {
@@ -19,6 +20,7 @@ function setup() {
     },
     syncCellPixelSize: () => log.push('sync'),
     wasmTerm: {
+      rows: 0,
       isAlternateScreen: () => screen.alternate,
       getCursor: () => ({ y: screen.cursor, visible: screen.visible }),
       getLine: (y: number) =>
@@ -234,6 +236,76 @@ describe('ConptyResize', () => {
     expect(log).toEqual(['send 90x40']);
     clock.advance(1);
     expect(log).toEqual(['send 90x40', 'resize 90x40']);
+  });
+
+  test('waits longer while output from before the repaint still comes, up to a limit', () => {
+    const { log, clock, resize, output } = setup();
+    resize.resize(90, 40);
+    for (let i = 1; i < MAX_WAITS; i++) {
+      output('line');
+      clock.advance(REPAINT_WAIT_MS);
+    }
+    expect(log.filter((entry) => entry.startsWith('resize'))).toEqual([]);
+    output('line');
+    clock.advance(REPAINT_WAIT_MS);
+    expect(log.at(-1)).toBe('resize 90x40');
+  });
+
+  test('joins at the size of the session, then follows ConPTY to its own', () => {
+    const { log, resize, output } = setup();
+    expect(resize.joined(100, 30)).toBe(false);
+    expect(resize.joined(60, 20)).toBe(true);
+    expect([resize.cols, resize.rows]).toEqual([100, 30]);
+    output('line 1\r\n');
+    output('\x1b[?25l\x1b[Hline 1');
+    expect(log).toEqual([
+      'resize 60x20',
+      'line 1\r\n',
+      'resize 100x30',
+      '\x1b[?25l',
+      '\x1b[Hline 1',
+    ]);
+  });
+
+  test('joins at its own size while a resize is on its way', () => {
+    const { log, resize } = setup();
+    resize.resize(90, 40);
+    expect(resize.joined(60, 20)).toBe(false);
+    expect(log).toEqual(['send 90x40']);
+  });
+
+  test('a long line that starts in the scrollback stays whole when the width changes', async () => {
+    const long = Array.from({ length: 50 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+    const engine = (await loadGhostty()).createTerminal(20, 4, { resizePullScrollback: false });
+    const term = {
+      cols: 20,
+      rows: 4,
+      wasmTerm: engine,
+      syncCellPixelSize: () => {},
+      resize: (cols: number, rows: number) => engine.resize(cols, rows),
+    } as unknown as ConstructorParameters<typeof ConptyResize>[0];
+    const link = { isOpen: () => true, sendResize: () => {} };
+    const resize = new ConptyResize(term, link, new ManualClock());
+    // The screen starts in the middle of the long line, and ConPTY wraps it from there
+    engine.write(`\x1b[31mfirst\r\n${long}\r\nsecond\r\nthird`);
+    const repaint = `\x1b[?25l\x1b[4;1H\n\x1b[H${long.slice(20)}\r\nsecond\x1b[K\r\nthird\x1b[K\r\nfourth\x1b[K\x1b[4;7H\x1b[?25h`;
+    resize.follow(
+      repaint,
+      { cols: 30, rows: 4 },
+      () => term.resize(30, 4),
+      (d) => engine.write(d),
+    );
+    const rows = [];
+    for (let y = 0; y < engine.getScrollbackLength(); y++) rows.push(engine.getScrollbackLine(y));
+    for (let y = 0; y < 4; y++) rows.push(engine.getLine(y));
+    const text = rows.map((row) =>
+      (row ?? []).map((c) => (c.codepoint ? String.fromCodePoint(c.codepoint) : '')).join(''),
+    );
+    expect(text).toEqual(['first', long.slice(0, 20), long.slice(20), 'second', 'third', 'fourth']);
+    // The repaint goes on with the colour the output had
+    const [red, repainted] = [engine.getScrollbackLine(0)?.[0], engine.getLine(3)?.[0]];
+    expect(repainted?.fg_r).toBe(red?.fg_r);
+    engine.free();
   });
 
   test('without a connection the terminal resizes at once', () => {

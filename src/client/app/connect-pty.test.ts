@@ -123,6 +123,7 @@ describe('connectPty', () => {
           write(data);
         },
         follow: () => {},
+        joined: () => false,
       },
     });
     const socket = sockets.last();
@@ -132,6 +133,25 @@ describe('connectPty', () => {
     }
     expect(searched).toEqual(['live', 'more']);
     expect(log).toContain('graphics.feed \x1b[H');
+  });
+
+  test('behind ConPTY the terminal joins at the size the session has (ADR 077)', () => {
+    const joined: string[] = [];
+    const { sockets, term } = connected({
+      conptyResize: {
+        connected: () => {},
+        output: (data, write) => write(data),
+        follow: () => {},
+        joined: (cols, rows) => joined.push(`${cols}x${rows}`) > 0,
+      },
+    });
+    const socket = sockets.last();
+    socket.open();
+    for (const message of ['{"type":"replay","parts":[[1,80,24],[2,100,30]]}', 'abc']) {
+      socket.receive(message);
+    }
+    expect(joined).toEqual(['100x30']);
+    expect(term.calls).toEqual([]);
   });
 
   test('a closed socket stops its ack timer before the reconnect', () => {
