@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-10-15 (`core/sync-hold.ts` and `core/sync-scan.ts`, ADR 067; `scripts/scroll-bench/`, ADR 068)
+**Last Updated:** 2026-12-27 (`pty/shell-integration.ts` and its scripts, ADR 074)
 
 ---
 
@@ -55,7 +55,7 @@ src/client:
 
 ## Folder tree
 
-The tree as it is. Files marked *(entry)* keep their path because `scripts/build.ts`, `package.json` and the tests name them; `dist/` names (`client-browser.js`, `client.css`, `client.html`, `server/index.js`, `cli/index.js`, `ghostty-vt-small.wasm`, `THIRD_PARTY_LICENSES`) never change.
+The tree as it is. Files marked *(entry)* keep their path because `scripts/build.ts`, `package.json` and the tests name them; `dist/` names (`client-browser.js`, `client.css`, `client.html`, `server/index.js`, `cli/index.js`, `ghostty-vt-small.wasm`, `shell-integration/`, `THIRD_PARTY_LICENSES`) never change.
 
 ```
 src/
@@ -65,7 +65,8 @@ src/
   ndjson.ts                     object: LineSplitter (server /publish and CLI run)
   test-support/                 server, CLI and version test support: server-harness.ts (getFreePort, waitForServer*,
                                 makeTmpHome; was src/utils.test.ts), live-server.ts and route-harness.ts (the server
-                                in-process), fake-pty.ts, fake-socket.ts, response-recorder.ts
+                                in-process), fake-pty.ts, fake-socket.ts, response-recorder.ts,
+                                shell-session.ts (a real zsh or bash in a temporary HOME)
   config/                       node; server + cli; the client imports types only
     index.ts                    service: loadConfig, initConfig, re-exports the types (keeps `../config` imports working)
     config-schema.ts            types: Config, Theme, KeyboardBinding, RightClickBehavior, ClientConfig, CLIENT_CONFIG_KEYS
@@ -78,10 +79,12 @@ src/
     index.ts                    facade: spawnPty(options), backend choice (keeps the 'pty: …' log line)
     pty-process.ts              types: PtyProcess, PtySpawnOptions (was types.ts)
     bun-backend.ts  node-backend.ts  node-pty.d.ts
+    shell-integration.ts        util: shellStart (the arguments and environment that load the prompt marks, ADR 074)
+    shell-integration/          the scripts the shells read, copied to dist/shell-integration/: zsh/.zshenv, bash/webtty.bash
   server/
     index.ts (entry)            main(): env and PORT, createServer, listen, signals
     app.ts                      factory: createServer({ loadConfig, store, spawnPty, paths, onStop }) → { httpServer, wss, shutdown }
-    server-paths.ts             util: projectRoot, clientRoot, wasmPath (the one place that knows src vs dist depth)
+    server-paths.ts             util: projectRoot, clientRoot, wasmPath, shellIntegrationDir (the one place that knows src vs dist depth)
     output-pacer.ts             object: OutputPacer, splitChunks, DEFAULT_FLOW_LIMITS (was flow.ts)
     http/
       router.ts                 util: ordered method + pattern table (declaration order = the old if-chain order)

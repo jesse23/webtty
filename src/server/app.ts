@@ -4,7 +4,7 @@
 import http from 'node:http';
 import type { WebSocketServer } from 'ws';
 import type { Config } from '../config';
-import { type SpawnPty, spawnPty } from '../pty';
+import { type SpawnPty, shellStart, spawnPty } from '../pty';
 import { packageRunner } from '../runtime';
 import { createRequestHandler } from './routes/route-table';
 import type { ServerPaths } from './server-paths';
@@ -23,7 +23,7 @@ export interface ServerDeps {
   store: SessionStore;
   /** Starts a session's shell; `spawnPty` from src/pty when omitted. */
   spawnPty?: SpawnPty;
-  /** Where the client files and the wasm are. */
+  /** Where the client files, the wasm and the shell scripts are. */
   paths: ServerPaths;
   /** Called once the server has stopped (the entry exits the process). */
   onStop: () => void;
@@ -71,6 +71,7 @@ export function createServer(deps: ServerDeps): WebttyServer {
   const wss = createWebSocketServer(httpServer, store, {
     loadConfig,
     spawnPty: deps.spawnPty ?? spawnPty,
+    integrateShell: (shell, env) => shellStart(shell, env, deps.paths.shellIntegrationDir),
     runner: packageRunner(),
   });
 

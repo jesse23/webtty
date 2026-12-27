@@ -8,7 +8,7 @@ import type { PtyProcess, PtySpawnOptions } from './pty-process';
  * @returns A {@link PtyProcess} handle for reading/writing and managing the PTY.
  */
 export function spawnBunPty(options: PtySpawnOptions): PtyProcess {
-  const { shell, cols, rows, term, colorTerm, cwd, env } = options;
+  const { shell, args = [], cols, rows, term, colorTerm, cwd, env } = options;
   let onDataCb: ((data: string) => void) | undefined;
   let onExitCb: ((e: { exitCode: number }) => void) | undefined;
   // One streaming decoder per PTY: a read can end mid-character, and decoding each
@@ -16,7 +16,7 @@ export function spawnBunPty(options: PtySpawnOptions): PtyProcess {
   // into U+FFFD. The decoder holds the partial bytes until the rest arrives.
   const decoder = new TextDecoder();
 
-  const proc = Bun.spawn([shell], {
+  const proc = Bun.spawn([shell, ...args], {
     terminal: {
       cols,
       rows,

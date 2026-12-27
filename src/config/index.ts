@@ -17,6 +17,7 @@ export {
   type Config,
   type KeyboardBinding,
   type RightClickBehavior,
+  type ShellIntegration,
   type Theme,
 } from './config-schema';
 export { DEFAULT_CONFIG, DEFAULT_KEYBOARD_BINDINGS, DEFAULT_THEME } from './defaults';

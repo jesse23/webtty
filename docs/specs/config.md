@@ -1,6 +1,6 @@
 # SPEC: Config
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -78,7 +78,7 @@ session has no running PTY?
 loadConfig() — re-read file from disk
    │
    ▼
-spawn PTY with fresh: shell, term, colorTerm, scrollback
+spawn PTY with fresh: shell, shellIntegration, term, colorTerm, scrollback
 ```
 
 ### Rules
@@ -92,7 +92,7 @@ spawn PTY with fresh: shell, term, colorTerm, scrollback
 - **Hot config reload**:
   - `port` / `host` — locked at startup (server socket already bound; restart required).
   - `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollback`, `scrollbackLines`, `theme`, `copyOnSelect`, `rightClickBehavior`, `clipboardWrite`, `bellTitle`, `desktopNotifications`, `mouseScrollSpeed`, `padding`, `keyboardBindings` — re-read on every tab reload. `cursorStyle` and `cursorStyleBlink` set the terminal's default cursor; apps override it at runtime via DECSCUSR (mode 12 is ignored, as in Ghostty with `cursor-style-blink` set), and DECSCUSR 0 or a reset restores it.
-  - `shell`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
+  - `shell`, `shellIntegration`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
   - An already-running session is never affected mid-flight.
   - Historical note: ADR 008/009/012 describe an earlier config flow that used a `cursorBlink` key and different HTML injection mechanics. Those ADRs are considered historical; this spec's `cursorStyle` / `cursorStyleBlink` behavior is authoritative.
 
@@ -105,6 +105,7 @@ All keys are optional — omit any key to use the default value.
 | `port` | number | `2346` | HTTP listen port; env `PORT` takes precedence |
 | `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access |
 | `shell` | string | `$SHELL` / `%COMSPEC%` | Shell for new sessions |
+| `shellIntegration` | string | `"detect"` | Prompt marks (OSC 133) for the session's zsh or bash, used by Cmd+K at a prompt, the prompt jumps and output selection. `"detect"` adds them after your own startup files, unless something else already sends them; other shells, and every shell on Windows, are started as they are. `"none"` never adds them. Other values are ignored. See [ADR 074](../adrs/074.server.shell-integration.md). |
 | `term` | string | `"xterm-256color"` | `$TERM` env var passed to the shell. Fixed to `xterm-256color` — the PTY child talks to webtty, not to the parent terminal. See [ADR 016](../adrs/016.config.term-default.md). |
 | `colorTerm` | string | `"truecolor"` | `$COLORTERM` env var passed to the shell |
 | `scrollback` | number | `262144` | PTY history buffer in bytes; used for server-side replay on reload/reconnect. It does not set the terminal's history; that is `scrollbackLines` |
@@ -228,7 +229,8 @@ All theme keys are optional; omitted keys fall back to the Campbell (Windows Ter
 | Feature | Description | ADR | Done? |
 |---------|-------------|-----|-------|
 | Config lifecycle | First-run write, merge with defaults, env overrides, hot-reload on tab reload | [ADR 008](../adrs/008.webtty.config.md) | ✅ |
-| Server settings | `port`, `host` — locked at startup; `shell`, `term`, `colorTerm` — applied per new PTY. `term` defaults to `xterm-256color` (not inherited from parent process) | [ADR 008](../adrs/008.webtty.config.md), [ADR 016](../adrs/016.config.term-default.md) | ✅ |
+| Server settings | `port`, `host` — locked at startup; `shell`, `shellIntegration`, `term`, `colorTerm` — applied per new PTY. `term` defaults to `xterm-256color` (not inherited from parent process) | [ADR 008](../adrs/008.webtty.config.md), [ADR 016](../adrs/016.config.term-default.md) | ✅ |
+| Shell integration | `shellIntegration` (default `"detect"`) adds OSC 133 prompt marks to a session's zsh or bash after the user's startup files; `"none"` starts the shell untouched | [ADR 074](../adrs/074.server.shell-integration.md) | ✅ |
 | Terminal appearance | `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollback`, `theme` — re-read on tab reload | [ADR 008](../adrs/008.webtty.config.md) | ✅ |
 | Hot config reload | Appearance re-read on tab reload; shell/PTY settings re-read on new PTY spawn; `port`/`host` locked for server lifetime | [ADR 009](../adrs/009.webtty.config-hot-reload.md) | ✅ |
 | Copy behavior | `copyOnSelect` + `rightClickBehavior` — configurable clipboard copy matching VS Code / kitty conventions | [ADR 011](../adrs/011.cli.config-and-help.md) | ✅ |

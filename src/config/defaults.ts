@@ -42,6 +42,7 @@ export const DEFAULT_CONFIG: Config = {
   port: 2346,
   host: '127.0.0.1',
   shell: defaultShell(),
+  shellIntegration: 'detect',
   term: 'xterm-256color',
   colorTerm: 'truecolor',
   scrollback: 256 * 1024,

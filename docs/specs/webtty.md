@@ -1,6 +1,6 @@
 # SPEC: webtty
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -16,7 +16,7 @@ The goal is zero client-side installation and full TUI support on any platform. 
 
 Sessions are PTY instances keyed by ID. Each session has a unique ID and a running PTY process. Sessions survive WebSocket disconnects but not server restarts (memory-only — webtty defers long-lived persistence to `tmux`/`screen`).
 
-New sessions use the shell configured in `~/.config/webtty/config.json` (defaults to `$SHELL` on POSIX, `%COMSPEC%` on Windows). No per-session command override.
+New sessions use the shell configured in `~/.config/webtty/config.json` (defaults to `$SHELL` on POSIX, `%COMSPEC%` on Windows). No per-session command override. A zsh or bash also gets prompt marks unless `shellIntegration` is `"none"` ([ADR 074](../adrs/074.server.shell-integration.md)).
 
 ### Session data model
 
@@ -102,4 +102,5 @@ The server, PTY, CLI and config code is organised as the [architecture SPEC](arc
 | Client integration (CLI → Web) | `POST /s/:id/publish` (one-shot or streaming JSON) + `ws /ws/:id/events` subscribe; channel active only while PTY is running; no extra process or port | [ADR 025](../adrs/025.server.channel.md) | ✅ |
 | Session base directory | `POST /api/sessions` accepts `baseDir` (absolute path); PTY shell spawns there instead of `homedir()`; CLI `webtty [go] [id] --dir <path>` resolves and forwards it; ignored when attaching to an existing session | [ADR 028](../adrs/028.session.base-dir.md) | ✅ |
 | Output flow control | Output paced per client by acknowledgements: in order at any client speed, bounded server buffers, PTY paused while every client is behind (node-pty), a client that falls 16 Mi characters behind is closed with `4003` and reconnects to the replay; avoids Bun's `ws` shim reordering and duplicating messages past 16 MB | [ADR 048](../adrs/048.webtty.output-flow-control.md) | ✅ |
+| Shell integration | A session's zsh or bash gets OSC 133 prompt marks after the user's startup files, from scripts in the package; `shellIntegration: "none"` turns it off | [ADR 074](../adrs/074.server.shell-integration.md) | ✅ |
 | Input modes on replay | A joining client is sent the input modes the output last set (bracketed paste, mouse and focus reporting, application cursor keys) ahead of the scrollback, so a reloaded tab still pastes into a full-screen app as one bracketed paste | [ADR 070](../adrs/070.webtty.replay-input-modes.md) | ✅ |

@@ -5,6 +5,7 @@ import { bunTerminalAvailable, processRuntime, type RuntimeEnv } from '../runtim
 import type { PtyProcess, PtySpawnOptions } from './pty-process';
 
 export type { PtyProcess, PtySpawnOptions, SpawnPty } from './pty-process';
+export { type IntegrateShell, shellStart } from './shell-integration';
 
 /** The two PTY backends, named as the startup log line prints them. */
 export type PtyBackendName = 'Bun.Terminal' | 'node-pty';

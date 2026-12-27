@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   findClientRoot,
+  findShellIntegration,
   findWasm,
   MissingWasmError,
   projectRootOf,
@@ -23,6 +24,8 @@ const VENDORED_WASM = path.join(
   'ghostty-vt',
   'ghostty-vt-small.wasm',
 );
+const BUILT_SCRIPTS = path.join(ROOT, 'dist', 'shell-integration');
+const SOURCE_SCRIPTS = path.join(ROOT, 'src', 'pty', 'shell-integration');
 const BUILT_HTML = path.join(ROOT, 'dist', 'client.html');
 
 /** An existsSync that sees only `files`, and records every path it was asked about. */
@@ -74,13 +77,24 @@ describe('findClientRoot', () => {
   });
 });
 
+describe('findShellIntegration', () => {
+  test('is the build’s copy in dist/ when there is one', () => {
+    expect(findShellIntegration(ROOT, fakeFs(BUILT_SCRIPTS).existsSync)).toBe(BUILT_SCRIPTS);
+  });
+
+  test('is the source directory in a checkout that has not been built', () => {
+    expect(findShellIntegration(ROOT, fakeFs().existsSync)).toBe(SOURCE_SCRIPTS);
+  });
+});
+
 describe('resolveServerPaths', () => {
   test('the built layout: dist/server/index.js with everything in dist/', () => {
-    const { existsSync } = fakeFs(BUILT_WASM, BUILT_HTML);
+    const { existsSync } = fakeFs(BUILT_WASM, BUILT_HTML, BUILT_SCRIPTS);
     expect(resolveServerPaths(path.join(ROOT, 'dist', 'server'), existsSync)).toEqual({
       projectRoot: ROOT,
       clientRoot: path.join(ROOT, 'dist'),
       wasmPath: BUILT_WASM,
+      shellIntegrationDir: BUILT_SCRIPTS,
     });
   });
 
@@ -90,6 +104,7 @@ describe('resolveServerPaths', () => {
       projectRoot: ROOT,
       clientRoot: path.join(ROOT, 'src', 'client'),
       wasmPath: VENDORED_WASM,
+      shellIntegrationDir: SOURCE_SCRIPTS,
     });
   });
 
@@ -108,7 +123,12 @@ describe('resolveServerPaths', () => {
 });
 
 describe('resolvePathsOrExit', () => {
-  const PATHS: ServerPaths = { projectRoot: ROOT, clientRoot: ROOT, wasmPath: BUILT_WASM };
+  const PATHS: ServerPaths = {
+    projectRoot: ROOT,
+    clientRoot: ROOT,
+    wasmPath: BUILT_WASM,
+    shellIntegrationDir: BUILT_SCRIPTS,
+  };
 
   /** A report that records what was printed and turns exit into a throw, as process.exit never returns. */
   function fakeReport() {

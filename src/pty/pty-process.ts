@@ -28,6 +28,8 @@ export interface PtyProcess {
 export interface PtySpawnOptions {
   /** Shell executable path (e.g. `/bin/bash`). */
   shell: string;
+  /** Arguments for the shell; none when omitted. */
+  args?: string[];
   /** Terminal width in columns. */
   cols: number;
   /** Terminal height in rows. */
