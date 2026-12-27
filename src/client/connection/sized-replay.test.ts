@@ -33,6 +33,23 @@ describe('SizedReplay', () => {
     expect(log.at(-1)).toBe('live');
   });
 
+  test('behind ConPTY a part after a resize is written by follow, the first one is not', () => {
+    const log: string[] = [];
+    const replay = new SizedReplay({
+      resize: (cols, rows) => log.push(`resize ${cols}x${rows}`),
+      restore: () => log.push('restore'),
+      follow: (part, cols, rows, feed) => {
+        log.push(`follow ${cols}x${rows}`);
+        feed(part);
+      },
+    });
+    replay.connected();
+    replay.holds(header([2, 80, 24], [2, 100, 30]));
+    replay.holds('abcd');
+    replay.write('abcd', (text) => log.push(text));
+    expect(log).toEqual(['resize 80x24', 'ab', 'follow 100x30', 'cd', 'restore']);
+  });
+
   test('live output in the last message is written after it, at the own size', () => {
     const { log, receive } = setup();
     receive(header([2, 80, 24]));

@@ -88,6 +88,29 @@ describe('ConptyResize', () => {
     expect(log).toEqual(['resize 120x40 (tell)']);
   });
 
+  test('a repaint that comes after its wait, or a new connection, lets it wait again', () => {
+    for (const again of ['repaint', 'connection']) {
+      const { log, clock, resize, output } = setup();
+      for (let i = 0; i < MAX_MISSED; i++) {
+        resize.resize(100 + i * 2, 40);
+        clock.advance(REPAINT_WAIT_MS);
+      }
+      if (again === 'repaint') output('\x1b[?25l\x1b[Hrow');
+      else resize.connected();
+      log.length = 0;
+      resize.resize(120, 40);
+      expect(log).toEqual(['send 120x40']);
+    }
+  });
+
+  test('from the top row, lines ahead of the repaint in one message keep the old size', () => {
+    const { log, screen, resize, output } = setup();
+    screen.cursor = 0;
+    resize.resize(90, 40);
+    output('line 1\r\nline 2\r\n\x1b[?25l\x1b[Hline 1\x1b[K');
+    expect(log.slice(0, 3)).toEqual(['send 90x40', 'line 1\r\nline 2\r\n', 'resize 90x40']);
+  });
+
   // Recorded from ConPTY on Windows 11 (10.0.26200)
   const starts: [string, string][] = [
     ['the first resize', '\x1b[?25l\x1b[8;40;90t\x1b[40;1H\n\x1b[H'],

@@ -101,29 +101,58 @@ export class ConptyResize implements FitterHost {
 
   /**
    * Passes output to `write`, resizing the terminal in between where the repaint starts.
-   * With the cursor in the top row ConPTY does not go home first, so any output may be the
-   * repaint; the terminal then resizes before it, as no line is above the cursor to lose.
+   * With the cursor in the top row any output may be the repaint, see {@link follow}.
    */
   output(data: string, write: (data: string) => void): void {
-    const atTop = this.sent !== null && this.term.wasmTerm?.getCursor().y === 0;
-    const at = this.sent && !atTop ? data.search(REPAINT) : -1;
-    if (atTop || at >= 0) this.missed = 0;
-    if (at < 0) {
-      if (atTop) this.apply();
+    const { sent } = this;
+    if (!sent) {
+      // A repaint that came after its wait: this ConPTY does send them
+      if (this.missed > 0 && REPAINT.test(data)) this.missed = 0;
       write(data);
       return;
     }
+    const atTop = this.term.wasmTerm?.getCursor().y === 0;
+    if (!atTop && !REPAINT.test(data)) {
+      write(data);
+      return;
+    }
+    this.missed = 0;
+    this.follow(data, sent, () => this.apply(), write);
+  }
+
+  /**
+   * Writes output that has the repaint for `size` in it, calling `resize` where it starts, or
+   * before all of it if the start is not found. With the cursor in the top row ConPTY does
+   * not go home first, so the repaint starts where it hides the cursor. The replay of
+   * earlier output uses this too.
+   */
+  follow(
+    data: string,
+    size: GridProposal,
+    resize: () => void,
+    write: (data: string) => void,
+  ): void {
+    const top = this.term.wasmTerm?.getCursor().y === 0;
+    const at = data.search(REPAINT);
+    const hide = top ? data.indexOf('\x1b[?25l') : -1;
+    if (at < 0 || (top && at !== hide)) {
+      if (hide > 0) write(data.slice(0, hide));
+      resize();
+      write(data.slice(Math.max(hide, 0)));
+      return;
+    }
     if (at > 0) write(data.slice(0, at));
-    this.apply();
+    resize();
     const home = data.indexOf(HOME, at);
     if (home > at) write(data.slice(at, home));
-    const above = this.rowsAbove(data.slice(home));
-    if (above > 0) write(`\x1b[${this.term.rows};1H${'\n'.repeat(above)}`);
+    const above = this.rowsAbove(data.slice(home), size);
+    if (above > 0) write(`\x1b[${size.rows};1H${'\n'.repeat(above)}`);
     write(data.slice(home));
   }
 
   /** A new connection: it sends the terminal's size when it opens, so that has to be the last one. */
   connected(): void {
+    this.missed = 0;
     if (!this.sent) return;
     this.sent = this.next ?? this.sent;
     this.next = null;
@@ -141,9 +170,9 @@ export class ConptyResize implements FitterHost {
    * not printed yet when it got smaller is in the repaint only, and moved its top row on by
    * one: the rows above it go to the scrollback, or the repaint covers them.
    */
-  private rowsAbove(repaint: string): number {
+  private rowsAbove(repaint: string, { cols, rows }: GridProposal): number {
     const first = FIRST_ROW.exec(repaint)?.[1].replace(ALL_COLORS, '').trimEnd();
-    const { cols, rows, wasmTerm: engine } = this.term;
+    const engine = this.term.wasmTerm;
     if (!first || !engine || engine.isAlternateScreen()) return 0;
     for (let y = 0; y < rows; y++) {
       const row = (engine.getLine(y) ?? [])

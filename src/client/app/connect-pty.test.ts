@@ -122,6 +122,7 @@ describe('connectPty', () => {
           searched.push(data);
           write(data);
         },
+        follow: () => {},
       },
     });
     const socket = sockets.last();

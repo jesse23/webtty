@@ -18,7 +18,7 @@ export interface PtyConnectionHost {
   /** The terminal's current grid size. */
   size(): GridSize;
   /**
-   * Runs synchronously when a socket is created, before any of its messages: the output
+   * Runs right before a socket is created, so before any of its messages: the output
    * starts with the session's replay (ADR 052, ADR 053, ADR 056).
    */
   created(): void;
@@ -98,9 +98,10 @@ export class PtyConnection {
   /** Opens a new socket, which becomes the current one. */
   connect(): void {
     if (this.disposed) return;
+    // Before the URL is made: it may settle a size that is still on its way (ADR 077)
+    this.host.created();
     const socket = new this.deps.WebSocket(this.url());
     this.socket = socket;
-    this.host.created();
     // This socket's own ack, sending only on it (ADR 048)
     const ack = this.createAck((message) => {
       if (socket.readyState === this.deps.WebSocket.OPEN) socket.send(message);

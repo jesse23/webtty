@@ -11,6 +11,11 @@ export interface ReplayGrid {
   resize(cols: number, rows: number): void;
   /** Puts the engine back at the terminal's own size. */
   restore(): void;
+  /**
+   * Writes a part that follows a resize, behind ConPTY: it starts with what ConPTY still
+   * printed at the size before. Without it the part is written at its size from the start.
+   */
+  follow?(part: string, cols: number, rows: number, feed: (data: string) => void): void;
 }
 
 /**
@@ -64,8 +69,13 @@ export class SizedReplay {
     this.replaying = true;
     try {
       for (const [chars, cols, rows] of parts) {
-        this.grid.resize(cols, rows);
-        feed(held.slice(at, at + chars));
+        const part = held.slice(at, at + chars);
+        if (at > 0 && this.grid.follow) {
+          this.grid.follow(part, cols, rows, feed);
+        } else {
+          this.grid.resize(cols, rows);
+          feed(part);
+        }
         at += chars;
       }
     } finally {

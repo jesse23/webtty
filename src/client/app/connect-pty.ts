@@ -6,6 +6,7 @@ import { OutputAck } from '../connection/output-ack';
 import { createOutputHandler, type OutputPipelineParts } from '../connection/output-pipeline';
 import { PtyConnection } from '../connection/pty-connection';
 import { type ReplayGrid, SizedReplay } from '../connection/sized-replay';
+import type { ConptyResize } from '../layout/conpty-resize';
 import type { Terminal } from '../vendor/ghostty-web';
 import type { ClientEnv } from './browser-env';
 
@@ -35,7 +36,7 @@ export interface PtyParts {
   graphics: OutputPipelineParts['graphics'] & { reset(): void };
   smoothScroll: OutputPipelineParts['smoothScroll'];
   /** Behind ConPTY: told of each new socket, then resizes the terminal within the output (ADR 077). */
-  conptyResize?: { connected(): void; output(data: string, write: (data: string) => void): void };
+  conptyResize?: Pick<ConptyResize, 'connected' | 'output' | 'follow'>;
   /** The clipboard feature's `connected()`: hold OSC 52 writes until input (ADR 052). */
   connected(): void;
 }
@@ -44,14 +45,19 @@ export interface PtyParts {
  * Resizes the engine under the terminal for the replay: a `resize` of the terminal would be
  * sent to the PTY and paint every size.
  */
-function replayGrid(term: PtyTerminal): ReplayGrid {
+function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): ReplayGrid {
+  const resize = (cols: number, rows: number): void => {
+    const engine = term.wasmTerm;
+    engine?.resize(cols, rows);
+    // Drops the size reports (mode 2048): the program had them when it was resized
+    while (engine?.readResponse()) {}
+  };
   return {
-    resize: (cols, rows) => {
-      const engine = term.wasmTerm;
-      engine?.resize(cols, rows);
-      // Drops the size reports (mode 2048): the program had them when it was resized
-      while (engine?.readResponse()) {}
-    },
+    resize,
+    follow:
+      conptyResize &&
+      ((part, cols, rows, feed) =>
+        conptyResize.follow(part, { cols, rows }, () => resize(cols, rows), feed)),
     restore: () => {
       term.wasmTerm?.resize(term.cols, term.rows);
       // Sends the report of the size it has now, if a program still wants them
@@ -68,7 +74,7 @@ export function connectPty(
   parts: PtyParts,
 ): PtyConnection {
   const { replay, graphics, smoothScroll, conptyResize } = parts;
-  const sizes = new SizedReplay(replayGrid(term));
+  const sizes = new SizedReplay(replayGrid(term, conptyResize));
   let reconnecting = false;
   const connection = new PtyConnection(
     sessionId,
