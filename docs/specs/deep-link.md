@@ -1,6 +1,6 @@
 # SPEC: Deep Link
 
-**Last Updated:** 2026-12-27 (amended: focus-existing-tab dropped — see ADR 024)
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -17,7 +17,6 @@ Two related problems:
 
 | Area | Change |
 |------|--------|
-| ~~Client~~ | ~~BroadcastChannel focus handshake~~ — dropped, see ADR 024 |
 | Server API | Expose `pid` in `GET /api/sessions` response |
 | Server routing | `GET /p/<pid>` — redirect to the session that owns that PTY PID |
 
@@ -109,7 +108,7 @@ webtty is an npm CLI — no `Info.plist`, no bundle. A `webtty://` scheme would 
 
 | Feature | Description | ADR | Done? |
 |---------|-------------|-----|-------|
-| ~~Focus existing tab~~ | ~~BroadcastChannel handshake~~ | [ADR 024](../adrs/024.client.focus-existing-tab.md) | ❌ dropped |
+| Focus existing tab | BroadcastChannel handshake | [ADR 024](../adrs/024.client.focus-existing-tab.md) | ❌ dropped |
 | PID in session API | `GET /api/sessions` includes `pid: number \| null` per session (null before first WS connection spawns the PTY) | — | ✅ |
 | PID-based navigation | `GET /p/<pid>` — server resolves the PTY PID to a session and responds with `302 Location: /s/<id>`; 404 if no match | — | ✅ |
 
