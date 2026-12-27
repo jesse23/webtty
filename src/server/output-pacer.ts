@@ -180,9 +180,12 @@ export class OutputPacer {
     this.updatePause();
   }
 
-  /** Sends `data` to every client. */
-  broadcast(data: string): void {
-    for (const [ws, flow] of this.flows) this.write(ws, flow, data);
+  /** Sends every client its `view` of `data`: all of it, or without the queries (ADR 076). */
+  broadcast(data: string, view?: (ws: FlowSocket, data: string) => string): void {
+    for (const [ws, flow] of this.flows) {
+      const own = view ? view(ws, data) : data;
+      if (own) this.write(ws, flow, own);
+    }
     this.updatePause();
   }
 
