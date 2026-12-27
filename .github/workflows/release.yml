@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # For npm trusted publishing; without it semantic-release falls back to NPM_TOKEN.
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
