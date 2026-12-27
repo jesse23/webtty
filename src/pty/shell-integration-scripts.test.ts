@@ -246,7 +246,7 @@ describe.each(BASHES)('bash specifics in $shell ($version)', ({ shell, version }
 
   test('no ~/.bashrc at all', async () => {
     const text = await withShell({ shell }, async (session) => {
-      await session.until(() => session.text.includes('$ '));
+      await session.until(() => /[$#] /.test(session.text));
       return session.text;
     });
     expect(text).toStartWith('<A>');

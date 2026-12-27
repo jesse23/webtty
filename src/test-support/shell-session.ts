@@ -48,6 +48,8 @@ export function readable(output: string): string {
       .replace(/\x1b\]133;([^\x07]*)\x07/g, '<$1>')
       // biome-ignore lint/suspicious/noControlCharactersInRegex: matching terminal sequences
       .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: keypad mode, from Debian's zshrc
+      .replace(/\x1b[=>]/g, '')
       // biome-ignore lint/suspicious/noControlCharactersInRegex: a character and its backspace
       .replace(/.\x08/g, '')
       .replace(/\r/g, '')
