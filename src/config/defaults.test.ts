@@ -41,6 +41,7 @@ describe('DEFAULT_CONFIG', () => {
       port: 2346,
       host: '127.0.0.1',
       allowedOrigins: [],
+      shellIntegration: 'detect',
       term: 'xterm-256color',
       colorTerm: 'truecolor',
       scrollback: 262144,

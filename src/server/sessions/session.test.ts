@@ -80,6 +80,22 @@ describe('Session.ensurePty', () => {
     expect(session.scrollback).toBe(sessionBanner('bunx'));
   });
 
+  test.each([
+    ['detect', { args: ['--rcfile', '/x'], env: { A: '1', Z: '2' } }],
+    ['none', { env: { A: '1' } }],
+  ] as const)('shellIntegration "%s" decides what the shell is started with', (mode, expected) => {
+    const { deps, host, session, spawnPty } = fixture();
+    const integrateShell = mock(() => ({ args: ['--rcfile', '/x'], env: { Z: '2' } }));
+    const loadConfig = () => ({ ...deps.loadConfig(), shellIntegration: mode });
+    const ws = new FakeSocket();
+    session.attach(ws, false);
+    session.ensurePty(ws, 80, 24, { ...deps, loadConfig, integrateShell }, host);
+    if (mode === 'detect') expect(integrateShell).toHaveBeenCalledWith('/bin/sh', { A: '1' });
+    else expect(integrateShell).not.toHaveBeenCalled();
+    const { args, env } = spawnPty.mock.calls[0][0];
+    expect({ ...(args && { args }), env }).toEqual(expected as never);
+  });
+
   test('a later client is sent the scrollback before the PTY is resized, and nothing is spawned', () => {
     const { log, deps, host, session, spawnPty, pty } = fixture();
     const first = new FakeSocket(log, 'first');

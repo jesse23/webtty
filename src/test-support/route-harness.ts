@@ -120,7 +120,12 @@ export class RouteHarness {
     this.current?.close();
     fs.rmSync(path.join(this.tmpHome, '.config'), { recursive: true, force: true });
     this.current = await startLiveServer({
-      paths: { projectRoot: this.tmpHome, clientRoot: this.distDir, wasmPath: this.wasmPath },
+      paths: {
+        projectRoot: this.tmpHome,
+        clientRoot: this.distDir,
+        wasmPath: this.wasmPath,
+        shellIntegrationDir: path.join(this.tmpHome, 'shell-integration'),
+      },
       spawnPty: () => new FakePty(),
     });
   }

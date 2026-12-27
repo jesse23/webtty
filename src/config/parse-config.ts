@@ -22,6 +22,10 @@ function isCursorStyle(value: unknown): value is Config['cursorStyle'] {
   return value === 'block' || value === 'bar' || value === 'underline';
 }
 
+function isShellIntegration(value: unknown): value is Config['shellIntegration'] {
+  return value === 'detect' || value === 'none';
+}
+
 /** The valid user bindings, normalised and merged over the defaults. */
 function parseKeyboardBindings(user: unknown[]): KeyboardBinding[] {
   return mergeKeyboardBindings(
@@ -54,6 +58,7 @@ export function parseConfig(parsed: unknown): Config {
       allowedOrigins: parseAllowedOrigins(p.allowedOrigins),
     }),
     ...(typeof p.shell === 'string' && { shell: p.shell }),
+    ...(isShellIntegration(p.shellIntegration) && { shellIntegration: p.shellIntegration }),
     ...(typeof p.term === 'string' && { term: p.term }),
     ...(typeof p.colorTerm === 'string' && { colorTerm: p.colorTerm }),
     ...(typeof p.scrollback === 'number' && { scrollback: p.scrollback }),

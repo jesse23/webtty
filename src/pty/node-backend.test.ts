@@ -74,6 +74,12 @@ describe('spawnNodePty arguments', () => {
     expect(d.fake.spawns[0]?.args).toEqual(args);
   });
 
+  test("the caller's arguments follow webtty's own", () => {
+    const d = deps('win32');
+    spawnNodePty({ ...options('cmd.exe'), args: ['/k', 'x'] }, d);
+    expect(d.fake.spawns[0]?.args).toEqual(['/d', '/k', 'x']);
+  });
+
   test('passes the size, cwd and TERM name, and layers config env then TERM/COLORTERM over the base env', () => {
     const d = deps('linux');
     spawnNodePty(options(), d);

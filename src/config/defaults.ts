@@ -43,6 +43,7 @@ export const DEFAULT_CONFIG: Config = {
   host: '127.0.0.1',
   allowedOrigins: [],
   shell: defaultShell(),
+  shellIntegration: 'detect',
   term: 'xterm-256color',
   colorTerm: 'truecolor',
   scrollback: 256 * 1024,

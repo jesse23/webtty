@@ -4,7 +4,7 @@
 // the registry of sessions is SessionStore in session-store.ts.
 import { homedir } from 'node:os';
 import type { Config } from '../../config';
-import type { PtyProcess, SpawnPty } from '../../pty';
+import type { IntegrateShell, PtyProcess, SpawnPty } from '../../pty';
 import { type FlowSocket, OutputPacer } from '../output-pacer';
 import { WS_CLOSE } from '../ws/close-codes';
 import { InputModes } from './input-modes';
@@ -18,6 +18,8 @@ export interface PtySpawnDeps {
   loadConfig: () => Config;
   /** Spawns the shell: `spawnPty` from src/pty in production, a fake in tests. */
   spawnPty: SpawnPty;
+  /** Adds the prompt marks to a zsh or bash (ADR 074), unless the config turns them off; none when omitted. */
+  integrateShell?: IntegrateShell;
   /** The package runner (`bunx` or `npx`) the banner tells the user to run. */
   runner: string;
 }
@@ -104,14 +106,19 @@ export class Session {
     }
     const config = deps.loadConfig();
     const limit = config.scrollback;
+    const start =
+      config.shellIntegration === 'detect'
+        ? deps.integrateShell?.(config.shell, config.env)
+        : undefined;
     const pty = deps.spawnPty({
       shell: config.shell,
+      ...(start && { args: start.args }),
       cols,
       rows,
       term: config.term,
       colorTerm: config.colorTerm,
       cwd: this.baseDir,
-      env: config.env,
+      env: { ...config.env, ...start?.env },
     });
     this.pty = pty;
     // The per-chunk hot path: append to the ring what is left without image data (the chunk

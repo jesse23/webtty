@@ -1,6 +1,7 @@
 // Builds dist/: the server and CLI bundles for Node, the minified browser bundle, the page
-// and stylesheet, the verified libghostty-vt wasm and THIRD_PARTY_LICENSES (entry, ADR 042,
-// ADR 047). The output names are fixed; package.json and the server serve them by name.
+// and stylesheet, the verified libghostty-vt wasm, the shell integration scripts and
+// THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074). The output names are fixed;
+// package.json and the server serve them by name.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -60,6 +61,12 @@ if (officialWasm.byteLength !== officialSidecar.size || officialSha256 !== offic
 }
 fs.writeFileSync(path.resolve('./dist', officialSidecar.file), officialWasm);
 
+// The zsh and bash prompt mark scripts, which the shells read from dist/ (ADR 074). Removed
+// first, so that no file of an older build stays.
+const shellIntegrationDir = path.resolve('./dist/shell-integration');
+fs.rmSync(shellIntegrationDir, { recursive: true, force: true });
+fs.cpSync(path.resolve('./src/pty/shell-integration'), shellIntegrationDir, { recursive: true });
+
 // The vendored TS has no licence headers, so nothing survives minification; the
 // MIT notices for the code in client-browser.js and the wasm ship here instead.
 const vendorDir = './src/client/vendor/ghostty-web';
@@ -88,5 +95,5 @@ fs.writeFileSync(
   ].join('\n'),
 );
 
-const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 4;
+const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 6;
 console.log(`✓ Build complete (${totalFiles} files)`);

@@ -25,6 +25,7 @@ beforeAll(() => {
     projectRoot: tmpDir,
     clientRoot: tmpDir,
     wasmPath: path.join(tmpDir, 'ghostty-vt-small.wasm'),
+    shellIntegrationDir: path.join(tmpDir, 'shell-integration'),
   };
 });
 
