@@ -8,7 +8,7 @@ function setup() {
   const log: string[] = [];
   const clock = new ManualClock();
   const link = { open: true };
-  const screen = { rows: [] as string[], alternate: false, cursor: 5 };
+  const screen = { rows: [] as string[], alternate: false, cursor: 5, visible: true };
   const term = {
     cols: 80,
     rows: 24,
@@ -20,7 +20,7 @@ function setup() {
     syncCellPixelSize: () => log.push('sync'),
     wasmTerm: {
       isAlternateScreen: () => screen.alternate,
-      getCursor: () => ({ y: screen.cursor }),
+      getCursor: () => ({ y: screen.cursor, visible: screen.visible }),
       getLine: (y: number) =>
         [...(screen.rows[y] ?? '')].map((c) => ({ codepoint: c.codePointAt(0), width: 1 })),
     } as unknown as Terminal['wasmTerm'],
@@ -111,6 +111,23 @@ describe('ConptyResize', () => {
     expect(log.slice(0, 3)).toEqual(['send 90x40', 'line 1\r\nline 2\r\n', 'resize 90x40']);
   });
 
+  test('from the top row, output that cannot be the repaint does not end the wait', () => {
+    const { log, screen, resize, output } = setup();
+    screen.cursor = 0;
+    resize.resize(90, 40);
+    output('line 1\r\n');
+    expect(log).toEqual(['send 90x40', 'line 1\r\n']);
+  });
+
+  test('from the top row with the cursor hidden, the repaint is not looked for further on', () => {
+    const { log, screen, resize, output } = setup();
+    screen.cursor = 0;
+    screen.visible = false;
+    resize.resize(90, 40);
+    output('\rrow\x1b[K\x1b[?25h\x1b[?25l');
+    expect(log).toEqual(['send 90x40', 'resize 90x40', '\rrow\x1b[K\x1b[?25h\x1b[?25l']);
+  });
+
   // Recorded from ConPTY on Windows 11 (10.0.26200)
   const starts: [string, string][] = [
     ['the first resize', '\x1b[?25l\x1b[8;40;90t\x1b[40;1H\n\x1b[H'],
@@ -164,7 +181,7 @@ describe('ConptyResize', () => {
     });
   }
 
-  test('with the cursor in the top row the repaint does not go home, and any output may be it', () => {
+  test('with the cursor in the top row the repaint does not go home, and starts where it hides the cursor', () => {
     const { log, screen, resize, output } = setup();
     screen.cursor = 0;
     screen.rows = ['line 1', 'line 2'];

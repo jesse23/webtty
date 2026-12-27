@@ -8,6 +8,7 @@ import type { Terminal } from '../vendor/ghostty-web';
 import type { FitterHost, GridProposal } from './fitter';
 
 const HOME = '\x1b[H';
+const HIDE_CURSOR = '\x1b[?25l';
 const HIDE = '\x1b\\[\\?25l';
 const SIZE = '(?:\x1b\\[8;\\d+;\\d+t)?';
 const COLOR = '\x1b\\[[\\d;]*m';
@@ -101,7 +102,8 @@ export class ConptyResize implements FitterHost {
 
   /**
    * Passes output to `write`, resizing the terminal in between where the repaint starts.
-   * With the cursor in the top row any output may be the repaint, see {@link follow}.
+   * With the cursor in the top row the repaint has no usual start, see {@link follow}: it is
+   * then any output that hides the cursor or goes home, or any at all if it is hidden.
    */
   output(data: string, write: (data: string) => void): void {
     const { sent } = this;
@@ -111,8 +113,12 @@ export class ConptyResize implements FitterHost {
       write(data);
       return;
     }
-    const atTop = this.term.wasmTerm?.getCursor().y === 0;
-    if (!atTop && !REPAINT.test(data)) {
+    const cursor = this.term.wasmTerm?.getCursor();
+    const starts =
+      cursor?.y === 0
+        ? !cursor.visible || data.includes(HIDE_CURSOR) || data.includes(HOME)
+        : REPAINT.test(data);
+    if (!starts) {
       write(data);
       return;
     }
@@ -123,8 +129,8 @@ export class ConptyResize implements FitterHost {
   /**
    * Writes output that has the repaint for `size` in it, calling `resize` where it starts, or
    * before all of it if the start is not found. With the cursor in the top row ConPTY does
-   * not go home first, so the repaint starts where it hides the cursor. The replay of
-   * earlier output uses this too.
+   * not go home first, so the repaint starts where it hides the cursor, or at once if the
+   * cursor is hidden already. The replay of earlier output uses this too.
    */
   follow(
     data: string,
@@ -132,9 +138,15 @@ export class ConptyResize implements FitterHost {
     resize: () => void,
     write: (data: string) => void,
   ): void {
-    const top = this.term.wasmTerm?.getCursor().y === 0;
+    const cursor = this.term.wasmTerm?.getCursor();
+    const top = cursor?.y === 0;
+    if (top && !cursor.visible) {
+      resize();
+      write(data);
+      return;
+    }
     const at = data.search(REPAINT);
-    const hide = top ? data.indexOf('\x1b[?25l') : -1;
+    const hide = top ? data.indexOf(HIDE_CURSOR) : -1;
     if (at < 0 || (top && at !== hide)) {
       if (hide > 0) write(data.slice(0, hide));
       resize();
