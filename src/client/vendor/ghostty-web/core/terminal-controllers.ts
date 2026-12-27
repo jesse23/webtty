@@ -236,7 +236,8 @@ export function writeHost(term: ControllersHost, inner: Inner, core: TerminalCon
         pinViewport: (row: number) => {
           ref = engine.trackRow(row);
         },
-        unpinViewport: () => engine.untrackRow(ref) ?? 0,
+        // Text that is gone, as after a reset, leaves the view at the bottom
+        unpinViewport: () => engine.untrackRow(ref) ?? engine.getScrollbackLength(),
       };
       return core.viewport.pin(pin) ? () => core.viewport.unpin(pin) : null;
     },

@@ -12,8 +12,10 @@ export interface ScreenCell {
   col: number;
 }
 
-/** This many characters in a row that are the same are no coincidence; fewer count at a row's start only. */
+/** This many characters in a row that are the same are no coincidence; fewer have to be all there are. */
 const ENOUGH = 40;
+/** A repaint of which only the start is here yet has to have this many. */
+const ENOUGH_CUT = 200;
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control sequences start with ESC
 const SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-~])/g;
@@ -24,36 +26,62 @@ const ROWS_END = /\x1b\[(?:[\d;]*H|\?25h)/;
 /**
  * The cell of `screen` where the text of `repaint` starts, which begins after the repaint's
  * `CSI H`; null if the repaint is not the rest of the screen, with or without lines after it.
+ * `grapheme` reads a cell of more than one codepoint.
  */
-export function repaintStart(screen: (GhosttyCell[] | null)[], repaint: string): ScreenCell | null {
+export function repaintStart(
+  screen: (GhosttyCell[] | null)[],
+  repaint: string,
+  grapheme: (row: number, col: number) => string,
+): ScreenCell | null {
   const end = repaint.search(ROWS_END);
   const rows = (end < 0 ? repaint : repaint.slice(0, end)).replace(SEQUENCE, '');
   const wanted = rows.replace(/\s/g, '');
-  if (!wanted) return null;
+  if (!wanted || (end < 0 && wanted.length < ENOUGH_CUT)) return null;
 
+  const { text, cells } = textOf(screen, grapheme);
+  let found = -1;
+  for (let at = 0; at < text.length; at++) {
+    const length = Math.min(text.length - at, wanted.length);
+    if (length < ENOUGH && (!startsRow(cells, at) || length < Math.min(text.length, wanted.length)))
+      continue;
+    if (!text.startsWith(wanted.slice(0, length), at)) continue;
+    if (found < 0) found = at;
+    // The same rows over and over match early on; the repaint is the last of the screen,
+    // unless ConPTY dropped rows at the bottom
+    if (text.length - at <= wanted.length) {
+      found = at;
+      break;
+    }
+  }
+  if (found < 0) return null;
+  const { row, col } = cells[found];
+  if (!startsRow(cells, found)) return { row, col };
+  // The repaint's blank first rows are the screen's blank rows above the text
+  const blank = rows.slice(0, rows.search(/\S/)).split('\n').length - 1;
+  const above = found === 0 ? row : row - cells[found - 1].row - 1;
+  return { row: row - Math.min(blank, above), col: 0 };
+}
+
+/** The text of `screen` without spaces, and the cell each of its characters is in. */
+function textOf(
+  screen: (GhosttyCell[] | null)[],
+  grapheme: (row: number, col: number) => string,
+): { text: string; cells: ScreenCell[] } {
   let text = '';
   const cells: ScreenCell[] = [];
   screen.forEach((line, row) => {
-    line?.forEach(({ width, codepoint }, col) => {
+    line?.forEach(({ width, codepoint, grapheme_len }, col) => {
       if (!width || codepoint <= 32) return;
-      const char = String.fromCodePoint(codepoint);
-      if (/\s/.test(char)) return;
-      text += char;
-      for (let i = 0; i < char.length; i++) cells.push({ row, col });
+      const whole = grapheme_len > 0 ? grapheme(row, col) : String.fromCodePoint(codepoint);
+      const chars = whole.replace(/\s/g, '');
+      text += chars;
+      for (let i = 0; i < chars.length; i++) cells.push({ row, col });
     });
   });
+  return { text, cells };
+}
 
-  for (let at = 0; at < text.length; at++) {
-    const { row, col } = cells[at];
-    const length = Math.min(text.length - at, wanted.length);
-    const rowStart = at === 0 || cells[at - 1].row < row;
-    if (length < ENOUGH && !rowStart) continue;
-    if (!text.startsWith(wanted.slice(0, length), at)) continue;
-    if (!rowStart) return { row, col };
-    // The repaint's blank first rows are the screen's blank rows above the text
-    const blank = rows.slice(0, rows.search(/\S/)).split('\n').length - 1;
-    const above = at === 0 ? row : row - cells[at - 1].row - 1;
-    return { row: row - Math.min(blank, above), col: 0 };
-  }
-  return null;
+/** Whether the character at `at` is the first one in its row. */
+function startsRow(cells: ScreenCell[], at: number): boolean {
+  return at === 0 || cells[at - 1].row < cells[at].row;
 }

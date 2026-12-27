@@ -199,7 +199,7 @@ export class ConptyResize implements FitterHost {
     const engine = this.term.wasmTerm;
     if (!engine || engine.isAlternateScreen()) return false;
     const screen = Array.from({ length: engine.rows }, (_, y) => engine.getLine(y));
-    const start = repaintStart(screen, repaint);
+    const start = repaintStart(screen, repaint, (row, col) => engine.getGraphemeString(row, col));
     if (!start) return false;
     // Saves the colours for the repaint, which goes on with them, and erases without any
     write(`\x1b7\x1b[m\x1b[${start.row + 1};${start.col + 1}H\x1b[J`);

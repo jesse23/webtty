@@ -124,4 +124,15 @@ describe('a scrolled-back view during a replay at other sizes (ADR 077)', () => 
       });
     }
   }
+
+  test('goes to the bottom if the output reset the terminal', async () => {
+    const term = await capped();
+    lines(term, 100);
+    term.scrollToLine(50);
+    term.keepView(() => {
+      term.write('\x1bc');
+      lines(term, 40);
+    });
+    expect(term.viewportY).toBe(0);
+  });
 });
