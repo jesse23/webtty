@@ -82,6 +82,8 @@ export interface Config {
   port: number;
   /** Bind address; use `"0.0.0.0"` for remote access. */
   host: string;
+  /** Web origins outside this machine that may use the server, such as `"https://app.example.com"`; `"*"` is not supported. See ADR 071. */
+  allowedOrigins: string[];
   /** Shell for new sessions. */
   shell: string;
   /** `$TERM` env var passed to the shell. Fixed to `xterm-256color` — the PTY child talks to webtty, not to the parent terminal. */
@@ -130,7 +132,7 @@ export interface Config {
 
 /**
  * The keys `GET /api/config` sends to the browser, in the order they are sent. Server-only
- * keys (port, host, shell, term, colorTerm, logs, env) stay out. `scrollback` is legacy: the
+ * keys (port, host, allowedOrigins, shell, term, colorTerm, logs, env) stay out. `scrollback` is legacy: the
  * client no longer reads it, but it is still sent so the response is unchanged.
  */
 export const CLIENT_CONFIG_KEYS = [

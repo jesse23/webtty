@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-10-15 (`core/sync-hold.ts` and `core/sync-scan.ts`, ADR 067; `scripts/scroll-bench/`, ADR 068)
+**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071)
 
 ---
 
@@ -73,6 +73,7 @@ src/
     defaults.ts                 constants: DEFAULT_THEME, DEFAULT_KEYBOARD_BINDINGS, DEFAULT_CONFIG
     parse-config.ts             util (pure): parseConfig(raw), parseRightClickBehavior
     keyboard-bindings.ts        util (pure): isValidBinding, normalizeBinding, mergeKeyboardBindings
+    origins.ts                  util (pure): parseHost, parseOrigin, parseAllowedOrigins (Host and Origin headers, `allowedOrigins`)
     client-view.ts              util (pure): toClientConfig(config) over CLIENT_CONFIG_KEYS
   pty/
     index.ts                    facade: spawnPty(options), backend choice (keeps the 'pty: …' log line)
@@ -85,7 +86,9 @@ src/
     output-pacer.ts             object: OutputPacer, splitChunks, DEFAULT_FLOW_LIMITS (was flow.ts)
     http/
       router.ts                 util: ordered method + pattern table (declaration order = the old if-chain order)
-      respond.ts                util: sendJson, sendText, CORS_HEADERS
+      request-policy.ts         util (pure): checkRequest, the Host and Origin rules (ADR 071)
+      request-gate.ts           service: createRequestGate over loadConfig, rejectUpgrade; asked by the router and the upgrade
+      respond.ts                util: sendJson, sendText, setCors, sendForbidden
       request-body.ts           util: readJson (64 KB) and its single 413/400 mapping, decodeId
       static-files.ts           service: mimeType, serveFile
     routes/
@@ -289,7 +292,7 @@ Features get what they need from `ClientContext` (`term`, `container`, `config`,
 
 ### The server composition root
 
-`createServer(deps)` builds the HTTP server and the WebSocket server around one `SessionStore`, an injected `loadConfig` (still called per request and per spawn, so editing the config file takes effect on the next tab reload, ADR 009) and an injected `spawnPty`. Routes are an ordered table evaluated in the old if-chain's order; CORS headers are on every response, 404s included.
+`createServer(deps)` builds the HTTP server and the WebSocket server around one `SessionStore`, an injected `loadConfig` (still called per request and per spawn, so editing the config file takes effect on the next tab reload, ADR 009) and an injected `spawnPty`. Routes are an ordered table evaluated in the old if-chain's order; CORS headers are on every reply to an allowed origin, 404s included. The request gate runs before the route table and before the WebSocket handshake ([ADR 071](../adrs/071.server.request-origin-checks.md)).
 
 ## Size limits
 

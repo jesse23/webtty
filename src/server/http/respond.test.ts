@@ -7,6 +7,7 @@ import {
   CORS_HEADERS,
   redirect,
   sendBadRequest,
+  sendForbidden,
   sendJson,
   sendNotFound,
   sendText,
@@ -14,10 +15,20 @@ import {
 } from './respond';
 
 describe('respond', () => {
-  test('setCors sets the three CORS headers', () => {
+  test('setCors echoes the allowed origin, and varies on it', () => {
     const { res, calls } = recordResponse();
-    setCors(res);
-    expect(calls).toEqual(Object.entries(CORS_HEADERS).map(([k, v]) => ['setHeader', k, v]));
+    setCors(res, 'http://localhost:3000');
+    expect(calls).toEqual([
+      ['setHeader', 'Vary', 'Origin'],
+      ['setHeader', 'Access-Control-Allow-Origin', 'http://localhost:3000'],
+      ...Object.entries(CORS_HEADERS).map(([k, v]) => ['setHeader', k, v]),
+    ]);
+  });
+
+  test('setCors without an origin allows none', () => {
+    const { res, calls } = recordResponse();
+    setCors(res, null);
+    expect(calls).toEqual([['setHeader', 'Vary', 'Origin']]);
   });
 
   test.each<[string, (res: http.ServerResponse) => void, unknown[][]]>([
@@ -57,6 +68,14 @@ describe('respond', () => {
       [
         ['writeHead', 400],
         ['end', 'Bad Request'],
+      ],
+    ],
+    [
+      'sendForbidden',
+      (r) => sendForbidden(r, 'why'),
+      [
+        ['writeHead', 403, { 'Content-Type': 'text/plain' }],
+        ['end', 'why'],
       ],
     ],
     ['redirect', (r) => redirect(r, '/s/a'), [['writeHead', 302, { Location: '/s/a' }], ['end']]],

@@ -1,6 +1,6 @@
 # SPEC: Client Integration (CLI → Web)
 
-**Last Updated:** 2026-06-08
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -59,6 +59,10 @@ Projects like Fusion today ship a standalone `sync-server.ts` on a separate port
 
 For interface details, channel flow, and API reference see [ADR 025](../adrs/025.server.channel.md).
 
+## Allowed callers
+
+A web app on any `localhost` port may call the API, open `/ws/:id/events` and embed `/s/:id` in an iframe, with no configuration. A web app on another host needs its exact origin in `allowedOrigins` ([config](config.md)); until then its requests get a `403`. A page with the origin `null` (a `file://` page, or a sandboxed iframe without `allow-same-origin`) is always refused. CLI tools send no Origin and need nothing. See [ADR 071](../adrs/071.server.request-origin-checks.md).
+
 ---
 
 ## Features
@@ -67,3 +71,4 @@ For interface details, channel flow, and API reference see [ADR 025](../adrs/025
 |---------|-------------|-----|-------|
 | Session channel — publish | CLI tools POST JSON (one-shot or streaming) to the session; each event broadcast to subscribers in real-time | [ADR 025](../adrs/025.server.channel.md) | ✅ |
 | Session channel — subscribe | Browser panels subscribe via WebSocket and receive one JSON object per frame | [ADR 025](../adrs/025.server.channel.md) | ✅ |
+| Allowed callers | Apps on any localhost port work as they are; apps on other hosts are listed in `allowedOrigins` | [ADR 071](../adrs/071.server.request-origin-checks.md) | ✅ |

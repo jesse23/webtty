@@ -1,6 +1,6 @@
 # SPEC: webtty
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -86,6 +86,17 @@ Session IDs appear directly in the URL path (`/s/:id`), so they must be valid UR
 | `GET` | `/api/server/status` | Server status; responds `200` with `{ version }` — the `package.json` version (`0.0.0-development` in dev checkouts) |
 | `POST` | `/api/server/stop` | Graceful shutdown — kills all PTYs, closes WebSocket server, exits |
 
+## Who may connect
+
+Every HTTP request and WebSocket upgrade is checked by its `Host` and `Origin` headers before any route or handshake runs ([ADR 071](../adrs/071.server.request-origin-checks.md)). A refused one gets a plain-text `403`.
+
+| Header | Allowed |
+|--------|---------|
+| `Host` | A loopback name or address (`localhost`, `*.localhost`, 127.0.0.0/8, `::1`), any IP address, the configured `host`, or the host of an `allowedOrigins` entry |
+| `Origin` | None (CLI, curl, links), any loopback origin on any port, the same host and port as `Host`, or an `allowedOrigins` entry |
+
+A cross-site load with no Origin that is not a navigation, such as an `<img>`, is refused too. The allowed Origin is echoed in `Access-Control-Allow-Origin`, never `*`. This keeps other websites out; it is not a login. Anyone who can reach the port without a browser has full access, and any site can still show webtty in an iframe.
+
 ## Code structure
 
 The server, PTY, CLI and config code is organised as the [architecture SPEC](architecture.md) describes: `src/server/app.ts` (`createServer`) wires a `SessionStore`, an ordered route table and the WebSocket channels ([ADR 062](../adrs/062.server.composition.md)); the layers, dependency rules, size limits and test conventions for the whole repo are there ([ADR 059](../adrs/059.architecture.code-organisation.md)).
@@ -103,3 +114,4 @@ The server, PTY, CLI and config code is organised as the [architecture SPEC](arc
 | Session base directory | `POST /api/sessions` accepts `baseDir` (absolute path); PTY shell spawns there instead of `homedir()`; CLI `webtty [go] [id] --dir <path>` resolves and forwards it; ignored when attaching to an existing session | [ADR 028](../adrs/028.session.base-dir.md) | ✅ |
 | Output flow control | Output paced per client by acknowledgements: in order at any client speed, bounded server buffers, PTY paused while every client is behind (node-pty), a client that falls 16 Mi characters behind is closed with `4003` and reconnects to the replay; avoids Bun's `ws` shim reordering and duplicating messages past 16 MB | [ADR 048](../adrs/048.webtty.output-flow-control.md) | ✅ |
 | Input modes on replay | A joining client is sent the input modes the output last set (bracketed paste, mouse and focus reporting, application cursor keys) ahead of the scrollback, so a reloaded tab still pastes into a full-screen app as one bracketed paste | [ADR 070](../adrs/070.webtty.replay-input-modes.md) | ✅ |
+| Request origin checks | Requests and WebSocket upgrades from other websites, and DNS rebinding, are refused with `403` by a Host and Origin check; local apps on any localhost port keep working, others are listed in `allowedOrigins` | [ADR 071](../adrs/071.server.request-origin-checks.md) | ✅ |

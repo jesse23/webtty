@@ -53,8 +53,22 @@ describe('toClientConfig', () => {
   });
 
   test('never carries a server-only key', () => {
-    const view = toClientConfig({ ...DEFAULT_CONFIG, env: { SECRET: 'x' }, logs: true });
-    for (const key of ['port', 'host', 'shell', 'term', 'colorTerm', 'logs', 'env']) {
+    const view = toClientConfig({
+      ...DEFAULT_CONFIG,
+      env: { SECRET: 'x' },
+      logs: true,
+      allowedOrigins: ['https://a.example'],
+    });
+    for (const key of [
+      'port',
+      'host',
+      'allowedOrigins',
+      'shell',
+      'term',
+      'colorTerm',
+      'logs',
+      'env',
+    ]) {
       expect(key in view).toBe(false);
     }
     expect(Object.keys(view)).toHaveLength(CLIENT_CONFIG_KEYS.length);
