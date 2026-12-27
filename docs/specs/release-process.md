@@ -56,7 +56,7 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR. Three jobs, `lint`, `build` and `test`, each in the `oven/bun:1.5.0-alpine` container. No versioning.
+Runs on every push to an open PR. Three jobs, `lint`, `build` and `test`, with the same Bun: `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 

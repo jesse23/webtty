@@ -1,7 +1,7 @@
 // Tests for the zsh and bash integration scripts in real shells through the PTY layer, each in
 // a temporary HOME (ADR 074): the marks' order, the user's status and themes, no second set of
 // marks, and startup, environment and options equal to a shell without the integration. A
-// shell that is not installed is skipped (the CI image has neither).
+// shell that is not installed is skipped.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
