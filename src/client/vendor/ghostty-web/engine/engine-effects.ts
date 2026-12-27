@@ -6,7 +6,7 @@
 import { type InstalledFn, WasmValType } from '../fn-table';
 import type { EngineContext } from './engine-context';
 import type { DesktopNotification, TerminalEffects } from './engine-types';
-import { isKeyProtocolReply } from './key-protocol-reply';
+import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 import type { OfficialLayout } from './official-layout';
 import { isTextMime } from './text-mime';
 
@@ -134,10 +134,10 @@ export class EngineEffects {
     // Each call carries one whole reply. The replies to `CSI ? u` (kitty
     // keyboard) and `CSI ? 4 m` (modifyOtherKeys) are dropped: webtty's input handler never
     // encodes keys that way, so they would tell apps the protocol is on when it is not
-    // (ADR 042, ADR 077).
+    // (ADR 042, ADR 077). For the same reason win32-input-mode is reported as unknown.
     this.install(opt.WRITE_PTY, 'WRITE_PTY', 4, false, (_t, _u, ptr, len) => {
       const reply = this.ctx.u8().slice(ptr, ptr + len);
-      if (!isKeyProtocolReply(reply)) this.responses.push(reply);
+      if (!isKeyProtocolReply(reply)) this.responses.push(correctModeReply(reply));
       return undefined;
     });
     this.install(opt.BELL, 'BELL', 2, false, () => {
