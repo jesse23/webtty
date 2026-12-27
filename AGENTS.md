@@ -4,7 +4,7 @@ This is `webtty` — a web TTY for running CLI/TUI applications in a browser tab
 
 ## Process
 
-Follow [docs/development.md](docs/development.md) — Spec & ADR Driven Development. Every change starts with a SPEC and ADR before implementation.
+Follow [docs/development.md](docs/development.md) — Spec & ADR Driven Development. It says which changes need a SPEC or ADR; they go in the same PR as the code.
 
 ## Repo Structure
 
