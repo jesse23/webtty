@@ -160,6 +160,11 @@ export interface WriteHost {
   /** After the write, moves the view to where the pin went with its text (Viewport.unpin). */
   unpinView(): void;
   /**
+   * Like {@link pinView} for several writes with resizes of the engine between them, which
+   * Ghostty's viewport does not stay on its text through. Returns what unpins, or null.
+   */
+  trackView(): (() => void) | null;
+  /**
    * Where to paint inside output about to be written: just past the synchronized update a
    * held frame waits for, or -1 (SyncHold.paintPoint).
    */

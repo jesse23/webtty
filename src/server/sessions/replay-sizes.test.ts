@@ -91,6 +91,7 @@ test('the client reads the header', () => {
   const replay = new SizedReplay({
     resize: (cols, rows) => log.push(`${cols}x${rows}`),
     restore: () => log.push('restore'),
+    keepView: (writes) => writes(),
   });
   replay.connected();
   expect(

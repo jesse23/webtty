@@ -151,6 +151,7 @@ src/
     layout/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
       conpty-resize.ts          object: ConptyResize, the fitter's terminal behind ConPTY: resizes it where the output shows that ConPTY did (ADR 077)
+      repaint-start.ts          util (pure): repaintStart, where ConPTY's repaint starts in the text on the screen (ADR 077)
       fit-insets.ts             util (pure): computeInsets (was fit.ts)
       layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)

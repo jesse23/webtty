@@ -6,8 +6,11 @@
 
 import type { Terminal } from '../vendor/ghostty-web';
 import type { FitterHost, GridProposal } from './fitter';
+import { repaintStart } from './repaint-start';
 
 const HOME = '\x1b[H';
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control sequences start with ESC
+const SCROLL = /\x1b\[\d+;1H\n+/;
 const HIDE_CURSOR = '\x1b[?25l';
 const HIDE = '\x1b\\[\\?25l';
 const SIZE = '(?:\x1b\\[8;\\d+;\\d+t)?';
@@ -29,6 +32,9 @@ const ALL_COLORS = new RegExp(COLOR, 'g');
 
 /** How long the terminal waits for the repaint before it resizes anyway, in ms. */
 export const REPAINT_WAIT_MS = 1000;
+
+/** How many times it waits that long while output still comes in, which would lose lines. */
+export const MAX_WAITS = 5;
 
 /** After this many waits in a row without a repaint, this ConPTY is taken to send none. */
 export const MAX_MISSED = 3;
@@ -54,6 +60,8 @@ export class ConptyResize implements FitterHost {
   private timer = 0;
   /** The first fit, right after the page loads, has no lines to lose and is not held up. */
   private started = false;
+  /** Whether output came since the timer was set, all of it from before the repaint. */
+  private printing = false;
   /** Waits in a row that ended without a repaint. */
   private missed = 0;
   /** Whether the terminal is getting the size ConPTY already has, which is not sent again. */
@@ -92,12 +100,22 @@ export class ConptyResize implements FitterHost {
       this.term.resize(cols, rows);
       return;
     }
-    this.sent = { cols, rows };
-    this.timer = this.timers.setTimeout(() => {
-      this.missed++;
-      this.apply();
-    }, REPAINT_WAIT_MS);
+    this.wait({ cols, rows });
     this.link.sendResize(cols, rows);
+  }
+
+  /**
+   * After the replay of a session at `cols` by `rows`, where the server then gives ConPTY
+   * the terminal's size: puts the terminal at the session's size until the repaint. Returns
+   * false, doing nothing, if there is no repaint to wait for.
+   */
+  joined(cols: number, rows: number): boolean {
+    const { term } = this;
+    if (this.sent || this.missed >= MAX_MISSED) return false;
+    if (cols === term.cols && rows === term.rows) return false;
+    this.wait({ cols: term.cols, rows: term.rows });
+    this.resizeTerm(cols, rows);
+    return true;
   }
 
   /**
@@ -119,6 +137,7 @@ export class ConptyResize implements FitterHost {
         ? !cursor.visible || data.includes(HIDE_CURSOR) || data.includes(HOME)
         : REPAINT.test(data);
     if (!starts) {
+      this.printing = true;
       write(data);
       return;
     }
@@ -154,12 +173,43 @@ export class ConptyResize implements FitterHost {
       return;
     }
     if (at > 0) write(data.slice(0, at));
-    resize();
     const home = data.indexOf(HOME, at);
+    if (this.keepAbove(data.slice(home + HOME.length), size, resize, write)) {
+      write(data.slice(at, home).replace(SCROLL, '') + data.slice(home));
+      return;
+    }
+    resize();
     if (home > at) write(data.slice(at, home));
     const above = this.rowsAbove(data.slice(home), size);
     if (above > 0) write(`\x1b[${size.rows};1H${'\n'.repeat(above)}`);
     write(data.slice(home));
+  }
+
+  /**
+   * Resizes with only the text above the repaint left on the screen, and moves that to the
+   * scrollback: the repaint has the rest. Does nothing and returns false if the repaint is
+   * not found on the screen.
+   */
+  private keepAbove(
+    repaint: string,
+    size: GridProposal,
+    resize: () => void,
+    write: (data: string) => void,
+  ): boolean {
+    const engine = this.term.wasmTerm;
+    if (!engine || engine.isAlternateScreen()) return false;
+    const screen = Array.from({ length: engine.rows }, (_, y) => engine.getLine(y));
+    const start = repaintStart(screen, repaint, size.rows, (row, col) =>
+      engine.getGraphemeString(row, col),
+    );
+    if (!start) return false;
+    // Saves the colours for the repaint, which goes on with them, and erases without any
+    write(`\x1b7\x1b[m\x1b[${start.row + 1};${start.col + 1}H\x1b[J`);
+    resize();
+    const { x, y } = engine.getCursor();
+    const above = y + (x > 0 ? 1 : 0);
+    write(`${above > 0 ? `\x1b[${size.rows};1H${'\n'.repeat(above)}` : ''}\x1b8`);
+    return true;
   }
 
   /** A new connection: it sends the terminal's size when it opens, so that has to be the last one. */
@@ -197,16 +247,35 @@ export class ConptyResize implements FitterHost {
     return 0;
   }
 
+  /** Waits for the repaint at `size`, longer if ConPTY is behind with a program's output. */
+  private wait(size: GridProposal, waits = 1): void {
+    this.sent = size;
+    this.printing = false;
+    this.timer = this.timers.setTimeout(() => {
+      if (this.printing && waits < MAX_WAITS) {
+        this.wait(size, waits + 1);
+        return;
+      }
+      this.missed++;
+      this.apply();
+    }, REPAINT_WAIT_MS);
+  }
+
+  /** Resizes the terminal without telling the PTY. */
+  private resizeTerm(cols: number, rows: number): void {
+    this.applying = true;
+    try {
+      this.term.resize(cols, rows);
+    } finally {
+      this.applying = false;
+    }
+  }
+
   private apply(): void {
     const { sent, next } = this;
     this.dispose();
     if (!sent) return;
-    this.applying = true;
-    try {
-      this.term.resize(sent.cols, sent.rows);
-    } finally {
-      this.applying = false;
-    }
+    this.resizeTerm(sent.cols, sent.rows);
     if (next && (next.cols !== sent.cols || next.rows !== sent.rows)) {
       this.resize(next.cols, next.rows);
     }

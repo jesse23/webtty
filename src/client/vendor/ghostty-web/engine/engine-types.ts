@@ -222,6 +222,13 @@ export interface GhosttyTerminal {
   pinViewport(row: number): void;
   /** Where the pinned row is now; Ghostty's viewport goes back to the bottom. (ADR 066) */
   unpinViewport(): number;
+  /**
+   * Follows the text of screen row `row` like a pinned viewport, but also through resizes
+   * and onto the active screen. Returns a reference for `untrackRow`. (ADR 077)
+   */
+  trackRow(row: number): number;
+  /** Where the text of the tracked row is now, null if it is gone. Frees the reference. (ADR 077) */
+  untrackRow(ref: number): number | null;
 
   // Scrollback, graphemes, hyperlinks
   getScrollbackLength(): number;

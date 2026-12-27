@@ -228,6 +228,19 @@ export function writeHost(term: ControllersHost, inner: Inner, core: TerminalCon
       const engine = inner.parts()?.engine;
       if (engine) core.viewport.unpin(engine);
     },
+    trackView: () => {
+      const engine = inner.parts()?.engine;
+      if (!engine) return null;
+      let ref = 0;
+      const pin = {
+        pinViewport: (row: number) => {
+          ref = engine.trackRow(row);
+        },
+        // Text that is gone, as after a reset, leaves the view at the bottom
+        unpinViewport: () => engine.untrackRow(ref) ?? engine.getScrollbackLength(),
+      };
+      return core.viewport.pin(pin) ? () => core.viewport.unpin(pin) : null;
+    },
     syncPaintPoint: (data) => core.sync.paintPoint(data),
     paintUpdate: () => {
       // The output fed so far ended the update; the engine's mode has the last word

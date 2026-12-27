@@ -326,6 +326,16 @@ export class OfficialTerminal implements GhosttyTerminal {
     return row;
   }
 
+  trackRow(row: number): number {
+    this.ctx.info();
+    return this.refs.trackRow(row);
+  }
+
+  untrackRow(ref: number): number | null {
+    this.ctx.info();
+    return this.refs.untrackRow(ref);
+  }
+
   /** The screen row at the top of Ghostty's viewport, or null if Ghostty refuses the read. */
   private viewportRow(): number | null {
     const { ex, at, L } = this.ctx;
