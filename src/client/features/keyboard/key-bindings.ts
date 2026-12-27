@@ -18,7 +18,8 @@ export function findBinding(
   e: BindingKeyEvent,
   bindings: readonly KeyboardBinding[],
 ): KeyboardBinding | undefined {
-  const key = e.key.toLowerCase();
+  // The space bar's `key` is a space; a config names it (ADR 018)
+  const key = e.key === ' ' ? 'space' : e.key.toLowerCase();
   const active = new Set([
     ...(e.shiftKey ? ['shift'] : []),
     ...(e.ctrlKey ? ['ctrl'] : []),
@@ -26,7 +27,7 @@ export function findBinding(
     ...(e.metaKey ? ['meta'] : []),
   ]);
   return bindings.find((b) => {
-    if (b.key.toLowerCase() !== key) return false;
+    if ((b.key === ' ' ? 'space' : b.key.toLowerCase()) !== key) return false;
     const required = new Set((Array.isArray(b.mods) ? b.mods : []).map((m) => m.toLowerCase()));
     if (required.size !== active.size) return false;
     for (const m of required) if (!active.has(m)) return false;

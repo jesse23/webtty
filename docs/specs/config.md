@@ -45,10 +45,6 @@ merge with defaults
 (unknown keys ignored)
    │
    ▼
-apply env overrides
-(PORT > config.port, etc.)
-   │
-   ▼
 port/host locked for server lifetime
 ```
 
@@ -88,7 +84,7 @@ spawn PTY with fresh: shell, shellIntegration, term, colorTerm, scrollback
 - **Write failure on first run**: warns to stderr, continues with in-memory defaults (no crash).
 - **Invalid JSON**: hard error with a clear message pointing to the file path. webtty does not attempt to repair or overwrite a corrupt file.
 - **Unknown keys**: silently ignored (forward-compatibility — a config written by a newer version works with an older binary).
-- **Env overrides**: `PORT` overrides `config.port` at runtime. Applied after file load, never written back.
+- **One way to set the port**: `port` in the config file. The CLI hands it to the server it starts as the environment variable `PORT`, replacing any `PORT` of its own. Only tests and the scroll benchmark set `PORT`, when they start the server entry directly.
 - **Hot config reload**:
   - `port` / `host` — locked at startup (server socket already bound; restart required).
   - `allowedOrigins` — re-read by each request that needs it; an edit applies at once.
@@ -102,7 +98,7 @@ All keys are optional — omit any key to use the default value.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `port` | number | `2346` | HTTP listen port; env `PORT` takes precedence |
+| `port` | number | `2346` | HTTP listen port |
 | `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access |
 | `allowedOrigins` | string[] | `[]` | Web origins outside this machine that may use the server, such as `"https://app.example.com"`. Loopback origins (`http://localhost:3000`) and the page's own IP address need no entry. Add one when webtty is reached by a DNS name (a proxy, a tunnel, `http://mybox.local:2346`) or used by a web app on another host. Each entry is an exact `scheme://host[:port]` with no path or trailing slash; `"*"`, wildcards, `"null"` and other invalid entries are dropped. Never sent to the client. See [ADR 071](../adrs/071.server.request-origin-checks.md). |
 | `shell` | string | `$SHELL` / `%COMSPEC%` | Shell for new sessions |

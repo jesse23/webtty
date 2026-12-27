@@ -11,8 +11,9 @@ const ctrlK: KeyboardBinding = { key: 'k', mods: ['ctrl'], chars: '\x0b' };
 const shiftEnter: KeyboardBinding = { key: 'Enter', mods: ['Shift'], chars: '\x1b\r' };
 const allMods: KeyboardBinding = { key: 'x', mods: ['meta', 'alt', 'ctrl', 'shift'], chars: 'x' };
 const bare: KeyboardBinding = { key: 'F1', mods: [], chars: '' };
+const space: KeyboardBinding = { key: 'Space', mods: ['ctrl'], chars: '\x00' };
 const noMods = { key: 'F2', chars: 'f2' } as KeyboardBinding;
-const bindings = [ctrlK, shiftEnter, allMods, bare, noMods];
+const bindings = [ctrlK, shiftEnter, allMods, bare, noMods, space];
 
 describe('findBinding', () => {
   test.each([
@@ -25,6 +26,7 @@ describe('findBinding', () => {
       allMods,
     ],
     ['an empty binding (it claims the key)', key('F1'), bare],
+    ['the space bar, by its name', key(' ', { ctrlKey: true }), space],
     ['a binding without mods', key('F2'), noMods],
   ])('matches %s', (_name, e, expected) => {
     expect(findBinding(e, bindings)).toBe(expected);

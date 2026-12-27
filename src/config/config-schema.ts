@@ -85,7 +85,7 @@ export type ShellIntegration = 'detect' | 'none';
 
 /** Full webtty configuration. All keys are optional in the config file; missing keys fall back to {@link DEFAULT_CONFIG}. */
 export interface Config {
-  /** HTTP listen port; env `PORT` takes precedence. */
+  /** HTTP listen port. The CLI hands it to the server as `PORT`. */
   port: number;
   /** Bind address; use `"0.0.0.0"` for remote access. */
   host: string;

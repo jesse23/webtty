@@ -9,7 +9,9 @@ afterEach(() => fake.dom.close());
 function setup() {
   fake = fakeContext();
   const written: string[] = [];
+  const replay = { active: false };
   const feature = installClipboard(fake.ctx, {
+    replay,
     clipboard: {
       writeText: async (text) => {
         written.push(text);
@@ -21,7 +23,7 @@ function setup() {
     fake.term.fire('onClipboardWrite', text);
     await Promise.resolve();
   };
-  return { feature, written, osc52 };
+  return { feature, written, replay, osc52 };
 }
 
 describe('installClipboard', () => {
@@ -53,6 +55,19 @@ describe('installClipboard', () => {
       warn.mockRestore();
     },
   );
+
+  test('ignores the replay even after input since the last connect (ADR 052)', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const { feature, written, replay, osc52 } = setup();
+    feature.connected();
+    replay.active = true;
+    fake.win.dispatch({ type: 'keydown' });
+    await osc52('replayed');
+    replay.active = false;
+    await osc52('live');
+    expect(written).toEqual(['live']);
+    warn.mockRestore();
+  });
 
   test('dispose removes everything it added; twice is a no-op', async () => {
     const { feature, written, osc52 } = setup();

@@ -1,9 +1,9 @@
 // Tests for run-command with a fake spawn: the NDJSON lines for stdout, stderr and exit, a
 // synchronous and an asynchronous spawn failure, stdin, the kill on client close, env and cwd.
 import { describe, expect, spyOn, test } from 'bun:test';
-import { ChildProcess } from 'node:child_process';
+import { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
 import http from 'node:http';
-import { Socket } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { recordResponse } from '../../test-support/response-recorder';
 import { type RunCommandOptions, runCommand, type SpawnFn } from './run-command';
@@ -42,7 +42,6 @@ function run(options: Partial<RunCommandOptions> = {}, spawnImpl?: SpawnFn) {
       spawned.push(a);
       return fake.child;
     });
-  const req = new http.IncomingMessage(new Socket());
   const { res, calls } = recordResponse();
   spyOn(res, 'write').mockImplementation((chunk: unknown) => {
     calls.push(['write', chunk]);
@@ -55,9 +54,50 @@ function run(options: Partial<RunCommandOptions> = {}, spawnImpl?: SpawnFn) {
     env: () => ({ A: '1' }),
     ...options,
   };
-  runCommand(req, res, full, spawn);
-  return { ...fake, req, res, calls, spawned };
+  runCommand(res, full, spawn);
+  return { ...fake, res, calls, spawned };
 }
+
+describe('runCommand over a real connection', () => {
+  test('a caller that disconnects ends the child (ADR 026)', async () => {
+    let child: ChildProcess | undefined;
+    const server = http.createServer((req, res) => {
+      // The request body is read before the command runs, as the execute route does.
+      req.resume().on('end', () => {
+        const options = {
+          cmd: process.execPath,
+          args: ['-e', 'console.log("up"); setInterval(() => {}, 1000)'],
+          cwd: process.cwd(),
+          env: () => process.env,
+        };
+        runCommand(res, options, (...a) => {
+          child = nodeSpawn(...a);
+          return child;
+        });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const abort = new AbortController();
+      const res = await fetch(`http://127.0.0.1:${port}/`, {
+        method: 'POST',
+        body: '{}',
+        signal: abort.signal,
+      });
+      await res.body?.getReader().read();
+      const exited = new Promise<string>((resolve) => child?.once('exit', () => resolve('exited')));
+      abort.abort();
+      expect(await Promise.race([exited, Bun.sleep(3000).then(() => 'still running')])).toBe(
+        'exited',
+      );
+    } finally {
+      child?.kill('SIGKILL');
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
 
 describe('runCommand', () => {
   test('spawns with the command, args, env, cwd and windowsHide', () => {
@@ -141,12 +181,12 @@ describe('runCommand', () => {
 
   test('the child is killed if the client goes away before it exits, not after', () => {
     const early = run();
-    early.req.emit('close');
+    early.res.emit('close');
     expect(early.kill).toHaveBeenCalledTimes(1);
 
     const late = run();
     late.child.emit('close', 0);
-    late.req.emit('close');
+    late.res.emit('close');
     expect(late.kill).not.toHaveBeenCalled();
   });
 });
