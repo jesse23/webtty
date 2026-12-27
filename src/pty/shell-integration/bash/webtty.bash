@@ -2,7 +2,7 @@
 #
 # webtty starts an interactive, non-login bash with this file as --rcfile. It reads the
 # user's ~/.bashrc, the one file --rcfile replaces, and then adds the marks. bash 4.3 and
-# older (3.2 on macOS) have no PS0, so they get no C mark unless bash-preexec is loaded.
+# older (3.2 on macOS) have no PS0: without bash-preexec, C ends their prompt in place of B.
 
 # The functions are defined before ~/.bashrc runs, so its aliases do not apply here. Bash reads
 # $(…) again when it runs it, hence the backslashes there.
@@ -19,7 +19,7 @@ __webtty_free() {
 # Succeeds if the prompt, a hook or a known integration already sends the marks.
 __webtty_marked() {
   local name names flags=$-
-  [[ "${PS1-}${PS0-}${PROMPT_COMMAND[*]-}" == *'133;'* ]] && return 0
+  [[ "${PS1-}${PS0-}${PROMPT_COMMAND[*]-}" == *']133;'* ]] && return 0
   # ADR 058's snippet, then the integrations of Ghostty, kitty, WezTerm and iTerm2.
   for name in _webtty_prompt __ghostty_precmd _ksi_prompt_command __wezterm_semantic_precmd \
     __iterm2_prompt_command; do
@@ -32,7 +32,7 @@ __webtty_marked() {
   names=(${PROMPT_COMMAND[*]-} ${precmd_functions[*]-} ${preexec_functions[*]-} :)
   [[ $flags == *f* ]] || builtin set +f
   for name in "${names[@]}"; do
-    [[ $(\builtin declare -f -- "$name" 2>/dev/null) == *'133;'* ]] && return 0
+    [[ $(\builtin declare -f -- "$name" 2>/dev/null) == *']133;'* ]] && return 0
   done
   return 1
 }
@@ -57,12 +57,13 @@ __webtty_prompt_start() {
 }
 
 # Last in PROMPT_COMMAND, after a theme has rebuilt PS1: adds B (the command line starts) to
-# PS1 and C (the output starts) to PS0.
+# PS1 and C (the output starts) to PS0. Where nothing can send C when a command runs, PS1 gets
+# C and no B: the terminal then sees a prompt only until Enter, not while a program runs.
 __webtty_prompt_end() {
-  if [[ $__webtty_ps1 == 1 && ${PS1-} != *'133;B'* ]]; then
-    PS1="${PS1-}"'\[\e]133;B\a\]'
+  if [[ $__webtty_ps1 == 1 && ${PS1-} != *"]133;$__webtty_mark"* ]]; then
+    PS1="${PS1-}\\[\\e]133;$__webtty_mark\\a\\]"
   fi
-  if [[ $__webtty_ps0 == 1 && ${PS0-} != *'133;C'* ]]; then
+  if [[ $__webtty_ps0 == 1 && ${PS0-} != *']133;C'* ]]; then
     PS0="${PS0-}"'\e]133;C\a'
   fi
 }
@@ -84,8 +85,17 @@ __webtty_hook() {
   if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
     for index in "${!PROMPT_COMMAND[@]}"; do last=$index; done
   fi
-  PROMPT_COMMAND='__webtty_prompt_start "$_"'"${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND}"
-  PROMPT_COMMAND[last]+=$'\n__webtty_prompt_end'
+  # Their stderr is dropped so that `set -x` traces the user's commands only.
+  PROMPT_COMMAND='{ __webtty_prompt_start "$_"; } 2>/dev/null'"${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND}"
+  PROMPT_COMMAND[last]+=$'\n{ __webtty_prompt_end; } 2>/dev/null'
+}
+
+# Cmd+K at a prompt sends ^L for the shell to redraw. In vi mode bash would type it into the
+# command line, so ^L clears the screen there too, unless the user bound it.
+__webtty_bind() {
+  if [[ $(\builtin bind -m vi-insert -p 2>/dev/null) == *'"\C-l": self-insert'* ]]; then
+    builtin bind -m vi-insert '"\C-l": clear-screen' 2>/dev/null
+  fi
 }
 
 # Adds the marks unless something could notice: marks already there, a PROMPT_COMMAND that is
@@ -94,7 +104,7 @@ __webtty_hook() {
 # prompt's $?, and $2 the traps, which a function cannot see.
 __webtty_setup() {
   if [[ $- != *a* ]] && ! __webtty_marked; then
-    __webtty_prompted=0 __webtty_ps1=0 __webtty_ps0=0
+    __webtty_prompted=0 __webtty_ps1=0 __webtty_ps0=0 __webtty_mark=B
     if __webtty_free PS1; then __webtty_ps1=1; fi
     if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404)) && __webtty_free PS0; then
       __webtty_ps0=1
@@ -103,11 +113,14 @@ __webtty_setup() {
       # bash-preexec takes a command after its own in PROMPT_COMMAND for one the user typed.
       precmd_functions+=(__webtty_precmd)
       if [[ $__webtty_ps0 == 0 ]]; then preexec_functions+=(__webtty_preexec); fi
-    elif [[ -z $2 ]] && __webtty_free PROMPT_COMMAND; then
+      __webtty_bind
+    elif [[ -z $2 && $__webtty_ps0$__webtty_ps1 != 00 ]] && __webtty_free PROMPT_COMMAND; then
+      if [[ $__webtty_ps0 == 0 ]]; then __webtty_mark=C; fi
       __webtty_hook
+      __webtty_bind
     fi
   fi
-  builtin unset -f __webtty_free __webtty_marked __webtty_hook __webtty_setup
+  builtin unset -f __webtty_free __webtty_marked __webtty_hook __webtty_bind __webtty_setup
   [[ $- == *e* ]] || return "$1"
 }
 

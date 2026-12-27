@@ -46,6 +46,11 @@ export class Placements {
     this.table.set(`${p.imageId}:${p.placementId}`, p);
   }
 
+  /** Removes the placement with these ids, if there is one. */
+  remove(imageId: number, placementId: number): void {
+    this.table.delete(`${imageId}:${placementId}`);
+  }
+
   /** Removes every placement `match` accepts; returns whether any was removed. */
   removeWhere(match: (p: Placement) => boolean): boolean {
     let removed = false;

@@ -35,6 +35,18 @@ describe('PlacementTables', () => {
     expect(t.left()).toEqual([['1:0'], [1]]);
   });
 
+  test('replacing one of the other kind leaves the rest of its image', () => {
+    const t = setup();
+    t.virtual(1, 5);
+    t.virtual(1, 6);
+    t.place(1, 5);
+    expect(t.tables.virtual.find(1, 5)).toBeUndefined();
+    expect(t.tables.virtual.find(1, 6)).toBeDefined();
+    t.place(1, 7);
+    t.virtual(1, 7);
+    expect(t.left()).toEqual([['1:5'], [1]]);
+  });
+
   test('clearing the screen keeps the virtual ones; removing an image does not', () => {
     const t = setup();
     t.place(1);

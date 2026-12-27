@@ -70,7 +70,9 @@ export function shellStart(
     if (deps.readText(path.join(zdotdir, '.zshenv')) === undefined) return none;
     // A system zshenv that reads or sets ZDOTDIR, or turns startup files off (NO_RCS), runs
     // before webtty's .zshenv and would act on webtty's value.
-    if (SYSTEM_ZSHENV.some((file) => /zdotdir|rcs/i.test(deps.readText(file) ?? ''))) return none;
+    // Comments do not count: Debian's own file names NO_RCS in one.
+    const code = (file: string) => (deps.readText(file) ?? '').replace(/(^|\s)#.*$/gm, '');
+    if (SYSTEM_ZSHENV.some((file) => /zdotdir|rcs/i.test(code(file)))) return none;
     const original = env.ZDOTDIR ?? deps.baseEnv.ZDOTDIR;
     return {
       args: [],

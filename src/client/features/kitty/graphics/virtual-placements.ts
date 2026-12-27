@@ -78,6 +78,12 @@ export class VirtualPlacements {
     this.images.set(p.imageId, placements);
   }
 
+  /** Removes the placement with these ids, if there is one. */
+  remove(imageId: number, placementId: number): void {
+    const placements = this.images.get(imageId);
+    if (placements?.delete(placementId) && placements.size === 0) this.images.delete(imageId);
+  }
+
   /** Removes every placement `match` accepts; returns whether any was removed. */
   removeWhere(match: (p: VirtualPlacement) => boolean): boolean {
     let removed = false;

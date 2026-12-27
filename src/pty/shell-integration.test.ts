@@ -67,6 +67,8 @@ describe('shellStart', () => {
     ['/etc/zshenv', 'export ZDOTDIR=$HOME/.config/zsh', NONE],
     ['/etc/zsh/zshenv', 'unsetopt RCS', NONE],
     ['/etc/zshenv', 'export PATH=/usr/bin:/bin', { args: [], env: { ZDOTDIR } }],
+    // As in Debian's file, only a comment names the option
+    ['/etc/zsh/zshenv', '# or if NO_RCS is set\nPATH=/bin # rcs', { args: [], env: { ZDOTDIR } }],
   ])('zsh with a system %s of %p', (file, text, expected) => {
     expect(shellStart('/bin/zsh', {}, DIR, deps({ ...SCRIPTS, [file]: text }))).toEqual(expected);
   });

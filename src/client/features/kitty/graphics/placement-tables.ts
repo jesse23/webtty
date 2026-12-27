@@ -25,14 +25,14 @@ export class PlacementTables {
 
   /** Records an image placed on the screen, replacing one of either kind with its ids. */
   place(p: Placement): void {
-    if (p.placementId) this.virtual.removeWhere(sameIds(p));
+    if (p.placementId) this.virtual.remove(p.imageId, p.placementId);
     this.placed.add(p);
     this.changed();
   }
 
   /** Records a virtual placement, replacing one of either kind with its ids. */
   placeVirtual(p: VirtualPlacement): void {
-    if (p.placementId) this.placed.removeWhere(sameIds(p));
+    if (p.placementId) this.placed.remove(p.imageId, p.placementId);
     this.virtual.add(p);
     this.changed();
   }
@@ -79,10 +79,6 @@ export class PlacementTables {
     const virtual = this.virtual.removeWhere(match);
     if (placed || virtual) this.changed();
   }
-}
-
-function sameIds(a: PlacementIds): (b: PlacementIds) => boolean {
-  return (b) => a.imageId === b.imageId && a.placementId === b.placementId;
 }
 
 /** The images a delete of `kind` (`d=`, in lower case) is about, or null for one not supported. */

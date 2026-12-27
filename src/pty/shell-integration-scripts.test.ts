@@ -77,13 +77,15 @@ const run = (
 
 describe.each(SHELLS)('the marks in $shell (C: $hasC)', ({ shell, hasC }) => {
   const C = hasC ? '<C>' : '';
+  // Without a C of its own, the prompt ends in C instead of B
+  const B = hasC ? '<B>' : '<C>';
 
   test(
     'A prompt B command C output D;status, around each command',
     async () => {
-      const text = await run(shell, prompt(shell), 'P> <B>', ['echo hi', '(exit 3)', 'echo $?']);
+      const text = await run(shell, prompt(shell), `P> ${B}`, ['echo hi', '(exit 3)', 'echo $?']);
       expect(text).toBe(
-        `<A>P> <B>echo hi\n${C}hi\n<D;0><A>P> <B>(exit 3)\n${C}<D;3><A>P> <B>echo $?\n${C}3\n<D;0><A>P> <B>`,
+        `<A>P> ${B}echo hi\n${C}hi\n<D;0><A>P> ${B}(exit 3)\n${C}<D;3><A>P> ${B}echo $?\n${C}3\n<D;0><A>P> ${B}`,
       );
     },
     TIMEOUT,
@@ -97,12 +99,12 @@ describe.each(SHELLS)('the marks in $shell (C: $hasC)', ({ shell, hasC }) => {
           ? 'unsetopt prompt_sp; precmd() { PS1="[$?] "; }; echo rc-ran; false'
           : 'PROMPT_COMMAND=\'PS1="[$?] "; # a comment\'; echo rc-ran; false';
       const text = await withShell({ shell, files: rcFiles(shell, rc) }, async (session) => {
-        await session.prompts(1, '[1] <B>');
+        await session.prompts(1, `[1] ${B}`);
         session.enter('(exit 7)');
-        await session.prompts(1, '[7] <B>');
+        await session.prompts(1, `[7] ${B}`);
         return session.text;
       });
-      expect(text).toBe(`rc-ran\n<A>[1] <B>(exit 7)\n${C}<D;7><A>[7] <B>`);
+      expect(text).toBe(`rc-ran\n<A>[1] ${B}(exit 7)\n${C}<D;7><A>[7] ${B}`);
     },
     TIMEOUT,
   );
@@ -116,13 +118,14 @@ describe.each(SHELLS)('the marks in $shell (C: $hasC)', ({ shell, hasC }) => {
     ],
     ['a different IFS', "IFS=':;13'"],
   ])('works with %s', async (_name, rc) => {
-    const text = await run(shell, `${prompt(shell)}\n${rc}`, 'P> <B>', ['echo hi']);
-    expect(text).toBe(`<A>P> <B>echo hi\n${C}hi\n<D;0><A>P> <B>`);
+    const text = await run(shell, `${prompt(shell)}\n${rc}`, `P> ${B}`, ['echo hi']);
+    expect(text).toBe(`<A>P> ${B}echo hi\n${C}hi\n<D;0><A>P> ${B}`);
   });
 
   test('an exported PS1 stays as it is; the other marks are sent', async () => {
     const text = await run(shell, `${prompt(shell)}; export PS1`, 'P> ', ['echo hi']);
-    expect(text).toBe(`<A>P> echo hi\n${C}hi\n<D;0><A>P> `);
+    // With no C at all, an A alone would look like a prompt while a program runs
+    expect(text).toBe(hasC ? '<A>P> echo hi\n<C>hi\n<D;0><A>P> ' : 'P> echo hi\nhi\nP> ');
   });
 
   test('"none" sends nothing', async () => {
@@ -137,12 +140,33 @@ describe.each(SHELLS)('the marks in $shell (C: $hasC)', ({ shell, hasC }) => {
     const dirs = [path.join(dir, 'zsh'), path.join(dir, 'bash'), dir];
     for (const d of dirs) fs.chmodSync(d, 0o555);
     try {
-      const text = await run(shell, prompt(shell), 'P> <B>', ['echo hi'], { dir });
-      expect(text).toBe(`<A>P> <B>echo hi\n${C}hi\n<D;0><A>P> <B>`);
+      const text = await run(shell, prompt(shell), `P> ${B}`, ['echo hi'], { dir });
+      expect(text).toBe(`<A>P> ${B}echo hi\n${C}hi\n<D;0><A>P> ${B}`);
     } finally {
       for (const d of dirs) fs.chmodSync(d, 0o755);
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test('a colour with 133 in it is not taken for a mark', async () => {
+    const colour = shell === ZSH ? '%{\\e[38;2;133;153;0m%}' : '\\[\\e[38;2;133;153;0m\\]';
+    const rc = `${prompt(shell)}; PS1=$'${colour.replaceAll('\\[', '\\\\[').replaceAll('\\]', '\\\\]')}'"$PS1"`;
+    const text = await run(shell, rc, `P> ${B}`, ['echo hi']);
+    expect(text).toContain('<D;0><A>');
+  });
+
+  test('set -x shows nothing of the integration', async () => {
+    const text = await run(shell, prompt(shell), `P> ${B}`, ['set -x', 'echo hi']);
+    expect(text).toContain('echo hi');
+    expect(text).not.toContain('webtty');
+    expect(text).not.toContain('133');
+  });
+
+  test('^L in vi mode redraws and is not typed into the command line', async () => {
+    const rc = `${prompt(shell)}; ${shell === ZSH ? 'bindkey -v' : 'set -o vi'}`;
+    const text = await run(shell, rc, `P> ${B}`, ['\x0cecho typed']);
+    expect(text).toContain('typed\n<D;0>');
+    expect(text).not.toContain('not found');
   });
 });
 
@@ -198,7 +222,8 @@ describe.each(SHELLS)('no marks of its own in $shell', ({ shell }) => {
 });
 
 describe.each(BASHES)('bash specifics in $shell ($version)', ({ shell, version }) => {
-  const C = version >= 404 ? '<C>' : '';
+  // Without a C of its own, the prompt ends in C instead of B
+  const B = version >= 404 ? '<B>' : '<C>';
 
   test.skipIf(version < 501)('every entry of a PROMPT_COMMAND array runs and sees $?', async () => {
     const rc = `${prompt(shell)}; PROMPT_COMMAND=('echo one $?;' 'echo two $?')`;
@@ -208,20 +233,20 @@ describe.each(BASHES)('bash specifics in $shell ($version)', ({ shell, version }
 
   test('PROMPT_COMMAND still sees $_', async () => {
     const rc = `${prompt(shell)}; PROMPT_COMMAND='echo "last $_"'`;
-    const text = await run(shell, rc, 'P> <B>', ['echo hi']);
-    expect(text).toEndWith(`<A>last hi\nP> <B>`);
+    const text = await run(shell, rc, `P> ${B}`, ['echo hi']);
+    expect(text).toEndWith(`<A>last hi\nP> ${B}`);
   });
 
   test('a pattern in PROMPT_COMMAND under failglob', async () => {
     const rc = `${prompt(shell)}; PROMPT_COMMAND='case x in no*) ;; esac'; shopt -s failglob`;
-    const text = await run(shell, rc, 'P> <B>', ['echo *.none; echo hi']);
-    expect(text).toStartWith('<A>P> <B>echo');
+    const text = await run(shell, rc, `P> ${B}`, ['echo *.none; echo hi']);
+    expect(text).toStartWith(`<A>P> ${B}echo`);
     expect(text).toContain('no match');
   });
 
   test('no ~/.bashrc at all', async () => {
-    const text = await withShell({ shell, env: { PS1: 'P> ' } }, async (session) => {
-      await session.until(() => session.text.endsWith('$ ') || session.text.endsWith('P> '));
+    const text = await withShell({ shell }, async (session) => {
+      await session.until(() => session.text.includes('$ '));
       return session.text;
     });
     expect(text).toStartWith('<A>');
@@ -234,6 +259,8 @@ describe.each(BASHES)('bash specifics in $shell ($version)', ({ shell, version }
       '__bp_precmd_invoke_cmd() { local s=$? f; for f in "${precmd_functions[@]}"; do (exit $s); $f; done; }',
       'theme() { PS1="[$?] "; }; precmd_functions=(theme); PROMPT_COMMAND=__bp_precmd_invoke_cmd',
     ].join('\n');
+    // This stand-in runs no preexec hooks, which are what sends C without PS0
+    const C = version >= 404 ? '<C>' : '';
     const text = await withShell({ shell, files: { '.bashrc': rc } }, async (session) => {
       await session.type('[0] <B>', 'echo "$PROMPT_COMMAND"');
       return session.text;
@@ -241,6 +268,21 @@ describe.each(BASHES)('bash specifics in $shell ($version)', ({ shell, version }
     expect(text).toBe(
       `<A>[0] <B>echo "$PROMPT_COMMAND"\n${C}__bp_precmd_invoke_cmd\n<D;0><A>[0] <B>`,
     );
+  });
+
+  test('^L in vi mode keeps what the user bound it to', async () => {
+    const rc = `${prompt(shell)}; set -o vi; bind -m vi-insert '"\\C-l": "echo mine"'`;
+    const text = await run(shell, rc, `P> ${B}`, ['\x0c']);
+    expect(text).toContain('mine\n<D;0>');
+  });
+});
+
+describe.skipIf(!ZSH)('zsh specifics', () => {
+  test('a prompt that ends in a lone % gets no B, and one that ends in %% does', async () => {
+    const lone = await run(ZSH, "unsetopt prompt_sp; PS1='P> %'", 'P> ', ['echo hi']);
+    expect(lone).toBe('<A>P> echo hi\n<C>hi\n<D;0><A>P> ');
+    const escaped = await run(ZSH, "unsetopt prompt_sp; PS1='P> %%'", 'P> %<B>', ['echo hi']);
+    expect(escaped).toBe('<A>P> %<B>echo hi\n<C>hi\n<D;0><A>P> %<B>');
   });
 });
 
