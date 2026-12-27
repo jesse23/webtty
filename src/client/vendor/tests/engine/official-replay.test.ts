@@ -166,7 +166,7 @@ class Twin {
 }
 
 /**
- * Ghostty at 05dcf887 clusters the Hindi conjunct स्ते (U+0938 U+094D U+0924
+ * Ghostty clusters the Hindi conjunct स्ते (U+0938 U+094D U+0924
  * U+0947) as one width-2 cell followed by a spacer, where the Coder wasm kept two
  * width-1 cells (ADR 041, ADR 042).
  */

@@ -25,11 +25,12 @@ describe('toClientConfig', () => {
       'mouseScrollSpeed',
       'padding',
       'keyboardBindings',
+      'conpty',
     ]);
   });
 
   test('serialises DEFAULT_CONFIG to the pinned JSON', () => {
-    expect(JSON.stringify(toClientConfig(DEFAULT_CONFIG))).toBe(
+    expect(JSON.stringify(toClientConfig(DEFAULT_CONFIG, false))).toBe(
       JSON.stringify({
         cols: 80,
         rows: 24,
@@ -48,6 +49,7 @@ describe('toClientConfig', () => {
         mouseScrollSpeed: 1,
         padding: 0,
         keyboardBindings: [],
+        conpty: false,
       }),
     );
   });
@@ -71,7 +73,12 @@ describe('toClientConfig', () => {
     ]) {
       expect(key in view).toBe(false);
     }
-    expect(Object.keys(view)).toHaveLength(CLIENT_CONFIG_KEYS.length);
+    expect(Object.keys(view)).toHaveLength(CLIENT_CONFIG_KEYS.length + 1);
+  });
+
+  test('says whether the server runs on Windows, and nothing in the config changes it', () => {
+    expect(toClientConfig(DEFAULT_CONFIG).conpty).toBe(process.platform === 'win32');
+    expect(toClientConfig({ ...DEFAULT_CONFIG, conpty: false } as never, true).conpty).toBe(true);
   });
 
   test('passes the configured values through unchanged', () => {

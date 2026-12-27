@@ -26,7 +26,12 @@ describe('vendored official ghostty-vt-small.wasm', () => {
     expect(sidecar.file).toBe('ghostty-vt-small.wasm');
     expect(sidecar.variant).toBe('ReleaseSmall');
     expect(sidecar.commit).toMatch(/^[0-9a-f]{40}$/);
-    expect(sidecar.url).toBe(`https://tip.files.ghostty.org/${sidecar.commit}/${sidecar.file}`);
+    expect(sidecar.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(sidecar.signedFile).toBe(`ghostty-vt-${sidecar.version}-small.wasm`);
+    expect(sidecar.url).toBe(
+      `https://release.files.ghostty.org/libghostty-vt/${sidecar.version}/${sidecar.signedFile}`,
+    );
+    expect(sidecar.wasm.buildInfo.version).toBe(sidecar.version);
   });
 
   test('matches the size recorded in its sidecar', () => {
@@ -50,7 +55,7 @@ describe('vendored official ghostty-vt-small.wasm', () => {
     const sig = verifyMinisign(wasm, minisig, GHOSTTY_PUBLIC_KEY);
     expect(sig.keyId).toBe(GHOSTTY_KEY_ID);
     expect(sig.algorithm).toBe('ED');
-    expect(sig.file).toBe(sidecar.file);
+    expect(sig.file).toBe(sidecar.signedFile);
     expect(sig.trustedComment).toBe(sidecar.signature.trustedComment);
   });
 
@@ -81,7 +86,7 @@ describe('verifyMinisign rejects', () => {
   });
 
   test('an edited trusted comment', () => {
-    const edited = minisig.replace('file:ghostty-vt-small.wasm', 'file:ghostty-vt.wasm');
+    const edited = minisig.replace('-small.wasm', '.wasm');
     expect(edited).not.toBe(minisig);
     expect(() => verifyMinisign(wasm, edited, GHOSTTY_PUBLIC_KEY)).toThrow(
       'trusted comment signature is invalid',

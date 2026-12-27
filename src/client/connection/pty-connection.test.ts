@@ -42,16 +42,16 @@ describe('PtyConnection', () => {
     size.cols = 120;
     size.rows = 40;
     connection.connect();
-    expect(ws.last().url).toBe('ws://localhost:2550/ws/main/pty?cols=120&rows=40&flow=1');
+    expect(ws.last().url).toBe('ws://localhost:2550/ws/main/pty?cols=120&rows=40&flow=1&sizes=1');
     expect(setup('https:').connection.url()).toBe(
-      'wss://localhost:2550/ws/main/pty?cols=80&rows=24&flow=1',
+      'wss://localhost:2550/ws/main/pty?cols=80&rows=24&flow=1&sizes=1',
     );
   });
 
-  test('created runs when the socket is made, before any message', () => {
+  test('created runs right before the socket is made, so its URL has a size settled there', () => {
     const { ws, calls, connection } = setup();
     connection.connect();
-    expect(calls).toEqual(['created 1']);
+    expect(calls).toEqual(['created 0']);
     ws.last().open();
     ws.last().receive('x');
     expect(calls.at(-1)).toBe('output x');
@@ -61,7 +61,7 @@ describe('PtyConnection', () => {
     const { ws, calls, connection } = setup();
     connection.connect();
     ws.last().open();
-    expect(calls).toEqual(['created 1', 'opening, sent 0', 'opened, sent 1']);
+    expect(calls).toEqual(['created 0', 'opening, sent 0', 'opened, sent 1']);
     expect(ws.last().sent).toEqual([resize(80, 24)]);
   });
 
@@ -97,7 +97,7 @@ describe('PtyConnection', () => {
     expect(ws.sockets.length).toBe(1);
     clock.advance(1);
     expect(ws.sockets.length).toBe(2);
-    expect(calls.at(-1)).toBe('created 2');
+    expect(calls.at(-1)).toBe('created 1');
   });
 
   test.each([
@@ -124,7 +124,7 @@ describe('PtyConnection', () => {
     expect(calls).toEqual([
       'reset',
       `write ${statusLine('Tab fell behind; replaying recent output.')}`,
-      'created 2',
+      'created 1',
     ]);
   });
 

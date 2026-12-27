@@ -18,7 +18,7 @@ export interface PtyConnectionHost {
   /** The terminal's current grid size. */
   size(): GridSize;
   /**
-   * Runs synchronously when a socket is created, before any of its messages: the output
+   * Runs right before a socket is created, so before any of its messages: the output
    * starts with the session's replay (ADR 052, ADR 053, ADR 056).
    */
   created(): void;
@@ -69,12 +69,15 @@ export class PtyConnection {
     this.createAck = deps.createAck ?? ((send) => new OutputAck(send));
   }
 
-  /** The socket URL for the current size. flow=1: this client acknowledges output (ADR 048). */
+  /**
+   * The socket URL for the current size. flow=1: this client acknowledges output (ADR 048);
+   * sizes=1: it parses the replay at the sizes it was written at (ADR 077).
+   */
   url(): string {
     const { protocol, host } = this.deps.location;
     const { cols, rows } = this.host.size();
     const scheme = protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${scheme}//${host}/ws/${this.sessionId}/pty?cols=${cols}&rows=${rows}&flow=1`;
+    return `${scheme}//${host}/ws/${this.sessionId}/pty?cols=${cols}&rows=${rows}&flow=1&sizes=1`;
   }
 
   /** Whether the current socket is open, so a send now would reach the PTY. */
@@ -95,9 +98,10 @@ export class PtyConnection {
   /** Opens a new socket, which becomes the current one. */
   connect(): void {
     if (this.disposed) return;
+    // Before the URL is made: it may settle a size that is still on its way (ADR 077)
+    this.host.created();
     const socket = new this.deps.WebSocket(this.url());
     this.socket = socket;
-    this.host.created();
     // This socket's own ack, sending only on it (ADR 048)
     const ack = this.createAck((message) => {
       if (socket.readyState === this.deps.WebSocket.OPEN) socket.send(message);

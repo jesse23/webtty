@@ -15,7 +15,7 @@ import type { EngineContext } from './engine-context';
 import type { EngineColors } from './engine-types';
 import type { OfficialLayout } from './official-layout';
 import { blankCell, blankCells, type RowRef, setRgb } from './row-ref';
-import { readBits } from './vt-layout';
+import { type BitField, readBits } from './vt-layout';
 
 interface DecodedStyle {
   /** 0xRRGGBB, or -1 for the default. */
@@ -47,6 +47,7 @@ export function renderStateSlots(L: OfficialLayout) {
     rowKeys: [12, 4],
     rowVals: [12, 4],
     gBuf: [GRAPHEME_SCRATCH * 4, 8],
+    cpBuf: [L.codepointBuffer.size, 8],
   } as const;
 }
 
@@ -477,7 +478,6 @@ export class RenderState {
     const C = L.styleColor;
     const p = this.ctx.at.style;
     ex.ghostty_render_state_row_cells_select(this.rowCells, x);
-    new DataView(ex.memory.buffer).setUint32(p + S.sizeField, S.size, true);
     if (ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellData.STYLE, p) !== 0) {
       return { fg: -1, bg: -1, flags: 0, fgId: 0, underlineId: 0 };
     }
@@ -489,7 +489,7 @@ export class RenderState {
     let underlineId = 0;
     for (let side = 0; side < 3; side++) {
       const at = p + (side === 0 ? S.fg : side === 1 ? S.bg : S.underlineColor);
-      const tag = dv.getInt32(at + C.tag, true);
+      const tag = dv.getUint8(at + C.tag);
       const v = at + C.value;
       let rgb = -1;
       let id = 0;
@@ -509,15 +509,17 @@ export class RenderState {
       } else if (side === 1) bg = rgb;
       else underlineId = id;
     }
+    const bits = dv.getUint16(p + S.flags, true);
+    const has = (field: BitField) => (bits >>> field.lsb) & field.mask;
     const flags =
-      (dv.getUint8(p + S.bold) ? CellFlags.BOLD : 0) |
-      (dv.getUint8(p + S.italic) ? CellFlags.ITALIC : 0) |
-      (dv.getInt32(p + S.underline, true) ? CellFlags.UNDERLINE : 0) |
-      (dv.getUint8(p + S.strikethrough) ? CellFlags.STRIKETHROUGH : 0) |
-      (dv.getUint8(p + S.inverse) ? CellFlags.INVERSE : 0) |
-      (dv.getUint8(p + S.invisible) ? CellFlags.INVISIBLE : 0) |
-      (dv.getUint8(p + S.blink) ? CellFlags.BLINK : 0) |
-      (dv.getUint8(p + S.faint) ? CellFlags.FAINT : 0);
+      (has(S.bold) ? CellFlags.BOLD : 0) |
+      (has(S.italic) ? CellFlags.ITALIC : 0) |
+      (has(S.underline) ? CellFlags.UNDERLINE : 0) |
+      (has(S.strikethrough) ? CellFlags.STRIKETHROUGH : 0) |
+      (has(S.inverse) ? CellFlags.INVERSE : 0) |
+      (has(S.invisible) ? CellFlags.INVISIBLE : 0) |
+      (has(S.blink) ? CellFlags.BLINK : 0) |
+      (has(S.faint) ? CellFlags.FAINT : 0);
     return { fg, bg, flags, fgId, underlineId };
   }
 
@@ -533,7 +535,13 @@ export class RenderState {
     const big = n > GRAPHEME_SCRATCH;
     const buf = big ? ex.ghostty_wasm_alloc(n * 4) : at.gBuf;
     try {
-      if (ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellData.GRAPHEMES_BUF, buf)) {
+      const B = L.codepointBuffer;
+      const out = this.ctx.dv();
+      out.setUint32(at.cpBuf + B.ptr, buf, true);
+      out.setUint32(at.cpBuf + B.cap, n, true);
+      out.setUint32(at.cpBuf + B.len, 0, true);
+      const data = L.cellData.GRAPHEMES_BUF;
+      if (ex.ghostty_render_state_row_cells_get(this.rowCells, data, at.cpBuf)) {
         return [];
       }
       const dv = this.ctx.dv();

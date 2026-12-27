@@ -76,7 +76,7 @@ export class MouseEncoderBinding {
     dv.setUint32(at.mouseSize + M.paddingRight, u32(g.paddingRight), true);
     dv.setUint32(at.mouseSize + M.paddingBottom, u32(g.paddingBottom), true);
     dv.setUint32(at.mouseSize + M.paddingLeft, u32(g.paddingLeft), true);
-    this.ctx.ex.ghostty_mouse_encoder_setopt(enc, M.SIZE, at.mouseSize);
+    this.ctx.ex.ghostty_mouse_encoder_set(enc, M.SIZE, at.mouseSize);
     this.geometry = key;
   }
 
@@ -87,7 +87,7 @@ export class MouseEncoderBinding {
     const enc = this.ensureEncoder();
     this.syncModes(enc);
     this.ctx.u8()[at.u8] = input.anyButtonPressed ? 1 : 0;
-    ex.ghostty_mouse_encoder_setopt(enc, M.ANY_BUTTON_PRESSED, at.u8);
+    ex.ghostty_mouse_encoder_set(enc, M.ANY_BUTTON_PRESSED, at.u8);
     const ev = this.event;
     ex.ghostty_mouse_event_set_action(ev, M.action[input.action]);
     if (input.button) ex.ghostty_mouse_event_set_button(ev, M.button[input.button]);
@@ -123,7 +123,7 @@ export class MouseEncoderBinding {
       if (this.ctx.getMode(mode)) modes |= 1 << i;
     });
     if (modes === this.modes) return;
-    this.ctx.ex.ghostty_mouse_encoder_setopt_from_terminal(enc, this.ctx.term);
+    this.ctx.ex.ghostty_mouse_encoder_set_from_terminal(enc, this.ctx.term);
     this.modes = modes;
   }
 
@@ -134,7 +134,7 @@ export class MouseEncoderBinding {
     this.encoder = vt.newHandle('mouse_encoder_new', (slot) => ex.ghostty_mouse_encoder_new(0, slot));
     this.event = vt.newHandle('mouse_event_new', (slot) => ex.ghostty_mouse_event_new(0, slot));
     this.ctx.u8()[at.u8] = 1;
-    ex.ghostty_mouse_encoder_setopt(this.encoder, this.ctx.L.mouse.TRACK_LAST_CELL, at.u8);
+    ex.ghostty_mouse_encoder_set(this.encoder, this.ctx.L.mouse.TRACK_LAST_CELL, at.u8);
     return this.encoder;
   }
 }

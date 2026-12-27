@@ -27,6 +27,40 @@ function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
   return vt.createTerminal(cols, rows, config) as OfficialTerminal;
 }
 
+describe('official engine: resizes behind ConPTY (ADR 077)', () => {
+  // 200 lines and a prompt, then a resize after which the pty goes on at its own row
+  const lost = (cols: number, rows: number, resizePullScrollback?: boolean) => {
+    const t = term(123, 28, { ...THEME, resizePullScrollback });
+    t.write('\x1bc'); // RIS keeps the option
+    for (let i = 1; i <= 200; i++) t.write(`line ${i}.\r\n`);
+    t.write('> ');
+    const row = t.getCursor().y;
+    t.resize(cols, rows);
+    const cursor = t.getCursor().y;
+    t.write(`\x1b[${row + 1};1H> next\x1b[J`);
+    const last = t.getScrollbackLength() + rows - 1;
+    const text = t.selectionText({ col: 0, row: 0 }, { col: cols - 1, row: last });
+    t.free();
+    let missing = 0;
+    for (let i = 1; i <= 200; i++) if (!text.includes(`line ${i}.`)) missing++;
+    return { missing, moved: cursor - row };
+  };
+
+  test.each([
+    ['narrower and taller', 93, 51],
+    ['taller', 123, 51],
+    ['wider and taller', 160, 41],
+    ['narrower', 93, 28],
+  ])('%s: loses no line, and the cursor stays on its row', (_name, cols, rows) => {
+    expect(lost(cols, rows, false)).toEqual({ missing: 0, moved: 0 });
+  });
+
+  test('by default the scrollback comes back, and such a pty overwrites it', () => {
+    expect(lost(93, 51)).toEqual({ missing: 23, moved: 23 });
+    expect(lost(93, 51, true)).toEqual({ missing: 23, moved: 23 });
+  });
+});
+
 describe('official engine: theme colours', () => {
   test('uses an explicitly black theme background instead of the default', () => {
     const t = term(40, 5, { fgColor: FG, bgColor: 0 });

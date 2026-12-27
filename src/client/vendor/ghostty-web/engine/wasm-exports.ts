@@ -34,28 +34,30 @@ export interface OfficialWasmExports {
     outWritten: number
   ): number;
   ghostty_terminal_vt_write(term: number, ptr: number, len: number): void;
-  ghostty_terminal_vt_write_until_ground(
+  /** `boundaries` are GhosttyTerminalBoundary flags; `outStop` is a sized GhosttyTerminalWriteStop. */
+  ghostty_terminal_vt_write_until(
     term: number,
     ptr: number,
     len: number,
-    outConsumed: number
+    boundaries: number,
+    outStop: number
   ): number;
   ghostty_terminal_paste(term: number, paste: number, outWritten: number): number;
   /** The GhosttyTerminalScrollViewport struct is passed by value, i.e. by pointer on wasm32. */
-  ghostty_terminal_scroll_viewport(term: number, behavior: number): void;
+  ghostty_terminal_scroll_viewport(term: number, behavior: number): number;
   /** The GhosttyPoint struct is passed by value, i.e. by pointer on wasm32. */
   ghostty_terminal_grid_ref(term: number, point: number, outRef: number): number;
   ghostty_grid_ref_row(ref: number, outRow: number): number;
   ghostty_terminal_point_from_grid_ref(term: number, ref: number, tag: number, out: number): number;
   ghostty_terminal_select_word(term: number, options: number, outSelection: number): number;
   ghostty_terminal_select_line(term: number, options: number, outSelection: number): number;
-  /** The GhosttyGridRef struct is passed by value, i.e. by pointer on wasm32. */
   ghostty_terminal_select_output(term: number, ref: number, outSelection: number): number;
-  /** GhosttyTerminalSelectionFormatOptions is passed by value, i.e. by pointer on wasm32. */
-  ghostty_terminal_selection_format_alloc(
-    term: number,
+  ghostty_formatter_terminal_new(allocator: number, out: number, term: number): number;
+  ghostty_formatter_free(formatter: number): void;
+  ghostty_formatter_set(formatter: number, option: number, value: number): number;
+  ghostty_formatter_format_alloc(
+    formatter: number,
     allocator: number,
-    options: number,
     outPtr: number,
     outLen: number
   ): number;
@@ -92,7 +94,7 @@ export interface OfficialWasmExports {
   ghostty_render_state_row_cells_get(cells: number, data: number, out: number): number;
   ghostty_key_encoder_new(allocator: number, out: number): number;
   ghostty_key_encoder_free(encoder: number): void;
-  ghostty_key_encoder_setopt(encoder: number, option: number, value: number): void;
+  ghostty_key_encoder_set(encoder: number, option: number, value: number): number;
   ghostty_key_encoder_encode(
     encoder: number,
     event: number,
@@ -102,14 +104,15 @@ export interface OfficialWasmExports {
   ): number;
   ghostty_key_event_new(allocator: number, out: number): number;
   ghostty_key_event_free(event: number): void;
-  ghostty_key_event_set_action(event: number, action: number): void;
-  ghostty_key_event_set_key(event: number, key: number): void;
-  ghostty_key_event_set_mods(event: number, mods: number): void;
-  ghostty_key_event_set_utf8(event: number, ptr: number, len: number): void;
+  ghostty_key_event_set_action(event: number, action: number): number;
+  ghostty_key_event_set_key(event: number, key: number): number;
+  ghostty_key_event_set_mods(event: number, mods: number): number;
+  /** The GhosttyString struct is passed by value, i.e. by pointer on wasm32. */
+  ghostty_key_event_set_utf8(event: number, utf8: number): number;
   ghostty_mouse_encoder_new(allocator: number, out: number): number;
   ghostty_mouse_encoder_free(encoder: number): void;
-  ghostty_mouse_encoder_setopt(encoder: number, option: number, value: number): void;
-  ghostty_mouse_encoder_setopt_from_terminal(encoder: number, term: number): void;
+  ghostty_mouse_encoder_set(encoder: number, option: number, value: number): number;
+  ghostty_mouse_encoder_set_from_terminal(encoder: number, term: number): number;
   ghostty_mouse_encoder_encode(
     encoder: number,
     event: number,
@@ -119,17 +122,19 @@ export interface OfficialWasmExports {
   ): number;
   ghostty_mouse_event_new(allocator: number, out: number): number;
   ghostty_mouse_event_free(event: number): void;
-  ghostty_mouse_event_set_action(event: number, action: number): void;
-  ghostty_mouse_event_set_button(event: number, button: number): void;
-  ghostty_mouse_event_clear_button(event: number): void;
-  ghostty_mouse_event_set_mods(event: number, mods: number): void;
+  ghostty_mouse_event_set_action(event: number, action: number): number;
+  ghostty_mouse_event_set_button(event: number, button: number): number;
+  ghostty_mouse_event_clear_button(event: number): number;
+  ghostty_mouse_event_set_mods(event: number, mods: number): number;
   /** The GhosttyMousePosition struct is passed by value, i.e. by pointer on wasm32. */
-  ghostty_mouse_event_set_position(event: number, position: number): void;
+  ghostty_mouse_event_set_position(event: number, position: number): number;
   ghostty_focus_encode(event: number, buf: number, len: number, outWritten: number): number;
   ghostty_search_new(allocator: number, out: number, term: number): number;
   ghostty_search_free(search: number): void;
   ghostty_search_tick(search: number, outStatus: number): number;
   ghostty_search_feed(search: number): number;
+  ghostty_search_select_next(search: number): number;
+  ghostty_search_select_prev(search: number): number;
   ghostty_search_set(search: number, option: number, value: number): number;
   ghostty_search_get(search: number, data: number, out: number): number;
 }

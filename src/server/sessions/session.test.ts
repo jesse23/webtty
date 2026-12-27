@@ -115,6 +115,36 @@ describe('Session.ensurePty', () => {
     expect(second.sent).toEqual([`${sessionBanner('bunx')}hello`]);
   });
 
+  test('a client that asks for the sizes is told which part of the replay has which (ADR 077)', () => {
+    const { deps, host, session, pty } = fixture();
+    const banner = sessionBanner('bunx');
+    const join = (cols: number, rows: number, sized: boolean) => {
+      const ws = new FakeSocket();
+      session.attach(ws, true);
+      session.ensurePty(ws, cols, rows, deps, host, sized);
+      return ws.sent;
+    };
+    expect(join(80, 24, true)).toEqual([banner]);
+    // The query was answered live, so it is left out of the replay and of the length
+    pty.emitData('\x1b[?2004hab\x1b[c');
+    session.resize(100, 30);
+    pty.emitData('cd\x1b');
+    expect(join(120, 40, true)).toEqual([
+      JSON.stringify({
+        type: 'replay',
+        parts: [
+          [8 + banner.length + 8 + 2, 80, 24],
+          [3, 100, 30],
+        ],
+      }),
+      `\x1b[?2004h${banner}\x1b[?2004habcd\x1b`,
+    ]);
+    // Without it, the replay is all there is; the size the last client had is noted
+    pty.emitData('[me');
+    expect(join(120, 40, false)).toEqual([`\x1b[?2004h${banner}\x1b[?2004habcd\x1b[me`]);
+    expect(JSON.parse(join(120, 40, true)[0]).parts.at(-1)).toEqual([4, 120, 40]);
+  });
+
   test('a later client is put back in the input modes the trimmed scrollback no longer sets (ADR 070)', () => {
     const { deps, host, session, pty } = fixture(8);
     const first = new FakeSocket();

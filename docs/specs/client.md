@@ -54,13 +54,13 @@ src/client/
                           terminal.ts, renderer.ts, input-handler.ts, selection-manager.ts and ghostty.ts are
                           facades over their parts in core/, render/, input/, selection/ and engine/ (ADR 061);
                           fn-table.ts is the function-table trampoline borrowed from ghostty-vt-js (LICENSE.ghostty-vt-js)
-    ghostty-vt/        ← official ghostty-vt-small.wasm (Ghostty 05dcf887, ReleaseSmall) + .minisig + sidecar
-                          (commit, URL, size, sha256, signature, key, licence), Ghostty LICENSE, PROVENANCE.md;
+    ghostty-vt/        ← official ghostty-vt-small.wasm (stable release 1.1.0, ReleaseSmall) + .minisig + sidecar
+                          (version, commit, URL, size, sha256, signature, key, licence), Ghostty LICENSE, PROVENANCE.md;
                           checked offline by vendor/tests/ghostty-vt.test.ts (size, sha256, minisign signature)
     tests/             ← the vendored layer's tests (Biome-linted); support/wasm.ts is the one wasm path and
                           compiles it once; fixtures/ holds PTY captures replayed in 1-byte and 512-byte writes
                           by vendor/tests/engine/official-replay.test.ts
-scripts/update-ghostty-vt.ts ← fetches and verifies a new pin (the only networked step); --verify re-checks offline
+scripts/update-ghostty-vt.ts ← --version fetches and verifies a new pin, --check looks for a newer release; --verify re-checks offline
 ```
 
 The vendored TS is excluded from Biome so Coder's lines are not reformatted and webtty's edits stay readable as diffs, and is type-checked with the rest of `src/`. webtty's edits to it are tracked in git and listed in its `PROVENANCE.md`. `vendor/ghostty-vt/` is excluded from Biome too, since the update script writes its sidecar; nothing in it is edited.
@@ -73,9 +73,9 @@ The vendored TS is excluded from Biome so Coder's lines are not reformatted and 
 2. Fetches `GET /api/config` to get terminal config
 3. Sets `document.title` to `sessionId + ' | webtty'` through `TabTitle`, which later shows the program's title and the bell mark ([ADR 053](../adrs/053.client.focus-reports-title-and-bell.md))
 4. Loads the official libghostty-vt wasm and initialises the vendored ghostty-web `Terminal` with config values (cols, rows, fontSize, fontFamily, cursorStyle, cursorStyleBlink, scrollbackLines, mouseScrollSpeed, theme, copyOnSelect, rightClickBehavior)
-5. Connects to `ws://<host>/ws/:id/pty?cols=<cols>&rows=<rows>&flow=1` over WebSocket, and acknowledges output as it parses it: `{ type: 'ack', chars }`, the characters parsed since connecting, every 64 Ki characters and 100 ms after output stops (ADR 048)
+5. Connects to `ws://<host>/ws/:id/pty?cols=<cols>&rows=<rows>&flow=1&sizes=1` over WebSocket, at the size that fits the window, and acknowledges output as it parses it: `{ type: 'ack', chars }`, the characters parsed since connecting, every 64 Ki characters and 100 ms after output stops (ADR 048)
 6. Fits the terminal to the viewport from the full container size (no scrollbar reserve, see ADR 033) and observes resize events
-7. Sends a `{ type: 'resize', cols, rows }` JSON message on open and on every terminal resize
+7. Sends a `{ type: 'resize', cols, rows }` JSON message on open and on every terminal resize. On Windows the message goes first, and the terminal resizes where ConPTY's repaint starts in the output ([ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md))
 8. Forwards all keystrokes to the PTY via `term.onData`
 
 ## Config endpoint
@@ -93,7 +93,8 @@ The vendored TS is excluded from Biome so Coder's lines are not reformatted and 
   desktopNotifications,   // Terminal option: report OSC 9 / OSC 777 notifications (ADR 056)
   mouseScrollSpeed,       // Terminal option: SGR wheel ticks per line/page event when the app tracks the mouse
   padding,                // px around the canvas, used by fit(); coloured by theme.padding or the terminal's background (ADR 073)
-  keyboardBindings        // used by the keydown capture handler, not passed to Terminal constructor
+  keyboardBindings,       // used by the keydown capture handler, not passed to Terminal constructor
+  conpty                  // not a setting: the server runs on Windows, so a resize leaves the scrollback in place (ADR 077)
 }
 ```
 
@@ -186,7 +187,7 @@ Both can be active simultaneously. The canvas-based terminal has no DOM text sel
 
 The terminal has the one `contextmenu` listener (`handleContextMenu`). Keys, text and paste clear the selection; mouse reports do not, so a Shift selection survives the app's hover and clicks until Shift+right-click or the menu's Copy uses it. A menu not preceded by a right press (or macOS Ctrl+click) since the last key is a keyboard menu and follows `rightClickBehavior` even while the app tracks the mouse. While the terminal has focus, the Menu key and Shift+F10 are sent to the app as keys, so the browser opens no keyboard menu there. `"paste"` fires `Terminal.onPasteRequest`, which the paste feature (`features/paste/paste-feature.ts`) answers with `PasteService.pasteFromClipboard`, the same clipboard read as Ctrl+V.
 
-What a double or triple click selects, and the text either path copies, is Ghostty's (`ghostty_terminal_select_word`, `ghostty_terminal_select_line`, `ghostty_terminal_selection_format_alloc`): soft-wrapped rows are joined without a newline ([ADR 050](../adrs/050.client.selection-from-libghostty-vt.md)). A triple click with Ctrl or Cmd held selects the output of the command under the pointer instead (`ghostty_terminal_select_output`, from OSC 133 marks; nothing outside output), as in Ghostty ([ADR 057](../adrs/057.client.shell-integration-prompt-jumps.md)).
+What a double or triple click selects, and the text either path copies, is Ghostty's (`ghostty_terminal_select_word`, `ghostty_terminal_select_line`, `ghostty_formatter_format_alloc`): soft-wrapped rows are joined without a newline ([ADR 050](../adrs/050.client.selection-from-libghostty-vt.md)). A triple click with Ctrl or Cmd held selects the output of the command under the pointer instead (`ghostty_terminal_select_output`, from OSC 133 marks; nothing outside output), as in Ghostty ([ADR 057](../adrs/057.client.shell-integration-prompt-jumps.md)).
 
 ## Copy, Paste and Clear Keys
 
@@ -210,7 +211,7 @@ Ctrl+C is always the app's. Modifiers match exactly except for Ctrl+V. `features
 - at a shell prompt (`cursorAtPrompt`, `GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT`, which needs OSC 133 marks, as fish 4 sends): `CSI 2 J` then `CSI 3 J`, and FF to the shell, which redraws its prompt at the top;
 - otherwise: the rows above the cursor scroll off (`CSI n S`, `CSI n A`), so the cursor's row is the top one, then `CSI 3 J`.
 
-The sequences go in only where the output is at ground: if the last message ended inside a sequence, the clear waits and is written where the next output finishes it (`ghostty_terminal_vt_write_until_ground`), with the screen, prompt and cursor read then.
+The sequences go in only where the output is at ground: if the last message ended inside a sequence, the clear waits and is written where the next output finishes it (`ghostty_terminal_vt_write_until`), with the screen, prompt and cursor read then.
 
 The selection and kitty graphics placements are cleared too. The clear is the tab's own: a reload, reconnect or another tab gets the server's replay, scrollback included.
 
@@ -413,3 +414,4 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Program colours | The canvas, cursor, padding and IME overlay follow the default colours a program sets (OSC 10/11/12, reverse screen), not only the cells; a configured `theme.padding` stays. RIS, a terminal reset and a reconnect bring the configured colours back | [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
 | Output keeps a scrolled view | On the normal screen, output no longer pulls a scrolled-back view to the bottom (coder/ghostty-web's rule): before each write Ghostty's viewport is pinned on the view's top row, and after it the view goes where the pin went, so the same text stays in view through new lines, through the pages Ghostty prunes at the scrollback limit and through a cleared scrollback; the smooth-scroll glide moves with it for every input device. A key or a paste still scrolls to the bottom, as Ghostty's `scroll-to-bottom = keystroke, no-output`. A view less than a line back (a smooth scroll's sub-line offset) is a scrolled view too and stays on its text. A redraw in place repaints only the rows it changed in view. Ends the flicker when scrolling back through an app that redraws while it works | [ADR 066](../adrs/066.client.output-keeps-scrolled-view.md) | ✅ |
 | Synchronized output | While the app sends a synchronized update (DEC mode 2026), the terminal, the echo of typed input and the kitty overlay do not paint, so an app that redraws the whole screen across several WebSocket messages is never shown half drawn. As in Ghostty, every `CSI ? 2026 h` restarts a one-second timer, and when it runs out the mode is turned off, so an app that never ends an update cannot freeze the view. After a held frame, an update is painted as it ends, before the next one begins, so an app sending updates back to back (Claude Code scrolled hard) is not starved of paints | [ADR 067](../adrs/067.client.synchronized-output.md) | ✅ |
+| Stable libghostty-vt | The terminal engine is libghostty-vt's stable release 1.1.0, with its fixes for memory errors, resizing and wrapped lines, instead of a development build; on Windows a resize no longer loses lines; a weekly check opens an issue when a newer one is out | [ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md) | ✅ |

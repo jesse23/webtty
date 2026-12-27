@@ -30,6 +30,8 @@ export function toTerminalOptions(
     clipboardWrite: config.clipboardWrite,
     // Programs may ask for desktop notifications with OSC 9 / OSC 777 (ADR 056)
     desktopNotifications: config.desktopNotifications,
+    // ConPTY keeps its screen on a resize, so the terminal must as well (ADR 077)
+    resizePullScrollback: !config.conpty,
     theme: terminalTheme,
   };
 }

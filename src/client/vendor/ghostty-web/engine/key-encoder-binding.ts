@@ -15,6 +15,7 @@ export class OfficialKeyEncoder implements KeyEncoder {
   private readonly vt: EngineHost;
   private readonly ex: OfficialWasmExports;
   private encoder: number;
+  /** Eight bytes for one argument passed by pointer: an option's value or a GhosttyString. */
   private readonly value: number;
   private readonly written: number;
 
@@ -34,7 +35,7 @@ export class OfficialKeyEncoder implements KeyEncoder {
       this.value,
       typeof value === 'boolean' ? (value ? 1 : 0) : value
     );
-    this.ex.ghostty_key_encoder_setopt(this.encoder, official, this.value);
+    this.ex.ghostty_key_encoder_set(this.encoder, official, this.value);
   }
 
   encode(event: KeyEvent): Uint8Array {
@@ -55,7 +56,11 @@ export class OfficialKeyEncoder implements KeyEncoder {
         utf8Ptr = ex.ghostty_wasm_alloc(utf8Len);
         new Uint8Array(ex.memory.buffer).set(bytes, utf8Ptr);
         // The event does not copy the text; it stays allocated until after encode.
-        ex.ghostty_key_event_set_utf8(ev, utf8Ptr, utf8Len);
+        const string = vt.L.string;
+        const dv = new DataView(ex.memory.buffer);
+        dv.setUint32(this.value + string.ptr, utf8Ptr, true);
+        dv.setUint32(this.value + string.len, utf8Len, true);
+        ex.ghostty_key_event_set_utf8(ev, this.value);
       }
       for (let attempt = 0; attempt < 2; attempt++) {
         buf = ex.ghostty_wasm_alloc(cap);

@@ -5,6 +5,8 @@
 export interface OutputPipelineParts {
   /** ReplayWindow: whether the output being parsed is the replay (ADR 053). */
   replay: { output(chars: number, now: number): void; parsed(now: number): void };
+  /** SizedReplay: holds the replay until it is whole, then writes it at its sizes (ADR 077). */
+  sizes: { holds(data: string): boolean; write(data: string, feed: (data: string) => void): void };
   /** KittyGraphics: takes the APC sequences out and writes the rest to the terminal (ADR 032). */
   graphics: { feed(data: string): void };
   /** SmoothScroll: keeps the scrollback glide in step with new output (ADR 040). */
@@ -27,10 +29,16 @@ export type OutputHandler = (data: string, ack: OutputAckSink) => void;
  * then lets a slow tab slow the server down (ADR 048).
  */
 export function createOutputHandler(parts: OutputPipelineParts): OutputHandler {
-  const { replay, graphics, smoothScroll, now } = parts;
+  const { replay, sizes, graphics, smoothScroll, now } = parts;
+  const feed = (data: string): void => graphics.feed(data);
   return (data, ack) => {
+    if (sizes.holds(data)) {
+      // Taken in, not parsed: the server holds all of it already, so there is nothing to pace
+      ack.parsed(data.length);
+      return;
+    }
     replay.output(data.length, now());
-    graphics.feed(data);
+    sizes.write(data, feed);
     replay.parsed(now());
     ack.parsed(data.length);
     smoothScroll.onOutput();

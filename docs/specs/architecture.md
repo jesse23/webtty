@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27 (`sessions/answering-tab.ts` and `query-filter.ts`, ADR 076; `http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
+**Last Updated:** 2026-12-27 (`scripts/ghostty-vt/new-release.ts` and `engine/key-protocol-reply.ts`, ADR 077; `sessions/answering-tab.ts` and `query-filter.ts`, ADR 076; `http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
 
 ---
 
@@ -51,7 +51,7 @@ src/client:
 | Test files (`*.test.ts`) may cross the client/server line (contract tests); the import rules above apply to source files only. | same |
 | The checker counts `.ts` files only, excluding `*.d.ts`; fixtures, the wasm, JSON, Markdown, HTML and CSS are not source. | same |
 
-**Contracts across the client/server line.** The config types are defined once, in `src/config/config-schema.ts`: `CLIENT_CONFIG_KEYS` (a `const` tuple, the one key list, legacy `scrollback` included) and `ClientConfig = Pick<Config, (typeof CLIENT_CONFIG_KEYS)[number]>`. The server builds `/api/config` from that list (`client-view.ts`, whose test pins the exact keys and order), and the client imports the `ClientConfig` type with `import type`, so the three copies of today (client type, server whitelist, server type) become one type and one key list. A type has no runtime keys, so there is no runtime contract test for it: `tsc` checks the client against the type (the client's test fixtures carry the legacy `scrollback` key too). Wire constants that the client needs as values (the WebSocket close codes 1001, 4001, 4003) are mirrored in `src/client/connection/close-codes.ts` and pinned to the server's `WS_CLOSE` by a contract test, `connection/close-codes.test.ts`, that imports both (tests may cross the line; code may not). The client's `replay-window.test.ts` likewise reads the replay piece size from the server's `DEFAULT_FLOW_LIMITS` in `output-pacer.ts`.
+**Contracts across the client/server line.** The config types are defined once, in `src/config/config-schema.ts`: `CLIENT_CONFIG_KEYS` (a `const` tuple, the one key list, legacy `scrollback` included) and `ClientConfig`, a `Pick` of those keys plus `conpty`, whether the server runs on Windows (ADR 077). The server builds `/api/config` from that list (`client-view.ts`, whose test pins the exact keys and order), and the client imports the `ClientConfig` type with `import type`, so the three copies of today (client type, server whitelist, server type) become one type and one key list. A type has no runtime keys, so there is no runtime contract test for it: `tsc` checks the client against the type (the client's test fixtures carry the legacy `scrollback` key too). Wire constants that the client needs as values (the WebSocket close codes 1001, 4001, 4003) are mirrored in `src/client/connection/close-codes.ts` and pinned to the server's `WS_CLOSE` by a contract test, `connection/close-codes.test.ts`, that imports both (tests may cross the line; code may not). The client's `replay-window.test.ts` likewise reads the replay piece size from the server's `DEFAULT_FLOW_LIMITS` in `output-pacer.ts`.
 
 ## Folder tree
 
@@ -109,6 +109,7 @@ src/
       image-moves.ts            object (pure): ImageMoves (the cursor move stored in place of an image)
       answering-tab.ts          object: AnsweringTab (which tab is sent the terminal queries)
       query-filter.ts           util (pure) + object: dropQueries, QueryFilter (output without terminal queries)
+      replay-sizes.ts           object: ReplaySizes (the PTY size each part of the scrollback was written at), replayHeader
       scrollback-trim.ts        util (pure): trimScrollback (the limit, never cutting inside an escape sequence)
     ws/
       close-codes.ts            constants: WS_CLOSE
@@ -146,8 +147,10 @@ src/
       output-pipeline.ts        util: createOutputHandler(…) – the fixed per-message call order
       output-ack.ts             object: OutputAck (was ack.ts)
       replay-window.ts          object: ReplayWindow (was replay.ts)
+      sized-replay.ts           object: SizedReplay (holds the replay, then writes each part at its size)
     layout/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
+      conpty-resize.ts          object: ConptyResize, the fitter's terminal behind ConPTY: resizes it where the output shows that ConPTY did (ADR 077)
       fit-insets.ts             util (pure): computeInsets (was fit.ts)
       layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)
@@ -198,8 +201,8 @@ scripts/
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
-  update-ghostty-vt.ts          CLI only (--commit, --verify)
-  ghostty-vt/                   minisign.ts, sidecar.ts, inspect-wasm.ts, release-fetch.ts (fetch injected), each with its test
+  update-ghostty-vt.ts          CLI only (--version, --verify, --check)
+  ghostty-vt/                   minisign.ts, sidecar.ts, inspect-wasm.ts, release-fetch.ts, new-release.ts (fetch injected), each with its test
     test-support/               minisign-signer.ts (a throwaway key), tiny-wasm.ts (the required exports), fake-release.ts (fake fetch)
 ```
 
@@ -225,7 +228,7 @@ ghostty-web/
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
-    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  kitty-keyboard-reply.ts
+    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
     dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts
@@ -277,12 +280,12 @@ Other patterns used, each in one named place: **Command map** for shortcut dispa
 4. **Clipboard.** `onClipboardWrite`; window capture `keydown`, `mousedown`, `paste`, `drop` arming the writer.
 5. **Tab title.** `onTitleChange`, `onBell`; container `focusin`; window capture `keydown`.
 6. **Notifications.** `DesktopNotifier`; `onDesktopNotification`; window capture `keydown` and `mousedown` (user input); container `focusin`; document `visibilitychange`; window capture `keydown` (attended).
-7. **The connection.** `connect()`: when the socket is created, `clipboard.connected()` and `replay.connected()` run synchronously; on open, `graphics.reset()`, the resize message, `resyncFocus()`. It stays at today's position (it was never last).
+7. **The connection.** `layout.fit()`, so the first size sent is the right one, then `connect()`: when the socket is created, `clipboard.connected()`, `replay.connected()` and `sizes.connected()` run synchronously; on open, `graphics.reset()`, the resize message, `resyncFocus()`. It stays at today's position (it was never last).
 8. **Scroll hooks.** `attachCustomWheelEventHandler`, `attachWheelPace`, `attachBeforeRender`.
 9. **The find bar** and its `onFindChange` subscription. *Moved up* from after the shortcut listener so the dispatcher gets a handle instead of a forward reference. Equivalent: the bar appends its root to `document.body` (the only append to the body) and listens only on its own elements, and it is the only `onFindChange` subscriber.
 10. **The key dispatcher:** **one** container capture `keydown` listener, at the binding listener's position. A configured binding wins (`preventDefault`, `stopPropagation`, scroll to the bottom, send its chars, return); otherwise Ghostty's shortcuts run with today's `stopImmediatePropagation` and `performable` rules. *The shortcut listener's position merges into it*: the listeners registered between the two were a window listener and emitter subscriptions, none on the container. Being a capture listener it runs after `Terminal`'s own container capture `keydown` (the context-menu key, added in `open()`) and before the InputHandler's bubble listener.
 11. **Font zoom:** window capture `keydown` (a window listener so it works without focus), calling `fit()` synchronously.
-12. **Input and size:** `term.onData` → `connection.send`, `term.onResize` → `connection.sendResize`.
+12. **Input and size:** `term.onData` → `connection.send`, `term.onResize` → `connection.sendResize`. Behind ConPTY the `Fitter` resizes through `ConptyResize`, made before step 2, which sends the size itself, before the terminal has it (ADR 077).
 13. **Paste:** `onPasteRequest`, then the container capture `paste` listener.
 
 Everything between these steps runs synchronously after the awaits of step 1, so no event can be dispatched part-way; the order matters only among listeners on the same target and phase and among subscribers of the same emitter, and those orders are the ones above:
@@ -299,7 +302,7 @@ Everything between these steps runs synchronously after the awaits of step 1, so
 
 Features get what they need from `ClientContext` (`term`, `container`, `config`, `terminalTheme`, `mac`, `doc`, `win`) and from handles the root passes explicitly (the connection, the fitter, the find bar, `clearScreen`). There is no service locator and no event bus.
 
-**The per-message pipeline** is a direct call sequence, with no allocation: `replay.output(len, now)` → `graphics.feed(data)` (which writes to the terminal) → `replay.parsed(now)` → `ack.parsed(len)` (after the parse, ADR 048) → `smoothScroll.onOutput()`.
+**The per-message pipeline** is a direct call sequence, with no allocation: `replay.output(len, now)` → `sizes.write(data, feed)` (which calls `graphics.feed(data)`, which writes to the terminal) → `replay.parsed(now)` → `ack.parsed(len)` (after the parse, ADR 048) → `smoothScroll.onOutput()`. A message `sizes.holds()` keeps for the replay is only acknowledged (ADR 077).
 
 ### The server composition root
 

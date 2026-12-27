@@ -5,11 +5,16 @@
 import { OutputAck } from '../connection/output-ack';
 import { createOutputHandler, type OutputPipelineParts } from '../connection/output-pipeline';
 import { PtyConnection } from '../connection/pty-connection';
+import { type ReplayGrid, SizedReplay } from '../connection/sized-replay';
+import type { ConptyResize } from '../layout/conpty-resize';
 import type { Terminal } from '../vendor/ghostty-web';
 import type { ClientEnv } from './browser-env';
 
 /** The terminal as the connection's host uses it. */
-export type PtyTerminal = Pick<Terminal, 'cols' | 'rows' | 'resyncFocus' | 'write' | 'reset'>;
+export type PtyTerminal = Pick<
+  Terminal,
+  'cols' | 'rows' | 'wasmTerm' | 'syncCellPixelSize' | 'resyncFocus' | 'write' | 'reset'
+>;
 
 /**
  * Puts back the colours the last PTY's programs changed (OSC 10/11/12) and reverse screen: a
@@ -30,8 +35,35 @@ export interface PtyParts {
   /** Kitty graphics: fed the output, and started over on every open (ADR 032). */
   graphics: OutputPipelineParts['graphics'] & { reset(): void };
   smoothScroll: OutputPipelineParts['smoothScroll'];
+  /** Behind ConPTY: told of each new socket, then resizes the terminal within the output (ADR 077). */
+  conptyResize?: Pick<ConptyResize, 'connected' | 'output' | 'follow'>;
   /** The clipboard feature's `connected()`: hold OSC 52 writes until input (ADR 052). */
   connected(): void;
+}
+
+/**
+ * Resizes the engine under the terminal for the replay: a `resize` of the terminal would be
+ * sent to the PTY and paint every size.
+ */
+function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): ReplayGrid {
+  const resize = (cols: number, rows: number): void => {
+    const engine = term.wasmTerm;
+    engine?.resize(cols, rows);
+    // Drops the size reports (mode 2048): the program had them when it was resized
+    while (engine?.readResponse()) {}
+  };
+  return {
+    resize,
+    follow:
+      conptyResize &&
+      ((part, cols, rows, feed) =>
+        conptyResize.follow(part, { cols, rows }, () => resize(cols, rows), feed)),
+    restore: () => {
+      term.wasmTerm?.resize(term.cols, term.rows);
+      // Sends the report of the size it has now, if a program still wants them
+      term.syncCellPixelSize();
+    },
+  };
 }
 
 /** Builds the session's PTY connection and starts connecting. */
@@ -41,7 +73,8 @@ export function connectPty(
   env: PtyEnv,
   parts: PtyParts,
 ): PtyConnection {
-  const { replay, graphics, smoothScroll } = parts;
+  const { replay, graphics, smoothScroll, conptyResize } = parts;
+  const sizes = new SizedReplay(replayGrid(term, conptyResize));
   let reconnecting = false;
   const connection = new PtyConnection(
     sessionId,
@@ -52,7 +85,9 @@ export function connectPty(
         // (ADR 052), and ignore its bells and notifications until its last piece (ADR 053,
         // ADR 056)
         parts.connected();
+        conptyResize?.connected();
         replay.connected();
+        sizes.connected();
       },
       opening: () => {
         graphics.reset();
@@ -65,7 +100,17 @@ export function connectPty(
       opened: () => term.resyncFocus(),
       output: createOutputHandler({
         replay,
-        graphics,
+        sizes,
+        graphics: conptyResize
+          ? {
+              // The replay has the repaints of earlier resizes, which a resize that is on its
+              // way must not take for its own
+              feed: (data) =>
+                sizes.replaying
+                  ? graphics.feed(data)
+                  : conptyResize.output(data, (part) => graphics.feed(part)),
+            }
+          : graphics,
         smoothScroll,
         now: () => env.performance.now(),
       }),

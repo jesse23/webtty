@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
 import type { ListenerRecord } from '../test-support/recording-target';
-import type { Disposable } from '../vendor/ghostty-web';
+import { type Disposable, FitAddon } from '../vendor/ghostty-web';
 import { startClient } from './start-client';
 
 let fake: FakeClientEnv;
@@ -77,7 +77,9 @@ describe('startClient', () => {
     expect(fake.term.calls[0]).toBe('open:#terminal');
     expect(fake.container.style.background).toBe('#202020');
     expect(fake.dom.document.title).toBe('work | webtty');
-    expect(fake.sockets.last().url).toBe('ws://localhost/ws/work/pty?cols=80&rows=24&flow=1');
+    expect(fake.sockets.last().url).toBe(
+      'ws://localhost/ws/work/pty?cols=80&rows=24&flow=1&sizes=1',
+    );
   });
 
   test('a page outside /s/ is the main session', async () => {
@@ -113,6 +115,29 @@ describe('startClient', () => {
       'onResize',
       'onPasteRequest',
     ]);
+  });
+
+  test('connects with the size that fits, not the default one', async () => {
+    fake = fakeClientEnv();
+    const g = globalThis as { window?: unknown };
+    const hadWindow = 'window' in g;
+    const saved = g.window;
+    g.window = fake.dom.window; // FitAddon's getComputedStyle
+    for (const [name, value] of Object.entries({ clientWidth: 930, clientHeight: 1020 })) {
+      Object.defineProperty(fake.container, name, { value, configurable: true });
+    }
+    Object.assign(fake.term, { element: fake.container });
+    Object.assign(fake.term.attachRenderer(), {
+      getMetrics: () => ({ width: 10, height: 20, baseline: 15 }),
+      setScrollOffset: () => {},
+    });
+    try {
+      client = await startClient(fake.env);
+    } finally {
+      if (hadWindow) g.window = saved;
+      else delete g.window;
+    }
+    expect(fake.sockets.last().url).toContain('?cols=93&rows=51&');
   });
 
   test('on open: the size goes out, then the focus state is resynced', async () => {
@@ -160,6 +185,32 @@ describe('startClient', () => {
       'ls\r',
       JSON.stringify({ type: 'resize', cols: 100, rows: 30 }),
     ]);
+  });
+
+  test('behind ConPTY the grid resizes at the repaint in the output, and is placed again', async () => {
+    await start({ config: { conpty: true } });
+    const grid = { cols: 100, rows: 30 };
+    const propose = spyOn(FitAddon.prototype, 'proposeDimensions').mockImplementation(() => grid);
+    try {
+      // The first fit does not wait
+      fake.clock.frame();
+      const socket = fake.sockets.last();
+      socket.open();
+      fake.term.calls.length = socket.sent.length = 0;
+      Object.assign(grid, { cols: 90, rows: 40 });
+      fake.observers.observers[0].resize();
+      fake.clock.frame();
+      const size = JSON.stringify({ type: 'resize', cols: 90, rows: 40 });
+      expect(socket.sent).toEqual([size]);
+      expect(fake.term.calls).toEqual(['syncCellPixelSize']);
+      socket.receive('line 1\r\n\x1b[?25l\x1b[Hline 1');
+      expect(fake.term.written.slice(-3)).toEqual(['line 1\r\n', '\x1b[?25l', '\x1b[Hline 1']);
+      fake.clock.frame();
+      expect(fake.term.calls).toEqual(['syncCellPixelSize', 'resize:90x40', 'syncCellPixelSize']);
+      expect(socket.sent).toEqual([size]);
+    } finally {
+      propose.mockRestore();
+    }
   });
 
   test('a lost socket reconnects on the env clock', async () => {

@@ -42,6 +42,12 @@ export interface GhosttyTerminalConfig {
    * unset and the requests are ignored. Default true. (webtty, ADR 056)
    */
   desktopNotifications?: boolean;
+  /**
+   * Whether a resize may bring scrollback rows back onto the screen. Off for a pty that
+   * keeps its own screen without scrollback (Windows ConPTY): it goes on writing at its own
+   * rows, over the ones brought back. Default true. (webtty, ADR 077)
+   */
+  resizePullScrollback?: boolean;
 }
 
 /**

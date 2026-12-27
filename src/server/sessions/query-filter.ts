@@ -15,8 +15,8 @@ const QUERY = new RegExp(
     '\\[\\??[0-9]+\\$p', // DECRQM
     '\\[(?:1[13-9]|2[01])(?:;[0-9]+)?t', // XTWINOPS reports
     '\\[\\?u', // kitty keyboard flags
-    // DECRQSS, XTGETTCAP, and the glyph protocol's support and codepoint queries
-    '(?:P[$+]q|_25a1;[sq])[^\\x07\\x18\\x1a\\x1b]*\\x1b\\\\',
+    // DECRQSS and XTGETTCAP
+    'P[$+]q[^\\x07\\x18\\x1a\\x1b]*\\x1b\\\\',
     // Colours (10-19 dynamic, 4 and 5 palette, 21 kitty) and a kitty clipboard read
     '\\](?:1[0-9](?:;\\?)+|[45](?:;[0-9]+;\\?)+|21(?:;[^;=\\x07\\x18\\x1a\\x1b]+=\\?)+' +
       '|5522;(?:[^;\\x07\\x18\\x1a\\x1b]*:)?type=read[^\\x07\\x18\\x1a\\x1b]*)(?:\\x07|\\x1b\\\\))',
@@ -34,8 +34,8 @@ const MAX_HELD = 4096;
 
 /** The unfinished start of a {@link QUERY} at the end of the output. */
 const PARTIAL = new RegExp(
-  '\\x1b(?:\\[[>=?]?[0-9;]*\\$?|P[$+]?|_(?:2(?:5(?:a(?:1;?)?)?)?)?|\\][0-9]*' +
-    '|(?:P[$+]q|_25a1;[sq]|\\](?:1[0-9]|4|5|21|5522);)[^\\x07\\x18\\x1a\\x1b]*\\x1b?)?$',
+  '\\x1b(?:\\[[>=?]?[0-9;]*\\$?|P[$+]?|\\][0-9]*' +
+    '|(?:P[$+]q|\\](?:1[0-9]|4|5|21|5522);)[^\\x07\\x18\\x1a\\x1b]*\\x1b?)?$',
 );
 
 /** Takes the queries out of a stream of output chunks, also those split across them. */

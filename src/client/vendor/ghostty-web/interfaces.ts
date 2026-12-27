@@ -35,6 +35,9 @@ export interface ITerminalOptions {
   // Notification options
   desktopNotifications?: boolean; // Report desktop notifications (OSC 9, OSC 777) through onDesktopNotification; read when the terminal is created (default: true) (webtty, ADR 056)
 
+  // Resize options
+  resizePullScrollback?: boolean; // Whether a resize may bring scrollback rows back onto the screen; read when the terminal is created (default: true) (webtty, ADR 077)
+
   // The Ghostty WASM instance, from Ghostty.load() (webtty: upstream's init() and its
   // module-level instance are removed)
   ghostty: Ghostty;

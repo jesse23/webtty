@@ -77,6 +77,21 @@ describe('handlePtySocket attach', () => {
   });
 });
 
+test('sizes=1 asks for the sizes of the replay, resizes included (ADR 077)', () => {
+  const { pty, store, deps } = fixture();
+  const first = new FakeSocket();
+  handlePtySocket(store, first, 's', query('cols=80&rows=24'), deps);
+  first.receive('{"type":"resize","cols":90,"rows":30}');
+  pty.emitData('abc');
+  const second = new FakeSocket();
+  handlePtySocket(store, second, 's', query('cols=90&rows=30&flow=1&sizes=1'), deps);
+  const parts = [
+    [sessionBanner('npx').length, 80, 24],
+    [3, 90, 30],
+  ];
+  expect(second.sent[0]).toBe(JSON.stringify({ type: 'replay', parts }));
+});
+
 describe('handlePtySocket messages', () => {
   function attached(flow = '1') {
     const f = fixture();

@@ -12,7 +12,7 @@ import {
   toDisposable,
   watchDevicePixelRatio,
 } from '../vendor/ghostty-web';
-import { Fitter, type GridSource } from './fitter';
+import { Fitter, type FitterHost, type GridSource } from './fitter';
 
 /** Anything that re-reads the layout after a fit. */
 export interface FitListener {
@@ -28,6 +28,8 @@ export interface LayoutDeps {
   ResizeObserver: typeof ResizeObserver;
   requestAnimationFrame(callback: FrameRequestCallback): number;
   cancelAnimationFrame(id: number): void;
+  /** What the fits resize in place of the terminal, which follows it later: behind ConPTY (ADR 077). */
+  host?: FitterHost;
   /** The grid size source; the vendored FitAddon, loaded into the terminal, by default. */
   grid?: GridSource;
 }
@@ -67,10 +69,12 @@ export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeatu
     term.loadAddon(fitAddon);
     grid = fitAddon;
   }
-  const fitter = store.add(new Fitter(term, container, config.padding, grid, deps));
+  const fitter = store.add(new Fitter(deps.host ?? term, container, config.padding, grid, deps));
   store.add(fitter.onFitted(() => deps.edges.update()));
   store.add(fitter.onFitted(() => deps.smoothScroll.update()));
   const schedule = (): void => fitter.schedule();
+  // The terminal follows its host later: the padding is then placed again
+  if (deps.host) store.add(term.onResize(schedule));
   const appColors = term.renderer?.appColors;
   if (appColors) {
     store.add(

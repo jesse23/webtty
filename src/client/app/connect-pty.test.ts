@@ -7,7 +7,7 @@ import { loadGhostty } from '../vendor/tests/support/wasm';
 import { connectPty, type PtyParts, RESET_COLORS } from './connect-pty';
 
 /** A connection on fakes whose parts and terminal log each call into one list. */
-function connected() {
+function connected(more: Partial<PtyParts> = {}) {
   const log: string[] = [];
   const term = new FakeTerminal();
   const sockets = fakeWebSocket();
@@ -28,6 +28,7 @@ function connected() {
     },
     smoothScroll: { onOutput: () => log.push('smoothScroll.onOutput') },
     connected: () => log.push('clipboard.connected'),
+    ...more,
   };
   const connection = connectPty(
     'work',
@@ -41,13 +42,15 @@ function connected() {
     },
     parts,
   );
-  return { log, sockets, clock, win, connection };
+  return { log, sockets, clock, win, term, connection };
 }
 
 describe('connectPty', () => {
   test('connects at once to the session, telling the clipboard and then the replay', () => {
     const { log, sockets } = connected();
-    expect(sockets.last().url).toBe('wss://example.test/ws/work/pty?cols=80&rows=24&flow=1');
+    expect(sockets.last().url).toBe(
+      'wss://example.test/ws/work/pty?cols=80&rows=24&flow=1&sizes=1',
+    );
     expect(log).toEqual(['clipboard.connected', 'replay.connected']);
   });
 
@@ -73,6 +76,62 @@ describe('connectPty', () => {
     ]);
     clock.advance(100);
     expect(socket.sent.at(-1)).toBe(JSON.stringify({ type: 'ack', chars: 5 }));
+  });
+
+  test('the replay is parsed at its sizes, then the engine has the terminal size again (ADR 077)', () => {
+    const { log, sockets, term, clock } = connected();
+    let reports = 0;
+    term.wasmTerm = {
+      resize: (cols: number, rows: number) => {
+        reports++;
+        log.push(`engine ${cols}x${rows}`);
+      },
+      readResponse: () => (reports > 0 ? `report ${reports--}` : null),
+    };
+    const socket = sockets.last();
+    socket.open();
+    const sent = socket.sent.length;
+    log.length = 0;
+    const parts = '{"type":"replay","parts":[[2,100,30],[3,80,24]]}';
+    for (const message of [parts, 'ab', 'cde']) socket.receive(message);
+    expect(log).toEqual([
+      'replay.output 3',
+      'engine 100x30',
+      'graphics.feed ab',
+      'engine 80x24',
+      'graphics.feed cde',
+      'engine 80x24',
+      'replay.parsed',
+      'smoothScroll.onOutput',
+    ]);
+    // The report of the size the terminal has now is left to be sent, the replay's are not
+    expect(reports).toBe(1);
+    expect(term.calls).toEqual(['syncCellPixelSize']);
+    clock.advance(100);
+    expect(socket.sent.slice(sent)).toEqual([
+      JSON.stringify({ type: 'ack', chars: parts.length + 5 }),
+    ]);
+  });
+
+  test('behind ConPTY only live output is searched for the repaint, not the replay (ADR 077)', () => {
+    const searched: string[] = [];
+    const { log, sockets } = connected({
+      conptyResize: {
+        connected: () => {},
+        output: (data, write) => {
+          searched.push(data);
+          write(data);
+        },
+        follow: () => {},
+      },
+    });
+    const socket = sockets.last();
+    socket.open();
+    for (const message of ['{"type":"replay","parts":[[3,80,24]]}', '\x1b[Hlive', 'more']) {
+      socket.receive(message);
+    }
+    expect(searched).toEqual(['live', 'more']);
+    expect(log).toContain('graphics.feed \x1b[H');
   });
 
   test('a closed socket stops its ack timer before the reconnect', () => {
