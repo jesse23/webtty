@@ -4,6 +4,7 @@
 // (ADR 062, ADR 064). The tests share one server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { WebSocket } from 'ws';
+import { ApcSplitter } from '../client/features/kitty/protocol/apc-splitter';
 import { isWindows, runningUnderBun } from '../runtime';
 import { type LiveServer, startLiveServer } from '../test-support/live-server';
 import { type TmpHome, useTmpHome } from '../test-support/server-harness';
@@ -138,6 +139,46 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     expect(replay).toContain('webtty');
     expect(replay.indexOf('Terminal UI')).toBe(replay.lastIndexOf('Terminal UI'));
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'image data stays out of the replay, also for a client that joins inside an image (ADR 072)',
+    async () => {
+      await fetch(`${baseUrl}/api/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'ws-test-image' }),
+      });
+      const url = `${wsBase}/ws/ws-test-image/pty?cols=80&rows=24`;
+      const first = await connectWs(url);
+      await waitForPrompt(first.messages);
+      // The payload is spelled so that the echoed command line does not contain it.
+      const half = "printf 'QU%s' $(yes JD | head -n 5000)";
+      first.ws.send(
+        `printf 'BEFORE-%s' $((40+2)); printf '\\033_Ga=T,C=1,s=1,v=1;'; ${half}; read x; ${half}; printf '\\033\\\\AFTER-%s\\n' $((40+2))${NL}`,
+      );
+      await waitForContent(first.messages, 'QUJD'.repeat(5000));
+
+      const late = await connectWs(url);
+      await waitForContent(late.messages, 'BEFORE-42');
+      expect(late.messages.join('')).not.toContain('QUJD');
+      first.ws.send(NL);
+      await waitForContent(first.messages, 'AFTER-42');
+      await waitForContent(late.messages, 'AFTER-42');
+      const splitter = new ApcSplitter();
+      const text = late.messages
+        .flatMap((data) => splitter.feed(data))
+        .map((segment) => (segment.type === 'text' ? segment.text : ''))
+        .join('');
+      expect(text).toContain('AFTER-42');
+      expect(text).not.toContain('QUJD');
+
+      const last = await connectWs(url);
+      await waitForContent(last.messages, 'AFTER-42');
+      expect(last.messages.join('')).not.toContain('QUJD');
+      await Promise.all([first.ws, late.ws, last.ws].map(closeWs));
+    },
+    15000,
+  );
 
   test('multiple clients receive same PTY output', async () => {
     await fetch(`${baseUrl}/api/sessions`, {

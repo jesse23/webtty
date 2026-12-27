@@ -2,6 +2,7 @@
 // start and exit, client attach and detach, close, events and the JSON view (ADR 062).
 import { describe, expect, mock, test } from 'bun:test';
 import { homedir } from 'node:os';
+import { ApcSplitter } from '../../client/features/kitty/protocol/apc-splitter';
 import { DEFAULT_CONFIG } from '../../config';
 import type { PtySpawnOptions } from '../../pty';
 import { FakePty } from '../../test-support/fake-pty';
@@ -135,6 +136,54 @@ describe('Session.ensurePty', () => {
     expect(session.scrollback).toBe('456789ab');
     expect(a.sent.slice(1)).toEqual(['0123456789', 'ab']);
     expect(b.sent).toEqual(['0123456789', 'ab']);
+  });
+
+  test('image data is sent live as it is and kept out of the scrollback (ADR 072)', () => {
+    const { deps, host, session, pty } = fixture(200);
+    const first = new FakeSocket();
+    session.attach(first, false);
+    session.ensurePty(first, 80, 24, deps, host);
+    pty.emitData('text before\r\n');
+    const frame = ['\x1b_Ga=T,C=1,f=32,s=100,v=100;', 'QUJD'.repeat(5000), 'QUJD\x1b', '\\after'];
+    for (const chunk of frame) pty.emitData(chunk);
+    expect(first.sent.slice(2)).toEqual(frame);
+    expect(session.scrollback.endsWith('text before\r\nafter')).toBe(true);
+    expect(session.scrollback).not.toContain('QUJD');
+  });
+
+  test('a client that joins inside an image drops the rest of it, and only it is sent the opener', () => {
+    const { deps, host, session, pty } = fixture();
+    const first = new FakeSocket();
+    session.attach(first, true);
+    session.ensurePty(first, 80, 24, deps, host);
+    pty.emitData('before \x1b_Ga=T,C=1,s=1,v=1;QUJD');
+
+    const late = new FakeSocket();
+    session.attach(late, true);
+    session.ensurePty(late, 80, 24, deps, host);
+    expect(late.sent).toEqual([`${sessionBanner('bunx')}before \x1b_X`]);
+    pty.emitData('QUJDQUJD\x1b');
+    pty.emitData('\\after');
+    expect(first.sent.slice(-2)).toEqual(['QUJDQUJD\x1b', '\\after']);
+
+    const splitter = new ApcSplitter();
+    const segments = late.sent.flatMap((data) => splitter.feed(data));
+    const text = segments.map((segment) => (segment.type === 'text' ? segment.text : ''));
+    expect(text.join('')).toBe(`${sessionBanner('bunx')}before after`);
+    // Not a graphics command, so the client neither draws nor answers it.
+    const apcs = segments.flatMap((segment) => (segment.type === 'apc' ? [segment.body] : []));
+    expect(apcs).toEqual(['XQUJDQUJD']);
+    expect(session.scrollback).toBe(`${sessionBanner('bunx')}before after`);
+  });
+
+  test('a trimmed scrollback does not start inside an escape sequence', () => {
+    const { deps, host, session, pty } = fixture(8);
+    const ws = new FakeSocket();
+    session.attach(ws, false);
+    session.ensurePty(ws, 80, 24, deps, host);
+    pty.emitData('\x1b[38;5;1mred');
+    pty.emitData('dish');
+    expect(session.scrollback).toBe('reddish');
   });
 
   test('the config is read when the shell spawns, not before', () => {

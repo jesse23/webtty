@@ -1,6 +1,6 @@
 # SPEC: Kitty Graphics
 
-**Last Updated:** 2026-10-14
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -121,6 +121,14 @@ invalidates decodes still running: a decode that finishes afterwards neither
 installs its bitmap nor replies into the new stream, even if the new stream
 reuses the same image id.
 
+The replay carries no image data. The server keeps kitty graphics commands out
+of the scrollback it stores ([ADR 072](../adrs/072.webtty.scrollback-without-images.md),
+`src/server/sessions/kitty-stripper.ts`); live output is sent as it is. For an
+image shown with `a=T` and `C=0`, a short command stays that moves the cursor
+as the image did and draws nothing. A client that joins in the middle of a
+graphics command is sent `ESC _ X` after the replay, so the splitter drops the
+rest of the payload as an APC that is not a graphics one.
+
 ## Source layout
 
 ```
@@ -167,9 +175,11 @@ src/client/
 
 - The emulator does not know images exist: text written over an image does not
   erase it. Cleared by `CSI 2 J` / `CSI 3 J`, alt-screen switch, and `ESC c`.
-- Server `session.scrollback` stores raw PTY output including image payloads:
-  large frames evict real text, and a reconnect replay can begin mid-APC.
-  Follow-up: strip APCs from the stored scrollback.
+- Images do not come back on a reload or reconnect: their data is not stored
+  (see Reconnect). A program that redraws shows them again.
+- The cursor movement of `a=p` (a placement of an image sent earlier with `a=t`)
+  is not stored, so text a program then draws beside it with relative moves can
+  be replayed on other rows.
 - Device-pixel sizes mean a full-window frame on a 2x display is 4x the pixels.
   Bandwidth and decode cost are unmeasured; a Worker or a lower scale may be
   needed.
@@ -189,5 +199,5 @@ src/client/
 | Overlay canvas + placements | Anchored to scrollback rows, cleared on screen clear / alt switch | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Query and size replies | `a=q` from the client; `CSI 14t` / `16t` / `18t` from Ghostty since ADR 047 | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md), [ADR 047](../adrs/047.client.official-engine-only.md) | ✅ |
 | terminal-browser (standalone) works | Verified end to end in a browser tab on macOS (HiDPI) | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
-| Scrollback APC stripping (server) | Keep image payloads out of `session.scrollback` | — | ⬜ |
+| Scrollback without image data (server) | Kitty graphics commands stay out of `session.scrollback`; the cursor move of `a=T` stays; a client that joins inside a command drops its rest | [ADR 072](../adrs/072.webtty.scrollback-without-images.md) | ✅ |
 | Unicode placeholders | `U=1`, needed for tmux and terminal-browser embedded mode | — | ⬜ |
