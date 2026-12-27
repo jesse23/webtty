@@ -82,7 +82,7 @@ command is handled is exact.
 - **Lifetime:** a virtual placement goes with its image, when the image id is sent again, and with the deletes by id, number or range. `d=a`, `d=A`, a screen clear and the alternate screen leave it.
 - **Order:** these images are drawn over the text and under placed images.
 - **Cost:** with no virtual placement the overlay does not look at the text. With one, it reads the rows in view after each change and repaints only if what it draws changed.
-- **tmux** unwraps its passthrough (`allow-passthrough on`) before webtty sees it, so nothing here handles it. A wrapped command that arrives anyway is ignored. Checked with written-out tmux output, not with tmux itself.
+- **tmux** unwraps its passthrough (`allow-passthrough on`) before webtty sees it, so nothing here handles it. A wrapped command that arrives anyway is ignored. Checked with tmux 3.8a.
 
 ## Replies
 
@@ -230,5 +230,5 @@ src/client/
 | Query and size replies | `a=q` from the client; `CSI 14t` / `16t` / `18t` from Ghostty since ADR 047 | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md), [ADR 047](../adrs/047.client.official-engine-only.md) | ✅ |
 | terminal-browser (standalone) works | Verified end to end in a browser tab on macOS (HiDPI) | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Scrollback without image data (server) | Kitty graphics commands stay out of `session.scrollback`; the cursor move of `a=T` stays; a client that joins inside a command drops its rest | [ADR 072](../adrs/072.webtty.scrollback-without-images.md) | ✅ |
-| Unicode placeholders | `U=1` virtual placements, shown where the text has U+10EEEE cells; for tmux and terminal-browser embedded mode, neither of which has been tested itself | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
+| Unicode placeholders | `U=1` virtual placements, shown where the text has U+10EEEE cells; for tmux, and for terminal-browser's embedded mode, which has not been tested itself | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
 | Feature queries | `a=q,e=<action>`: how programs detect Unicode placeholders | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
