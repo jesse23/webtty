@@ -148,6 +148,7 @@ src/
       replay-window.ts          object: ReplayWindow (was replay.ts)
     layout/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
+      conpty-resize.ts          object: ConptyResize, the fitter's terminal behind ConPTY: resizes it where the output shows that ConPTY did (ADR 077)
       fit-insets.ts             util (pure): computeInsets (was fit.ts)
       layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)
@@ -282,7 +283,7 @@ Other patterns used, each in one named place: **Command map** for shortcut dispa
 9. **The find bar** and its `onFindChange` subscription. *Moved up* from after the shortcut listener so the dispatcher gets a handle instead of a forward reference. Equivalent: the bar appends its root to `document.body` (the only append to the body) and listens only on its own elements, and it is the only `onFindChange` subscriber.
 10. **The key dispatcher:** **one** container capture `keydown` listener, at the binding listener's position. A configured binding wins (`preventDefault`, `stopPropagation`, scroll to the bottom, send its chars, return); otherwise Ghostty's shortcuts run with today's `stopImmediatePropagation` and `performable` rules. *The shortcut listener's position merges into it*: the listeners registered between the two were a window listener and emitter subscriptions, none on the container. Being a capture listener it runs after `Terminal`'s own container capture `keydown` (the context-menu key, added in `open()`) and before the InputHandler's bubble listener.
 11. **Font zoom:** window capture `keydown` (a window listener so it works without focus), calling `fit()` synchronously.
-12. **Input and size:** `term.onData` → `connection.send`, `term.onResize` → `connection.sendResize`.
+12. **Input and size:** `term.onData` → `connection.send`, `term.onResize` → `connection.sendResize`. Behind ConPTY the `Fitter` resizes through `ConptyResize`, made before step 2, which sends the size itself, before the terminal has it (ADR 077).
 13. **Paste:** `onPasteRequest`, then the container capture `paste` listener.
 
 Everything between these steps runs synchronously after the awaits of step 1, so no event can be dispatched part-way; the order matters only among listeners on the same target and phase and among subscribers of the same emitter, and those orders are the ones above:

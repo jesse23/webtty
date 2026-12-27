@@ -30,6 +30,8 @@ export interface PtyParts {
   /** Kitty graphics: fed the output, and started over on every open (ADR 032). */
   graphics: OutputPipelineParts['graphics'] & { reset(): void };
   smoothScroll: OutputPipelineParts['smoothScroll'];
+  /** Behind ConPTY: told of each new socket, then resizes the terminal within the output (ADR 077). */
+  conptyResize?: { connected(): void; output(data: string, write: (data: string) => void): void };
   /** The clipboard feature's `connected()`: hold OSC 52 writes until input (ADR 052). */
   connected(): void;
 }
@@ -41,7 +43,7 @@ export function connectPty(
   env: PtyEnv,
   parts: PtyParts,
 ): PtyConnection {
-  const { replay, graphics, smoothScroll } = parts;
+  const { replay, graphics, smoothScroll, conptyResize } = parts;
   let reconnecting = false;
   const connection = new PtyConnection(
     sessionId,
@@ -52,6 +54,7 @@ export function connectPty(
         // (ADR 052), and ignore its bells and notifications until its last piece (ADR 053,
         // ADR 056)
         parts.connected();
+        conptyResize?.connected();
         replay.connected();
       },
       opening: () => {
@@ -65,7 +68,9 @@ export function connectPty(
       opened: () => term.resyncFocus(),
       output: createOutputHandler({
         replay,
-        graphics,
+        graphics: conptyResize
+          ? { feed: (data) => conptyResize.output(data, (part) => graphics.feed(part)) }
+          : graphics,
         smoothScroll,
         now: () => env.performance.now(),
       }),

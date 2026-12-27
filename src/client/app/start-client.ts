@@ -23,6 +23,7 @@ import { SmoothScroll } from '../features/scroll/smooth-scroll';
 import { WheelStream } from '../features/scroll/wheel-stream';
 import { TabTitle } from '../features/tab-title/tab-title';
 import { installTabTitle } from '../features/tab-title/tab-title-feature';
+import { ConptyResize } from '../layout/conpty-resize';
 import { EdgeExtender } from '../layout/edge-extender';
 import { applyPaddingColor, installLayout, type LayoutFeature } from '../layout/layout-feature';
 import { installRepaintOnVisible } from '../layout/repaint-on-visible';
@@ -50,6 +51,7 @@ interface InputDeps {
   graphics: { clear(): void };
   smoothScroll: SmoothScroll;
   layout: LayoutFeature;
+  conptyResize: ConptyResize | undefined;
 }
 
 /** What step 2 builds that later steps use. */
@@ -69,11 +71,17 @@ export async function startClient(env: ClientEnv): Promise<Disposable> {
   // 1. Bootstrap
   const { ctx, sessionId, replay, tabTitle } = await bootstrap(env, store);
   const { term } = ctx;
-  // 2. Layout and views
-  const { smoothScroll, wheelStream, layout } = installSurface(ctx, env, store);
-  // 3. Kitty graphics. Its replies go out through the connection made at step 7, read
-  // only when a reply is sent.
+  // The connection made at step 7, read only when a resize or a kitty reply is sent
   let connection: PtyConnection | undefined;
+  // Behind ConPTY the terminal resizes where the output shows that ConPTY did (ADR 077)
+  const link = {
+    isOpen: () => connection?.isOpen() ?? false,
+    sendResize: (cols: number, rows: number) => connection?.sendResize(cols, rows),
+  };
+  const conptyResize = ctx.config.conpty ? store.add(new ConptyResize(term, link, env)) : undefined;
+  // 2. Layout and views
+  const { smoothScroll, wheelStream, layout } = installSurface(ctx, env, store, conptyResize);
+  // 3. Kitty graphics
   const graphics = store.add(
     installKitty(ctx, { send: (data) => connection?.send(data), window: frameWindow(env) }),
   );
@@ -98,6 +106,7 @@ export async function startClient(env: ClientEnv): Promise<Disposable> {
       replay,
       graphics,
       smoothScroll,
+      conptyResize,
       connected: () => clipboard.connected(),
     }),
   );
@@ -105,7 +114,7 @@ export async function startClient(env: ClientEnv): Promise<Disposable> {
   // 8. Wheel scrolling: the custom wheel handler, the app's wheel pace, the glide's frame
   store.add(installScroll(ctx, { smoothScroll, wheelStream }));
   // 9-13. Find, the key dispatcher, font zoom, input to the PTY and paste
-  installInput(ctx, env, store, { pty, graphics, smoothScroll, layout });
+  installInput(ctx, env, store, { pty, graphics, smoothScroll, layout, conptyResize });
   return store;
 }
 
@@ -138,7 +147,12 @@ async function bootstrap(env: ClientEnv, store: DisposableStore): Promise<Bootst
 }
 
 /** Step 2: the edge strips, the composer, smooth scroll, the fit and its signals, the repaint. */
-function installSurface(ctx: ClientContext, env: ClientEnv, store: DisposableStore): Surface {
+function installSurface(
+  ctx: ClientContext,
+  env: ClientEnv,
+  store: DisposableStore,
+  host: ConptyResize | undefined,
+): Surface {
   const { term, container, config, terminalTheme, doc } = ctx;
   const frames = frameWindow(env);
   // The strips copy the edges of the part of the canvas in view (ADR 043)
@@ -156,7 +170,7 @@ function installSurface(ctx: ClientContext, env: ClientEnv, store: DisposableSto
     new SmoothScroll(term, wheelStream, { window: env.window, performance: env.performance }),
   );
   // The fit, its first run, and the resize, font and pixel ratio signals that refit (ADR 033)
-  const layout = store.add(installLayout(ctx, { ...env, edges, smoothScroll }));
+  const layout = store.add(installLayout(ctx, { ...env, edges, smoothScroll, host }));
   // The first of the document's visibilitychange listeners (ADR 031)
   store.add(installRepaintOnVisible(ctx));
   return { smoothScroll, wheelStream, layout };
@@ -167,7 +181,7 @@ function installInput(
   ctx: ClientContext,
   env: ClientEnv,
   store: DisposableStore,
-  { pty, graphics, smoothScroll, layout }: InputDeps,
+  { pty, graphics, smoothScroll, layout, conptyResize }: InputDeps,
 ): void {
   const { term, mac } = ctx;
   const clearScreen = screenClearer(term, graphics, smoothScroll);
@@ -192,7 +206,11 @@ function installInput(
   store.add(installFontZoom(ctx, { fit: () => layout.fit() }));
   // 12. Keystrokes and input to the PTY, and the grid size whenever it changes
   store.add(term.onData((data: string) => pty.send(data)));
-  store.add(term.onResize(({ cols, rows }) => pty.sendResize(cols, rows)));
+  store.add(
+    term.onResize(({ cols, rows }) => {
+      if (!conptyResize?.applying) pty.sendResize(cols, rows);
+    }),
+  );
   // 13. The right click set to paste, then the container capture paste listener (ADR 051)
   store.add(installPaste(ctx, { paste }));
 }
