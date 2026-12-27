@@ -26,17 +26,21 @@ const ROWS_END = /\x1b\[(?:[\d;]*H|\?25h)/;
 /**
  * The cell of `screen` where the text of `repaint` starts, which begins after the repaint's
  * `CSI H`; null if the repaint is not the rest of the screen, with or without lines after it.
- * `grapheme` reads a cell of more than one codepoint.
+ * `height` is how many rows a whole repaint has; `grapheme` reads a cell of more than one
+ * codepoint.
  */
 export function repaintStart(
   screen: (GhosttyCell[] | null)[],
   repaint: string,
+  height: number,
   grapheme: (row: number, col: number) => string,
 ): ScreenCell | null {
   const end = repaint.search(ROWS_END);
   const rows = (end < 0 ? repaint : repaint.slice(0, end)).replace(SEQUENCE, '');
   const wanted = rows.replace(/\s/g, '');
-  if (!wanted || (end < 0 && wanted.length < ENOUGH_CUT)) return null;
+  // With the cursor hidden all along nothing comes after the rows
+  const complete = end >= 0 || rows.split('\n').length >= height;
+  if (!wanted || (!complete && wanted.length < ENOUGH_CUT)) return null;
 
   const { text, cells } = textOf(screen, grapheme);
   let found = -1;
@@ -47,8 +51,8 @@ export function repaintStart(
     if (!text.startsWith(wanted.slice(0, length), at)) continue;
     if (found < 0) found = at;
     // The same rows over and over match early on; the repaint is the last of the screen,
-    // unless ConPTY dropped rows at the bottom
-    if (text.length - at <= wanted.length) {
+    // unless ConPTY dropped rows at the bottom. One that is cut off cannot tell.
+    if (!complete || text.length - at <= wanted.length) {
       found = at;
       break;
     }
