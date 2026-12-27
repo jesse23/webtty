@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     container: oven/bun:1.5.0-alpine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run lint
 
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     container: oven/bun:1.5.0-alpine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run build
 
@@ -29,6 +29,6 @@ jobs:
     container: oven/bun:1.5.0-slim
     steps:
       - run: apt-get update -qq && apt-get install -yqq --no-install-recommends zsh
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run test
