@@ -3,7 +3,7 @@
 // decorations, on the context it is given, with the colour precedence in two pure
 // functions. The per-cell hot path: no allocation per cell beyond the colour string (ADR 061).
 
-import { CellFlags, type GhosttyCell } from '../engine/cell-types';
+import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../engine/cell-types';
 import type { ITheme } from '../interfaces';
 import { highlightAt } from '../search';
 import { cellInRange } from './cell-range';
@@ -196,6 +196,9 @@ export class CellPainter implements RowPainter, CellTextPainter {
   ): void {
     // Skip rendering if invisible
     if (cell.flags & CellFlags.INVISIBLE) return;
+    // A kitty image shows over this cell, or nothing does: never a missing glyph, nor lines
+    // in the colours that are its ids (webtty, ADR 075)
+    if (cell.codepoint === KITTY_PLACEHOLDER) return;
     const { metrics, theme } = this.settings;
     const cellX = x * metrics.width;
     const cellY = y * metrics.height;

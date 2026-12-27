@@ -1,6 +1,6 @@
 # SPEC: Kitty Graphics
 
-**Last Updated:** 2026-10-14
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -47,8 +47,8 @@ command is handled is exact.
 | Feature | POC |
 |---------|-----|
 | `a=T` transmit + display, `a=t` transmit, `a=p` place (replies `OK` when an id was given; may follow `a=t` immediately, the placement waits for the decode) | ✅ |
-| `a=d` delete: `a`/`A` (all), `i`/`I` (by id, optional `p`); no reply on success, as the protocol defines none | ✅ |
-| `a=q` query | ✅ |
+| `a=d` delete: `a`/`A` (all), `i`/`I` (by id, optional `p`), `n`/`N` (by number, optional `p`), `r`/`R` (ids `x` to `y`); the upper-case ones also free the images left with no placement; no reply on success, as the protocol defines none | ✅ |
+| `a=q` query, and feature queries (`a=q,e=<action>`), answered with the supported keys | ✅ |
 | `t=d` direct transmission, chunked with `m=` | ✅ |
 | `t=f` / `t=t` / `t=s` (file, temp file, shared memory) | ❌ answered with error so clients fall back to `t=d` |
 | `f=24` RGB, `f=32` RGBA, `f=100` PNG | ✅ |
@@ -58,10 +58,31 @@ command is handled is exact.
 | `C=1` cursor stays; `C=0` cursor moves past image | ✅ |
 | `c`/`r` cell sizing, `x`/`y`/`w`/`h` source rect, `X`/`Y` offset | ✅ |
 | `q=1` / `q=2` reply suppression | ✅ |
-| Unicode placeholders (`U=1`) | ❌ |
+| Unicode placeholders (`U=1`), see below | ✅ |
+| Relative placements (`P`, `Q`) | ❌ (`EINVAL` with `U=1`) |
 | Animation (`a=f`, `a=a`, `a=c`) | ❌ |
 | `z` layering under text | ❌ (always above) |
 | Other delete targets (`d=c`, `d=p`, `d=x`, ...) | ❌ ignored |
+
+## Unicode placeholders
+
+`U=1` on `a=p` or `a=T` makes a *virtual placement* ([ADR 075](../adrs/075.client.kitty-unicode-placeholders.md)): it draws nothing and moves no cursor, it only says that the image is `c` x `r` cells big. The image shows wherever the text has U+10EEEE cells that name it, so it follows the text through scrolling, erasing, reflow, the alternate screen and redraws by tmux.
+
+| Part of the cell | Meaning |
+|---|---|
+| Foreground colour | Low 24 bits of the image id: a 256-colour index or an RGB value |
+| Underline colour | Placement id; 0 or unset takes the image's oldest virtual placement |
+| First and second mark | Row and column in the image's cell grid |
+| Third mark | High byte of the image id |
+| Background colour | Shown around the image and through its transparent parts |
+
+- **Missing marks** are inherited from the placeholder cell directly on the left, if it has the same colours and, by the marks that are there, is the cell just before; otherwise they are 0.
+- **Fitting:** the image, or its source rectangle, is scaled into the `c` x `r` cells with its aspect ratio kept, and centred. Without `c` or `r` the size follows from the image.
+- **No glyph is ever drawn for U+10EEEE.** An image that is unknown, evicted, still decoding or lost in a reconnect leaves blank cells; it appears when it is there.
+- **Lifetime:** a virtual placement goes with its image, when the image id is sent again, and with the deletes by id, number or range. `d=a`, `d=A`, a screen clear and the alternate screen leave it.
+- **Order:** these images are drawn over the text and under placed images.
+- **Cost:** with no virtual placement the overlay does not look at the text. With one, it reads the rows in view after each change and repaints only if what it draws changed.
+- **tmux** unwraps its passthrough (`allow-passthrough on`) before webtty sees it, so nothing here handles it. A wrapped command that arrives anyway is ignored. Checked with written-out tmux output, not with tmux itself.
 
 ## Replies
 
@@ -70,6 +91,7 @@ Written back to the PTY over the WebSocket:
 - `ESC _ G i=<id>[,p=<pid>] ; OK ESC \` — success, when the command carried an
   image id (`i` or `I`) and `q` did not suppress it.
 - `ESC _ G i=<id> ; E<CODE>:<message> ESC \` — failure.
+- `ESC _ G i=<id>,e=<action>[,<key>=<value>...] ; OK ESC \` — a feature query: the keys it asked about that are supported for the action. Without `e` the action is not supported.
 
 Window size queries are answered by Ghostty, not by the client: `CSI 14 t`,
 `16 t`, `18 t` and `19 t` and mode 2048, from the cell size `terminal.ts` passes
@@ -134,6 +156,9 @@ src/client/
       png-size.ts          PNG IHDR width and height, from bytes or base64
       cell-geometry.ts     device cell size, per-axis scale, cells an image covers
       control-scanner.ts   sequences that clear placements, across chunk boundaries
+      feature-query.ts     the supported keys a feature query (a=q,e=...) is answered with
+      placeholder-runs.ts  placeholder cells of a row → image cells, with the inheritance rules
+      rowcolumn-diacritics.ts  the marks that number rows and columns, from Unicode data
     graphics/        ← browser side, one part per file, each with its x.test.ts:
       kitty-graphics.ts    the facade: feed(), command routing, replies, reset/clear/dispose
       kitty-limits.ts      image count, pixel, byte and transmission limits
@@ -141,7 +166,10 @@ src/client/
       kitty-terminal.ts    the slice of the terminal it reads: cell size, scrollback, scale
       image-decoder.ts     pre-decode checks and base64 / zlib / PNG / raw decode (deps injected)
       image-store.ts       images by id in recency order, the byte budget, eviction
-      placements.ts        the placement table
+      placements.ts        the table of images placed on the screen
+      virtual-placements.ts  the table of U=1 placements
+      placement-tables.ts  both tables: shared ids, deletes, change reports
+      placeholder-geometry.ts  rows of runs → blocks, and the part of the image each shows (pure)
       placement-geometry.ts  placement record, cursor advance, draw rectangle (pure)
       overlay-canvas.ts    the overlay canvas, its frame loop and repaint rules, dispose()
       test-support/        graphics-harness.ts: fake terminal and decoder, happy-dom container
@@ -165,14 +193,16 @@ src/client/
   scrollback and is not affected. Native support in the emulator (which tracks
   positions itself) is the real fix.
 
-- The emulator does not know images exist: text written over an image does not
-  erase it. Cleared by `CSI 2 J` / `CSI 3 J`, alt-screen switch, and `ESC c`.
+- The emulator does not know placed images exist: text written over one does not
+  erase it (one shown by Unicode placeholders is erased). Cleared by `CSI 2 J` / `CSI 3 J`, alt-screen switch, and `ESC c`.
 - Server `session.scrollback` stores raw PTY output including image payloads:
   large frames evict real text, and a reconnect replay can begin mid-APC.
   Follow-up: strip APCs from the stored scrollback.
 - Device-pixel sizes mean a full-window frame on a 2x display is 4x the pixels.
   Bandwidth and decode cost are unmeasured; a Worker or a lower scale may be
   needed.
+- Copying a selection over an image shown by Unicode placeholders copies the
+  placeholder characters, and the image covers the selection highlight.
 - Windows: ConPTY may filter APC sequences before they reach webtty, in which
   case graphics from Windows-side programs never arrive; not verified here.
   terminal-browser itself is macOS/Linux only.
@@ -190,4 +220,5 @@ src/client/
 | Query and size replies | `a=q` from the client; `CSI 14t` / `16t` / `18t` from Ghostty since ADR 047 | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md), [ADR 047](../adrs/047.client.official-engine-only.md) | ✅ |
 | terminal-browser (standalone) works | Verified end to end in a browser tab on macOS (HiDPI) | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Scrollback APC stripping (server) | Keep image payloads out of `session.scrollback` | — | ⬜ |
-| Unicode placeholders | `U=1`, needed for tmux and terminal-browser embedded mode | — | ⬜ |
+| Unicode placeholders | `U=1` virtual placements, shown where the text has U+10EEEE cells; for tmux and terminal-browser embedded mode, neither of which has been tested itself | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
+| Feature queries | `a=q,e=<action>`: how programs detect Unicode placeholders | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |

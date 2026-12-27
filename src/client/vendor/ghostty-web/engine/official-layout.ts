@@ -117,6 +117,7 @@ export function resolveOfficialLayout(layout: VtLayout) {
       sizeField: layout.offset('GhosttyStyle', 'size'),
       fg: layout.offset('GhosttyStyle', 'fg_color'),
       bg: layout.offset('GhosttyStyle', 'bg_color'),
+    underlineColor: layout.offset('GhosttyStyle', 'underline_color'),
       bold: layout.offset('GhosttyStyle', 'bold'),
       italic: layout.offset('GhosttyStyle', 'italic'),
       faint: layout.offset('GhosttyStyle', 'faint'),

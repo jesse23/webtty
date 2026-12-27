@@ -3,7 +3,7 @@
 // `GhosttyTerminal` and `KeyEncoder` contracts the rest of the vendored layer uses, and the
 // values they take and return. Split parts import these instead of the binding's classes (ADR 061).
 
-import type { DirtyState, GhosttyCell, RenderStateCursor } from './cell-types';
+import type { DirtyState, GhosttyCell, PlaceholderCell, RenderStateCursor } from './cell-types';
 import type { FnTable } from '../fn-table';
 import type { KeyEncoderOption, KeyEvent } from '../input/key-types';
 import type { OfficialLayout } from './official-layout';
@@ -205,6 +205,15 @@ export interface GhosttyTerminal {
   getScrollbackHyperlinkUri(offset: number, col: number): string | null;
   getGraphemeString(row: number, col: number): string;
   getScrollbackGraphemeString(offset: number, col: number): string;
+
+  // Kitty graphics placeholders (ADR 075)
+  /** Changes whenever the content may have: a write, a resize or a new cell size. */
+  readonly contentVersion: number;
+  /**
+   * The U+10EEEE cells of a screen row (0 = oldest scrollback row), left to right, or null
+   * for none. The array is not changed later: a row that changes gets a new one.
+   */
+  placeholderCells(row: number): readonly PlaceholderCell[] | null;
 
   // Selection (ADR 050), in screen rows on the active screen
   /** The word at a cell by Ghostty's word boundaries, soft wraps followed; null if empty. */

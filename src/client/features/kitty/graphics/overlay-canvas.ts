@@ -1,25 +1,41 @@
 // The canvas kitty images are drawn on, laid over the terminal's own (view, ADR 032): it
 // repaints on the frame after anything changed, follows the terminal's scroll, size and
 // pixel ratio, holds while the app sends a synchronized update and paints with the text when
-// one ends (ADR 067), and frees its backing store while there is nothing to draw.
+// one ends (ADR 067), and frees its backing store while there is nothing to draw. Images shown
+// by Unicode placeholders are found in the text whenever it changed (ADR 075).
 
 import { TERMINAL_CANVAS_UNDER_OVERLAY, terminalCanvas } from '../../../layout/terminal-canvas';
 import { DisposableStore, listen, toDisposable } from '../../../vendor/ghostty-web';
 import {
   type CellSize,
   cellSize,
+  deviceScale,
   type KittyTerminal,
   scrollbackLength,
   scrollOffset,
 } from './kitty-terminal';
-import { drawRect } from './placement-geometry';
+import { type PlaceholderBlock, placeholderBlocks, placeholderRect } from './placeholder-geometry';
+import { type DrawRect, drawRect } from './placement-geometry';
 import type { Placement } from './placements';
+import type { VirtualPlacement } from './virtual-placements';
 
 /** What the overlay draws: the placements and the bitmaps of their images. */
 export interface OverlaySource {
   readonly placements: { readonly size: number; values(): Iterable<Placement> };
+  /** The placements Unicode placeholder cells name; none means the text is not looked at. */
+  readonly virtual: {
+    readonly size: number;
+    find(imageId: number, placementId: number): VirtualPlacement | undefined;
+  };
   /** An image's bitmap, undefined while its first decode is still running. */
   readonly images: { bitmapOf(imageId: number): ImageBitmap | undefined };
+}
+
+/** One piece of an image drawn over placeholder cells. */
+interface Tile {
+  imageId: number;
+  bitmap: ImageBitmap;
+  rect: DrawRect;
 }
 
 /** The browser objects the overlay is built in and repaints with. */
@@ -35,6 +51,8 @@ export class OverlayCanvas {
   private frame = 0;
   private dirty = false;
   private lastSignature = '';
+  // What the last repaint drew: text can change without moving any placeholder
+  private lastDrawn = '';
 
   constructor(
     private readonly term: KittyTerminal,
@@ -92,13 +110,17 @@ export class OverlayCanvas {
     this.paint();
   };
 
-  /** Repaints if anything changed: placements, bitmaps, the scroll, the size or the scale. */
+  /**
+   * Repaints if anything changed: placements, bitmaps, the scroll, the size, the scale, or
+   * the placeholder cells in the text.
+   */
   private paint(): void {
-    if (this.source.placements.size === 0 && !this.canvas.width) return;
+    const { placements, virtual } = this.source;
+    if (placements.size === 0 && virtual.size === 0 && !this.canvas.width) return;
     const canvas = terminalCanvas(this.container, TERMINAL_CANVAS_UNDER_OVERLAY);
     if (!canvas) return;
     const cell = cellSize(this.term);
-    const signature = [
+    const view = [
       scrollbackLength(this.term),
       this.term.viewportY,
       scrollOffset(this.term),
@@ -110,18 +132,50 @@ export class OverlayCanvas {
       canvas.offsetHeight,
       this.deps.window.devicePixelRatio,
     ].join('|');
+    // The text matters only while a placeholder in it could show an image
+    const text = virtual.size > 0 ? this.term.wasmTerm?.contentVersion : '';
+    const signature = `${view}|${text}`;
     if (!this.dirty && signature === this.lastSignature) return;
-    this.dirty = false;
     this.lastSignature = signature;
-    this.draw(canvas, cell);
+    const tiles = virtual.size > 0 ? this.tiles(cell) : [];
+    const drawn = `${view}|${tiles.map((t) => [t.imageId, ...Object.values(t.rect)]).join('|')}`;
+    if (!this.dirty && drawn === this.lastDrawn) return;
+    this.dirty = false;
+    this.lastDrawn = drawn;
+    this.draw(canvas, cell, tiles);
   }
 
-  private draw(canvas: HTMLCanvasElement, cell: CellSize): void {
+  /** The pieces of images the placeholder cells in view show; blank cells have none. */
+  private tiles(cell: CellSize): Tile[] {
+    const scale = deviceScale(cell, this.deps.window.devicePixelRatio);
+    const offset = scrollOffset(this.term);
+    const tiles: Tile[] = [];
+    for (const block of this.blocksInView(offset)) {
+      const placement = this.source.virtual.find(block.imageId, block.placementId);
+      const bitmap = placement && this.source.images.bitmapOf(block.imageId);
+      if (!placement || !bitmap) continue;
+      const rect = placeholderRect(block, placement, bitmap, cell, scale, offset);
+      if (rect) tiles.push({ imageId: block.imageId, bitmap, rect });
+    }
+    return tiles;
+  }
+
+  private blocksInView(offset: number): PlaceholderBlock[] {
+    const engine = this.term.wasmTerm;
+    if (!engine?.placeholderCells) return [];
+    const topRow = scrollbackLength(this.term) - Math.floor(this.term.viewportY);
+    // At a fraction of a line the row above the viewport shows too (ADR 040)
+    const first = offset > 0 ? -1 : 0;
+    const cellsAt = (row: number) => engine.placeholderCells?.(topRow + row) ?? null;
+    return placeholderBlocks(first, (engine.rows ?? 0) - 1, cellsAt);
+  }
+
+  private draw(canvas: HTMLCanvasElement, cell: CellSize, tiles: Tile[]): void {
     const dpr = this.deps.window.devicePixelRatio || 1;
     const w = canvas.offsetWidth;
     const h = canvas.offsetHeight;
     const o = this.canvas;
-    if (this.source.placements.size === 0) {
+    if (this.source.placements.size === 0 && tiles.length === 0) {
       // Nothing left to draw: free the backing store, which at full size is
       // the size of the terminal's canvas, and let the tick go idle.
       o.width = 0;
@@ -141,6 +195,11 @@ export class OverlayCanvas {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+
+    // Images in the text go under the ones placed on it
+    for (const { bitmap, rect: r } of tiles) {
+      ctx.drawImage(bitmap, r.sx, r.sy, r.sw, r.sh, r.x, r.y, r.dw, r.dh);
+    }
 
     const topRow = scrollbackLength(this.term) - this.term.viewportY;
     const offset = scrollOffset(this.term);

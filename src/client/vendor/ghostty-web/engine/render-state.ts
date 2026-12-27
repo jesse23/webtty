@@ -3,7 +3,14 @@
 // active screen up to date through Ghostty's render state, once per generation, and
 // decodes rows of any render state into JS-owned cells. Kept as one unit (ADR 061).
 
-import { CellFlags, DirtyState, type GhosttyCell, type RenderStateCursor } from './cell-types';
+import {
+  CellFlags,
+  DirtyState,
+  type GhosttyCell,
+  KITTY_PLACEHOLDER,
+  type PlaceholderCell,
+  type RenderStateCursor,
+} from './cell-types';
 import type { EngineContext } from './engine-context';
 import type { OfficialLayout } from './official-layout';
 import { blankCell, blankCells, type RowRef, setRgb } from './row-ref';
@@ -14,6 +21,9 @@ interface DecodedStyle {
   fg: number;
   bg: number;
   flags: number;
+  /** Foreground and underline colour as set: palette index, 0xRRGGBB or 0. (ADR 075) */
+  fgId: number;
+  underlineId: number;
 }
 
 /** Grapheme codepoints read through the scratch buffer; longer clusters allocate. */
@@ -68,6 +78,9 @@ export class RenderState {
   // The JS copy of the active screen, indexed by active row.
   private viewCells: GhosttyCell[] = [];
   private viewGraphemes: (Map<number, string> | null)[] = [];
+  private viewPlaceholders: (PlaceholderCell[] | null)[] = [];
+  /** The placeholder cells of the row `decodeRow` decoded last. */
+  private rowPlaceholders: PlaceholderCell[] | null = null;
   private raw = new Uint32Array(0);
   private readonly rowStyles = new Map<number, DecodedStyle>();
 
@@ -147,7 +160,12 @@ export class RenderState {
   /** Active row `y` of the copy; call `refresh()` first. */
   viewRow(y: number): RowRef {
     const cols = this.ctx.cols;
-    return { cells: this.viewCells, base: y * cols, graphemes: this.viewGraphemes[y] };
+    return {
+      cells: this.viewCells,
+      base: y * cols,
+      graphemes: this.viewGraphemes[y],
+      placeholders: this.viewPlaceholders[y],
+    };
   }
 
   /** After a resize: size the copy to the new grid and decode every row on the next refresh. */
@@ -197,6 +215,7 @@ export class RenderState {
       const y = ctx.dv().getInt32(at.viewY, true);
       if (y < 0 || y >= rows) continue;
       this.viewGraphemes[y] = this.decodeRow(this.viewCells, y * cols, len);
+      this.viewPlaceholders[y] = this.rowPlaceholders;
       this.dirtyRows.add(y);
     }
     ex.ghostty_render_state_clean(this.rs);
@@ -232,10 +251,11 @@ export class RenderState {
       const y = ctx.dv().getInt32(at.viewY, true);
       if (y < 0 || y >= rows) continue;
       const cells = blankCells(cols);
-      page[y] = { cells, base: 0, graphemes: this.decodeRow(cells, 0, len) };
+      const graphemes = this.decodeRow(cells, 0, len);
+      page[y] = { cells, base: 0, graphemes, placeholders: this.rowPlaceholders };
     }
     for (let y = 0; y < rows; y++) {
-      if (!page[y]) page[y] = { cells: blankCells(cols), base: 0, graphemes: null };
+      if (!page[y]) page[y] = { cells: blankCells(cols), base: 0, graphemes: null, placeholders: null };
     }
     return page;
   }
@@ -256,6 +276,7 @@ export class RenderState {
     while (this.viewCells.length < total) this.viewCells.push(blankCell());
     this.viewCells.length = total;
     this.viewGraphemes = new Array(this.ctx.rows).fill(null);
+    this.viewPlaceholders = new Array(this.ctx.rows).fill(null);
   }
 
   private rgbAt(ptr: number): number {
@@ -318,7 +339,8 @@ export class RenderState {
   /**
    * Decodes the copied raw row into `out[base..base+cols)`. Styles come from a
    * per-row cache (`row_cells_get` STYLE only for an id not seen in the row), and
-   * grapheme codepoints are read only for cells tagged as graphemes.
+   * grapheme codepoints are read only for cells tagged as graphemes. The row's kitty
+   * placeholder cells are left in `rowPlaceholders` (ADR 075).
    *
    * Over the 60-line function budget on purpose: this loop runs once per cell of every
    * decoded row, so its layout reads are hoisted into locals and the cell is written
@@ -355,6 +377,7 @@ export class RenderState {
     const styles = this.rowStyles;
     styles.clear();
     let graphemes: Map<number, string> | null = null;
+    let placeholders: PlaceholderCell[] | null = null;
     const n = Math.min(len, cols);
     for (let x = 0; x < n; x++) {
       const lo = raw[x * words];
@@ -410,6 +433,15 @@ export class RenderState {
           (graphemes ??= new Map()).set(x, String.fromCodePoint(...cps));
         }
       }
+      if (codepoint === KITTY_PLACEHOLDER) {
+        const style = styles.get(styleId);
+        (placeholders ??= []).push({
+          col: x,
+          fg: style?.fgId ?? 0,
+          underline: style?.underlineId ?? 0,
+          text: graphemes?.get(x) ?? String.fromCodePoint(codepoint),
+        });
+      }
     }
     for (let x = n; x < cols; x++) {
       const cell = out[base + x];
@@ -420,6 +452,7 @@ export class RenderState {
       cell.hyperlink_id = 0;
       cell.grapheme_len = 0;
     }
+    this.rowPlaceholders = placeholders;
     return graphemes;
   }
 
@@ -432,27 +465,35 @@ export class RenderState {
     ex.ghostty_render_state_row_cells_select(this.rowCells, x);
     new DataView(ex.memory.buffer).setUint32(p + S.sizeField, S.size, true);
     if (ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellData.STYLE, p) !== 0) {
-      return { fg: -1, bg: -1, flags: 0 };
+      return { fg: -1, bg: -1, flags: 0, fgId: 0, underlineId: 0 };
     }
     const dv = new DataView(ex.memory.buffer);
     const pal = this.palette;
     let fg = -1;
     let bg = -1;
-    for (let side = 0; side < 2; side++) {
-      const at = p + (side === 0 ? S.fg : S.bg);
+    let fgId = 0;
+    let underlineId = 0;
+    for (let side = 0; side < 3; side++) {
+      const at = p + (side === 0 ? S.fg : side === 1 ? S.bg : S.underlineColor);
       const tag = dv.getInt32(at + C.tag, true);
       const v = at + C.value;
       let rgb = -1;
+      let id = 0;
       if (tag === C.PALETTE) {
-        const i = dv.getUint8(v + C.palette) * 3;
+        id = dv.getUint8(v + C.palette);
+        const i = id * 3;
         rgb = (pal[i] << 16) | (pal[i + 1] << 8) | pal[i + 2];
       } else if (tag === C.RGB) {
         const c = v + C.rgb;
         const K = L.colors;
         rgb = (dv.getUint8(c + K.r) << 16) | (dv.getUint8(c + K.g) << 8) | dv.getUint8(c + K.b);
+        id = rgb;
       }
-      if (side === 0) fg = rgb;
-      else bg = rgb;
+      if (side === 0) {
+        fg = rgb;
+        fgId = id;
+      } else if (side === 1) bg = rgb;
+      else underlineId = id;
     }
     const flags =
       (dv.getUint8(p + S.bold) ? CellFlags.BOLD : 0) |
@@ -463,7 +504,7 @@ export class RenderState {
       (dv.getUint8(p + S.invisible) ? CellFlags.INVISIBLE : 0) |
       (dv.getUint8(p + S.blink) ? CellFlags.BLINK : 0) |
       (dv.getUint8(p + S.faint) ? CellFlags.FAINT : 0);
-    return { fg, bg, flags };
+    return { fg, bg, flags, fgId, underlineId };
   }
 
   /** The codepoints of grapheme cell `x` of the bound row; clusters over 32 allocate. */

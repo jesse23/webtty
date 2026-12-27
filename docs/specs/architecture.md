@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-10-15 (`core/sync-hold.ts` and `core/sync-scan.ts`, ADR 067; `scripts/scroll-bench/`, ADR 068)
+**Last Updated:** 2026-12-27 (kitty Unicode placeholder modules, ADR 075)
 
 ---
 
@@ -153,8 +153,10 @@ src/
       compose/                  composer.ts (view + dispose), composer-geometry.ts (util)
       scroll/                   smooth-scroll.ts, scroll-split.ts, wheel-classifier.ts (VS Code MIT notice), wheel-stream.ts, scroll-feature.ts
       kitty/
-        protocol/               apc-splitter.ts, apc-command.ts, chunk-assembler.ts, kitty-reply.ts, png-size.ts, cell-geometry.ts, control-scanner.ts
-        graphics/               image-store.ts, image-decoder.ts, placements.ts, placement-geometry.ts, kitty-limits.ts,
+        protocol/               apc-splitter.ts, apc-command.ts, chunk-assembler.ts, kitty-reply.ts, png-size.ts, cell-geometry.ts, control-scanner.ts,
+                                feature-query.ts, placeholder-runs.ts, rowcolumn-diacritics.ts
+        graphics/               image-store.ts, image-decoder.ts, placements.ts, virtual-placements.ts, placement-tables.ts,
+                                placement-geometry.ts, placeholder-geometry.ts, kitty-limits.ts,
                                 kitty-error.ts, kitty-terminal.ts, overlay-canvas.ts (+ dispose), kitty-graphics.ts (facade),
                                 test-support/graphics-harness.ts
         kitty-feature.ts

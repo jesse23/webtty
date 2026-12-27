@@ -6,7 +6,12 @@
 // write, then put back at the bottom), and delegates every other area to a binding on one
 // `EngineContext`.
 
-import { DirtyState, type GhosttyCell, type RenderStateCursor } from './cell-types';
+import {
+  DirtyState,
+  type GhosttyCell,
+  type PlaceholderCell,
+  type RenderStateCursor,
+} from './cell-types';
 import { type ConfigSlot, configSlots, EngineConfig } from './engine-config';
 import { EngineContext } from './engine-context';
 import { type EffectsSlot, EngineEffects, effectsSlots } from './engine-effects';
@@ -389,6 +394,18 @@ export class OfficialTerminal implements GhosttyTerminal {
     this.render.refresh();
     if (offset < 0 || offset >= this.ctx.sbRows || col < 0 || col >= this.ctx.cols) return ' ';
     return graphemeOf(this.pages.rowAt(offset), col);
+  }
+
+  // Kitty graphics placeholders (ADR 075)
+
+  get contentVersion(): number {
+    return this.ctx.generation;
+  }
+
+  placeholderCells(row: number): readonly PlaceholderCell[] | null {
+    this.render.refresh();
+    if (row < 0 || row >= this.ctx.sbRows + this.ctx.rows) return null;
+    return this.pages.rowAt(row).placeholders;
   }
 
   // Selection (ADR 050)

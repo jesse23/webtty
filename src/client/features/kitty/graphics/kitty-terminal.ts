@@ -3,6 +3,7 @@
 // CSS-to-device scale images are sized with.
 
 import { axisScale } from '../protocol/cell-geometry';
+import type { PlaceholderInput } from '../protocol/placeholder-runs';
 
 /** What kitty graphics needs from the terminal; the vendored `Terminal` satisfies it. */
 export interface KittyTerminal {
@@ -14,7 +15,16 @@ export interface KittyTerminal {
     getMetrics(): { width: number; height: number } | undefined;
     readonly scrollOffset: number;
   };
-  readonly wasmTerm?: { isAlternateScreen(): boolean; getScrollbackLength(): number };
+  readonly wasmTerm?: {
+    isAlternateScreen(): boolean;
+    getScrollbackLength(): number;
+    /** Rows on the screen. */
+    readonly rows?: number;
+    /** Changes whenever the text on screen may have (ADR 075). */
+    readonly contentVersion?: number;
+    /** The Unicode placeholder cells of a screen row, 0 the oldest scrollback row (ADR 075). */
+    placeholderCells?(row: number): readonly PlaceholderInput[] | null;
+  };
   /** Whether painting waits for the app's synchronized update to end (mode 2026, ADR 067). */
   renderHeld?(now: number): boolean;
   /** Fires when a synchronized update was painted as it ended, between frames (ADR 067). */
