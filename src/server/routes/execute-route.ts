@@ -49,7 +49,7 @@ export function executeRoutes(deps: ExecuteRouteDeps): Route[] {
           cwd: session.baseDir,
           env: () => ({ ...process.env, ...deps.loadConfig().env }),
         };
-        runCommand(req, res, options, deps.spawn);
+        runCommand(res, options, deps.spawn);
       },
     },
   ];

@@ -86,7 +86,9 @@ export async function startClient(env: ClientEnv): Promise<Disposable> {
     installKitty(ctx, { send: (data) => connection?.send(data), window: frameWindow(env) }),
   );
   // 4. A program's OSC 52 clipboard writes, written once the user has used this tab (ADR 052)
-  const clipboard = store.add(installClipboard(ctx, { clipboard: env.navigator.clipboard }));
+  const clipboard = store.add(
+    installClipboard(ctx, { clipboard: env.navigator.clipboard, replay }),
+  );
   // 5. The title and the bell mark (ADR 053)
   store.add(installTabTitle(ctx, { tabTitle }));
   // 6. Desktop notifications (OSC 9, OSC 777) while the terminal is not focused (ADR 056)

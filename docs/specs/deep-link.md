@@ -169,6 +169,6 @@ With the two features above in place, tools like Vibe Island can integrate with 
 | Jump by session ID | `open http://127.0.0.1:2346/s/<id>` |
 | Jump by PTY PID | `open http://127.0.0.1:2346/p/<pid>` — server responds with `302 Location: /s/<id>` for the matching session |
 | Link from a web page | A link to `/s/<id>` or `/p/<pid>` works from any site. Reading the API from a page needs a localhost origin or an `allowedOrigins` entry ([ADR 071](../adrs/071.server.request-origin-checks.md)) |
-| Custom port | Respect `PORT` env var; default `2346` |
+| Custom port | Respect `port` in the config; default `2346` |
 
 **No Unix socket bridge, no config file injection, no hook setup.** The REST API + PID-based navigation is the complete integration surface.

@@ -13,7 +13,7 @@ function setup(clipboard: 'ok' | 'refuse' | 'none' = 'ok') {
             written.push(text);
           },
         };
-  const writer = new ClipboardWriter(api, (m) => logs.push(m));
+  const writer = new ClipboardWriter(api, { active: false }, (m) => logs.push(m));
   return { writer, written, logs };
 }
 
@@ -28,14 +28,13 @@ describe('ClipboardWriter', () => {
     expect(logs).toEqual([]);
   });
 
-  test('ignores writes from the replay, before any input since connecting', async () => {
+  test('ignores writes before any input since connecting', async () => {
     const { writer, written, logs } = setup();
-    await writer.write('from the replay');
+    await writer.write('before input');
     writer.userInput();
     await writer.write('typed');
-    // A reconnect replays again.
     writer.connected();
-    await writer.write('replayed again');
+    await writer.write('after a reconnect');
     expect(written).toEqual(['typed']);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toContain('before any input');

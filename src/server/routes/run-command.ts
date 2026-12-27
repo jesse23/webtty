@@ -32,7 +32,6 @@ const line = (value: unknown) => `${JSON.stringify(value)}\n`;
  * line and `{exit: 1, error, code?}`. The child is killed if the client goes away first.
  */
 export function runCommand(
-  req: http.IncomingMessage,
   res: http.ServerResponse,
   options: RunCommandOptions,
   spawn: SpawnFn = nodeSpawn,
@@ -79,7 +78,8 @@ export function runCommand(
     res.write(line({ exit: code ?? 1 }));
     res.end();
   });
-  req.on('close', () => {
+  // The response's 'close': the request's fires once its body is read, before the child exists.
+  res.on('close', () => {
     if (!done) child.kill();
   });
 }

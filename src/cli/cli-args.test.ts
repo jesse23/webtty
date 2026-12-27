@@ -13,6 +13,20 @@ describe('parseArgs', () => {
     ['--dir alone', ['--dir', '/tmp/x'], undefined, [], '/tmp/x'],
     ['--dir at the end of argv', ['go', 'id', '--dir'], 'go', ['id'], path.resolve('.')],
     ['a relative --dir', ['--dir', 'sub'], undefined, [], path.resolve('sub')],
+    [
+      "--dir among a run command's own arguments",
+      ['run', 'id', 'cmd', '--dir', 'x'],
+      'run',
+      ['id', 'cmd', '--dir', 'x'],
+      undefined,
+    ],
+    [
+      '--dir before a run command',
+      ['run', '--dir', '/tmp/x', 'id', 'cmd', '--dir', 'y'],
+      'run',
+      ['id', 'cmd', '--dir', 'y'],
+      '/tmp/x',
+    ],
     ['only the first --dir', ['--dir', '/a', 'go', '--dir', '/b'], 'go', ['--dir', '/b'], '/a'],
   ];
   for (const [name, args, command, rest, baseDir] of cases) {
