@@ -24,6 +24,7 @@ export interface FakeContext {
 
 /** The config a feature sees when the test does not say otherwise. */
 export const FAKE_CONFIG: ClientConfig = {
+  conpty: false,
   cols: 80,
   rows: 24,
   fontSize: 14,

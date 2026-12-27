@@ -169,4 +169,10 @@ export const CLIENT_CONFIG_KEYS = [
 export type ClientConfigKey = (typeof CLIENT_CONFIG_KEYS)[number];
 
 /** The client-safe view of {@link Config} served by `GET /api/config`; the one type the server and the browser share. */
-export type ClientConfig = Pick<Config, ClientConfigKey>;
+export type ClientConfig = Pick<Config, ClientConfigKey> & {
+  /**
+   * Whether the shells run behind Windows ConPTY, which keeps its own screen without
+   * scrollback (ADR 077). Not a setting: it is the server's platform, not the browser's.
+   */
+  conpty: boolean;
+};

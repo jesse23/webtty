@@ -67,6 +67,7 @@ describe('withDefaults', () => {
       'rightClickBehavior',
       'clipboardWrite',
       'desktopNotifications',
+      'resizePullScrollback',
     ]);
   });
 });
@@ -147,11 +148,18 @@ describe('toEngineConfig', () => {
     expect(config({})).toMatchObject({ cursorStyle: 'block', cursorBlink: false });
   });
 
-  test('passes clipboardWrite and desktopNotifications, on by default (ADR 052, ADR 056)', () => {
-    expect(config({})).toMatchObject({ clipboardWrite: true, desktopNotifications: true });
-    expect(config({ clipboardWrite: false, desktopNotifications: false })).toMatchObject({
+  test('passes clipboardWrite, desktopNotifications and resizePullScrollback, on by default (ADR 052, ADR 056, ADR 077)', () => {
+    expect(config({})).toMatchObject({
+      clipboardWrite: true,
+      desktopNotifications: true,
+      resizePullScrollback: true,
+    });
+    expect(
+      config({ clipboardWrite: false, desktopNotifications: false, resizePullScrollback: false }),
+    ).toMatchObject({
       clipboardWrite: false,
       desktopNotifications: false,
+      resizePullScrollback: false,
     });
   });
 });

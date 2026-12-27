@@ -1,4 +1,4 @@
-// webtty (ADR 042, ADR 046, ADR 049, ADR 061, ADR 073), not from upstream.
+// webtty (ADR 042, ADR 046, ADR 049, ADR 061, ADR 073, ADR 077), not from upstream.
 // The terminal's configuration (object): the scrollback limits, default modes, cursor
 // and colours applied at creation, and the cursor blink that DECSCUSR sets, kept in
 // Ghostty's mode 12 bit after every write.
@@ -75,6 +75,10 @@ export class EngineConfig {
     this.ctx.setOption(L.opt.SCROLLBACK_MAX_BYTES, at.u32, 'SCROLLBACK_MAX_BYTES');
     if (lines > 0) this.ctx.dv().setUint32(at.u32, lines, true);
     this.ctx.setOption(L.opt.SCROLLBACK_MAX_LINES, lines > 0 ? at.u32 : 0, 'SCROLLBACK_MAX_LINES');
+
+    // Whether a resize brings scrollback back onto the screen; RIS keeps it (ADR 077)
+    this.ctx.dv().setUint8(at.u8, config?.resizePullScrollback === false ? 0 : 1);
+    this.ctx.setOption(L.opt.RESIZE_PULL_SCROLLBACK, at.u8, 'RESIZE_PULL_SCROLLBACK');
 
     // Grapheme clustering (mode 2027) on by default, so RIS keeps it.
     const dv = this.ctx.dv();

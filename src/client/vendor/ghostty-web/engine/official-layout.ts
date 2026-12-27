@@ -36,6 +36,7 @@ export function resolveOfficialLayout(layout: VtLayout) {
       COLOR_PALETTE: opt('COLOR_PALETTE'),
       SCROLLBACK_MAX_BYTES: opt('SCROLLBACK_MAX_BYTES'),
       SCROLLBACK_MAX_LINES: opt('SCROLLBACK_MAX_LINES'),
+      RESIZE_PULL_SCROLLBACK: opt('RESIZE_PULL_SCROLLBACK'),
       MODE_DEFAULT: opt('MODE_DEFAULT'),
       MODE: opt('MODE'),
       DEFAULT_CURSOR_STYLE: opt('DEFAULT_CURSOR_STYLE'),

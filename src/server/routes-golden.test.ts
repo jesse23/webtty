@@ -83,6 +83,7 @@ describe('routes golden — /api/config', () => {
       mouseScrollSpeed: 1,
       padding: 0,
       keyboardBindings: [],
+      conpty: process.platform === 'win32',
     });
     expect(await call('GET', '/api/config')).toEqual({ status: 200, headers: json(body), body });
   });

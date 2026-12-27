@@ -137,6 +137,7 @@ describe('server — routes', () => {
       mouseScrollSpeed: 1,
       padding: 0,
       keyboardBindings: [],
+      conpty: process.platform === 'win32',
     };
     const res = await fetch(`${baseUrl}/api/config`);
     expect(res.headers.get('content-type')).toBe('application/json');

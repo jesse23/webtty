@@ -21,6 +21,7 @@ const config: ClientConfig = {
   mouseScrollSpeed: 2,
   padding: 8,
   keyboardBindings: [{ key: 'enter', mods: ['shift'], chars: '\n' }],
+  conpty: true,
 };
 
 describe('toTerminalOptions', () => {
@@ -45,6 +46,9 @@ describe('toTerminalOptions', () => {
       rightClickBehavior: 'paste',
       clipboardWrite: false,
       desktopNotifications: false,
+      resizePullScrollback: false,
     });
+    const elsewhere = toTerminalOptions({ ...config, conpty: false }, theme, ghostty);
+    expect(elsewhere.resizePullScrollback).toBe(true);
   });
 });

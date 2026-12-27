@@ -32,6 +32,7 @@ export const TERMINAL_DEFAULTS = {
   rightClickBehavior: 'contextMenu',
   clipboardWrite: true,
   desktopNotifications: true,
+  resizePullScrollback: true,
 } as const satisfies Omit<TerminalOptionValues, 'theme' | 'scrollbackLines'>;
 
 /** The options with every unset one at its default, in the order Terminal has always kept them. */
@@ -54,6 +55,7 @@ export function withDefaults(options: ITerminalOptions): TerminalOptionValues {
     rightClickBehavior: options.rightClickBehavior ?? d.rightClickBehavior,
     clipboardWrite: options.clipboardWrite ?? d.clipboardWrite,
     desktopNotifications: options.desktopNotifications ?? d.desktopNotifications,
+    resizePullScrollback: options.resizePullScrollback ?? d.resizePullScrollback,
   };
 }
 
@@ -113,6 +115,7 @@ export type EngineOptions = Pick<
   | 'cursorBlink'
   | 'clipboardWrite'
   | 'desktopNotifications'
+  | 'resizePullScrollback'
 >;
 
 /** The engine's config for these options: the theme's colours, history, cursor and effects. */
@@ -148,6 +151,7 @@ export function toEngineConfig(options: EngineOptions): GhosttyTerminalConfig {
     cursorBlink: options.cursorBlink,
     clipboardWrite: options.clipboardWrite,
     desktopNotifications: options.desktopNotifications,
+    resizePullScrollback: options.resizePullScrollback,
   };
 }
 
