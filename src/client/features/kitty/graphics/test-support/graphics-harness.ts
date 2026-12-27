@@ -4,6 +4,7 @@
 
 import { createDomWindow, type DomWindow } from '../../../../test-support/dom-window';
 import { ManualClock } from '../../../../test-support/manual-clock';
+import type { GhosttyTerminal } from '../../../../vendor/ghostty-web';
 import type { ImageDecoderDeps } from '../image-decoder';
 import { KittyGraphics } from '../kitty-graphics';
 import type { KittyLimits } from '../kitty-limits';
@@ -95,6 +96,12 @@ export class FakeDecoder implements ImageDecoderDeps {
   };
 }
 
+/** One `drawImage` call: the bitmap and its eight source and destination numbers. */
+export interface Draw {
+  bitmap: ImageBitmap;
+  rect: number[];
+}
+
 /** What a harness test drives and inspects. */
 export interface GraphicsHarness {
   g: KittyGraphics;
@@ -111,6 +118,10 @@ export interface GraphicsHarness {
   overlay: HTMLCanvasElement;
   /** Layout reads made of the terminal's canvas, and repaints (clearRect calls) of the overlay. */
   counts: { reads: number; repaints: number; drawn: number };
+  /** What the overlay shows: the draws since it was last cleared. */
+  shown: Draw[];
+  /** The view, for tests that scroll it. */
+  view: { viewportY: number; scrollOffset: number };
 }
 
 let open: DomWindow[] = [];
@@ -135,20 +146,35 @@ function countedLayout(el: HTMLElement, counts: { reads: number }): void {
   }
 }
 
-/** A KittyGraphics over 10x20 px cells (by default) with its cursor at column 2, row 3. */
+/**
+ * A KittyGraphics over 10x20 px cells (by default) with its cursor at column 2, row 3. With
+ * an `engine`, what is written goes to it and the rows, cursor and scrollback are its own.
+ */
 export function graphicsHarness(
   limits: Partial<KittyLimits> = {},
   cell: { width: number; height: number } = { width: 10, height: 20 },
+  engine?: GhosttyTerminal,
 ): GraphicsHarness {
   const written: string[] = [];
   const sent: string[] = [];
   const cursor = { x: 2, y: 3 };
+  const view = { viewportY: 0, scrollOffset: 0 };
   const term: KittyTerminal = {
-    viewportY: 0,
-    write: (s: string) => written.push(s),
-    buffer: { active: activeOf(cursor) },
-    wasmTerm: { isAlternateScreen: () => false, getScrollbackLength: () => 0 },
-    renderer: { getMetrics: () => cell, scrollOffset: 0 },
+    get viewportY() {
+      return view.viewportY;
+    },
+    write: (s: string) => {
+      written.push(s);
+      engine?.write(s);
+    },
+    buffer: { active: activeOf(engine ? cursorOf(engine) : cursor) },
+    wasmTerm: engine ?? { isAlternateScreen: () => false, getScrollbackLength: () => 0 },
+    renderer: {
+      getMetrics: () => cell,
+      get scrollOffset() {
+        return view.scrollOffset;
+      },
+    },
   };
   const dom = createDomWindow();
   open.push(dom);
@@ -171,13 +197,32 @@ export function graphicsHarness(
     decoder,
   });
   const overlay = container.querySelector('canvas[data-kitty]') as HTMLCanvasElement;
+  const shown: Draw[] = [];
   const ctx = {
     setTransform() {},
-    clearRect: () => counts.repaints++,
-    drawImage: () => counts.drawn++,
+    clearRect: () => {
+      counts.repaints++;
+      shown.length = 0;
+    },
+    drawImage: (bitmap: ImageBitmap, ...rect: number[]) => {
+      counts.drawn++;
+      shown.push({ bitmap, rect });
+    },
   };
   Object.defineProperty(overlay, 'getContext', { value: () => ctx });
-  return { g, written, sent, cursor, decoder, clock, dom, win, overlay, counts };
+  return { g, written, sent, cursor, decoder, clock, dom, win, overlay, counts, shown, view };
+}
+
+/** The engine's cursor, read when asked. */
+function cursorOf(engine: GhosttyTerminal): { x: number; y: number } {
+  return {
+    get x() {
+      return engine.getCursor().x;
+    },
+    get y() {
+      return engine.getCursor().y;
+    },
+  };
 }
 
 function activeOf(cursor: { x: number; y: number }): { cursorX: number; cursorY: number } {

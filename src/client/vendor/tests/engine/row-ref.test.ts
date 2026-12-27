@@ -16,7 +16,7 @@ function row(codepoints: number[], base = 0, graphemes: RowRef['graphemes'] = nu
   codepoints.forEach((cp, i) => {
     cells[base + i].codepoint = cp;
   });
-  return { cells, base, graphemes };
+  return { cells, base, graphemes, placeholders: null };
 }
 
 describe('row-ref', () => {

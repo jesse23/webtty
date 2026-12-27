@@ -2,7 +2,7 @@
 // A decoded row and the pure helpers on it (util): the shape the render state and the
 // scrollback pages hand out, blank cells, and the copies and grapheme strings read from it.
 
-import type { GhosttyCell } from './cell-types';
+import type { GhosttyCell, PlaceholderCell } from './cell-types';
 
 /** A decoded row: JS-owned cells and the strings of its multi-codepoint graphemes. */
 export interface RowRef {
@@ -11,6 +11,8 @@ export interface RowRef {
   base: number;
   /** Column → grapheme string, for cells holding more than one codepoint. */
   graphemes: Map<number, string> | null;
+  /** The row's kitty placeholder cells, left to right; null for none. (ADR 075) */
+  placeholders: PlaceholderCell[] | null;
 }
 
 /** A fresh empty cell, the value every decoded cell starts from. */

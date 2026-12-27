@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { CellFlags, type GhosttyCell } from '../../ghostty-web/engine/cell-types';
+import {
+  CellFlags,
+  type GhosttyCell,
+  KITTY_PLACEHOLDER,
+} from '../../ghostty-web/engine/cell-types';
 import {
   CellPainter,
   cellBackground,
@@ -182,6 +186,21 @@ describe('CellPainter', () => {
     expect(t.calls.filter((c) => c.startsWith('moveTo'))).toEqual([
       'moveTo(16,13)',
       'moveTo(24,13)',
+    ]);
+  });
+
+  test('a kitty placeholder draws its background only, never a glyph or a line', () => {
+    const t = painter();
+    const flags = CellFlags.UNDERLINE | CellFlags.STRIKETHROUGH;
+    const line = [
+      cell(flags, { codepoint: KITTY_PLACEHOLDER }),
+      cell(0, { codepoint: KITTY_PLACEHOLDER, grapheme_len: 2 }),
+    ];
+    t.p.paintRow(t.ctx, 0, 2, { line, grapheme: () => '?' });
+    expect(t.calls.filter((c) => /^(fillRect|fillText|stroke|moveTo)/.test(c))).toEqual([
+      'fillRect(0,0,16,15)',
+      'fillRect(0,0,8,15)',
+      'fillRect(8,0,8,15)',
     ]);
   });
 
