@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { createOutputHandler } from './output-pipeline';
 
+/** No replay to hold back. */
+const sizes = {
+  holds: () => false,
+  write: (data: string, feed: (data: string) => void) => feed(data),
+};
+
 describe('createOutputHandler', () => {
   test('replay.output → graphics.feed → replay.parsed → ack.parsed → smoothScroll.onOutput', () => {
     const calls: string[] = [];
@@ -10,6 +16,7 @@ describe('createOutputHandler', () => {
         output: (chars, now) => calls.push(`replay.output ${chars} ${now}`),
         parsed: (now) => calls.push(`replay.parsed ${now}`),
       },
+      sizes,
       graphics: {
         feed: (data) => {
           calls.push(`graphics.feed ${data}`);
@@ -29,10 +36,24 @@ describe('createOutputHandler', () => {
     ]);
   });
 
+  test('a message held for the replay is acknowledged and nothing else', () => {
+    const calls: string[] = [];
+    const handle = createOutputHandler({
+      replay: { output: () => calls.push('output'), parsed: () => calls.push('parsed') },
+      sizes: { ...sizes, holds: () => true },
+      graphics: { feed: () => calls.push('feed') },
+      smoothScroll: { onOutput: () => calls.push('onOutput') },
+      now: () => 0,
+    });
+    handle('part', { parsed: (chars) => calls.push(`ack ${chars}`) });
+    expect(calls).toEqual(['ack 4']);
+  });
+
   test('each message is acknowledged on the ack it came with', () => {
     const acked: string[] = [];
     const handle = createOutputHandler({
       replay: { output: () => {}, parsed: () => {} },
+      sizes,
       graphics: { feed: () => {} },
       smoothScroll: { onOutput: () => {} },
       now: () => 0,

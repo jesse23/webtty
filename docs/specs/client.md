@@ -73,7 +73,7 @@ The vendored TS is excluded from Biome so Coder's lines are not reformatted and 
 2. Fetches `GET /api/config` to get terminal config
 3. Sets `document.title` to `sessionId + ' | webtty'` through `TabTitle`, which later shows the program's title and the bell mark ([ADR 053](../adrs/053.client.focus-reports-title-and-bell.md))
 4. Loads the official libghostty-vt wasm and initialises the vendored ghostty-web `Terminal` with config values (cols, rows, fontSize, fontFamily, cursorStyle, cursorStyleBlink, scrollbackLines, mouseScrollSpeed, theme, copyOnSelect, rightClickBehavior)
-5. Connects to `ws://<host>/ws/:id/pty?cols=<cols>&rows=<rows>&flow=1` over WebSocket, and acknowledges output as it parses it: `{ type: 'ack', chars }`, the characters parsed since connecting, every 64 Ki characters and 100 ms after output stops (ADR 048)
+5. Connects to `ws://<host>/ws/:id/pty?cols=<cols>&rows=<rows>&flow=1&sizes=1` over WebSocket, at the size that fits the window, and acknowledges output as it parses it: `{ type: 'ack', chars }`, the characters parsed since connecting, every 64 Ki characters and 100 ms after output stops (ADR 048)
 6. Fits the terminal to the viewport from the full container size (no scrollbar reserve, see ADR 033) and observes resize events
 7. Sends a `{ type: 'resize', cols, rows }` JSON message on open and on every terminal resize. On Windows the message goes first, and the terminal resizes where ConPTY's repaint starts in the output ([ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md))
 8. Forwards all keystrokes to the PTY via `term.onData`

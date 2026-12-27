@@ -100,7 +100,9 @@ export async function startClient(env: ClientEnv): Promise<Disposable> {
       now: () => env.performance.now(),
     }),
   );
-  // 7. The PTY socket (ADR 048)
+  // 7. The PTY socket (ADR 048), at the size that fits: the server resizes the PTY to it, and
+  // ConPTY would redraw its screen at the default size over the replay (ADR 077)
+  layout.fit();
   const pty = store.add(
     connectPty(sessionId, term, env, {
       replay,

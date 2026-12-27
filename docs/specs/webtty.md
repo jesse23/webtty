@@ -60,6 +60,8 @@ PTY output is paced per client by acknowledgements (ADR 048). A client that conn
 
 Scrollback replay and the banner count against the same window, sent in pieces of up to 64 Ki characters; what the replay queues is allowed on top of the 16 Mi limit. When the shell exits, each client is sent what is still queued for it, as its acknowledgements allow, before it is closed with `4001`; one that sends no acknowledgement for 2 s is closed at once. Frames are text frames.
 
+A client that connects with `?sizes=1` is sent one JSON message ahead of the replay, `{"type":"replay","parts":[[chars,cols,rows],…]}`: which part of it the PTY wrote at which size (ADR 077). The client parses each part at that size. It is sent to every such client but the one that starts the shell, also when the replay is empty.
+
 Session IDs appear directly in the URL path (`/s/:id`), so they must be valid URL path segments:
 
 - Allowed characters: `a-z`, `0-9`, `-`, `_`, `.`

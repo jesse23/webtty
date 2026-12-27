@@ -29,6 +29,9 @@ const ALL_COLORS = new RegExp(COLOR, 'g');
 /** How long the terminal waits for the repaint before it resizes anyway, in ms. */
 export const REPAINT_WAIT_MS = 1000;
 
+/** After this many waits in a row without a repaint, this ConPTY is taken to send none. */
+export const MAX_MISSED = 3;
+
 /** The connection as the resize uses it: PtyConnection. */
 export interface ResizeLink {
   isOpen(): boolean;
@@ -50,6 +53,8 @@ export class ConptyResize implements FitterHost {
   private timer = 0;
   /** The first fit, right after the page loads, has no lines to lose and is not held up. */
   private started = false;
+  /** Waits in a row that ended without a repaint. */
+  private missed = 0;
   /** Whether the terminal is getting the size ConPTY already has, which is not sent again. */
   applying = false;
 
@@ -72,19 +77,25 @@ export class ConptyResize implements FitterHost {
     this.term.syncCellPixelSize();
   }
 
-  /** Sends ConPTY the size, now or after the one it is working on; at once without a connection. */
+  /**
+   * Sends ConPTY the size, now or after the one it is working on. The terminal is resized at
+   * once without a connection, or when ConPTY has stopped sending repaints to wait for.
+   */
   resize(cols: number, rows: number): void {
     if (this.sent) {
       this.next = { cols, rows };
       return;
     }
-    if (!this.started || !this.link.isOpen()) {
+    if (!this.started || !this.link.isOpen() || this.missed >= MAX_MISSED) {
       this.started = true;
       this.term.resize(cols, rows);
       return;
     }
     this.sent = { cols, rows };
-    this.timer = this.timers.setTimeout(() => this.apply(), REPAINT_WAIT_MS);
+    this.timer = this.timers.setTimeout(() => {
+      this.missed++;
+      this.apply();
+    }, REPAINT_WAIT_MS);
     this.link.sendResize(cols, rows);
   }
 
@@ -96,6 +107,7 @@ export class ConptyResize implements FitterHost {
   output(data: string, write: (data: string) => void): void {
     const atTop = this.sent !== null && this.term.wasmTerm?.getCursor().y === 0;
     const at = this.sent && !atTop ? data.search(REPAINT) : -1;
+    if (atTop || at >= 0) this.missed = 0;
     if (at < 0) {
       if (atTop) this.apply();
       write(data);

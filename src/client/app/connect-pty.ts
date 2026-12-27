@@ -5,11 +5,15 @@
 import { OutputAck } from '../connection/output-ack';
 import { createOutputHandler, type OutputPipelineParts } from '../connection/output-pipeline';
 import { PtyConnection } from '../connection/pty-connection';
+import { type ReplayGrid, SizedReplay } from '../connection/sized-replay';
 import type { Terminal } from '../vendor/ghostty-web';
 import type { ClientEnv } from './browser-env';
 
 /** The terminal as the connection's host uses it. */
-export type PtyTerminal = Pick<Terminal, 'cols' | 'rows' | 'resyncFocus' | 'write' | 'reset'>;
+export type PtyTerminal = Pick<
+  Terminal,
+  'cols' | 'rows' | 'wasmTerm' | 'syncCellPixelSize' | 'resyncFocus' | 'write' | 'reset'
+>;
 
 /**
  * Puts back the colours the last PTY's programs changed (OSC 10/11/12) and reverse screen: a
@@ -36,6 +40,26 @@ export interface PtyParts {
   connected(): void;
 }
 
+/**
+ * Resizes the engine under the terminal for the replay: a `resize` of the terminal would be
+ * sent to the PTY and paint every size.
+ */
+function replayGrid(term: PtyTerminal): ReplayGrid {
+  return {
+    resize: (cols, rows) => {
+      const engine = term.wasmTerm;
+      engine?.resize(cols, rows);
+      // Drops the size reports (mode 2048): the program had them when it was resized
+      while (engine?.readResponse()) {}
+    },
+    restore: () => {
+      term.wasmTerm?.resize(term.cols, term.rows);
+      // Sends the report of the size it has now, if a program still wants them
+      term.syncCellPixelSize();
+    },
+  };
+}
+
 /** Builds the session's PTY connection and starts connecting. */
 export function connectPty(
   sessionId: string,
@@ -44,6 +68,7 @@ export function connectPty(
   parts: PtyParts,
 ): PtyConnection {
   const { replay, graphics, smoothScroll, conptyResize } = parts;
+  const sizes = new SizedReplay(replayGrid(term));
   let reconnecting = false;
   const connection = new PtyConnection(
     sessionId,
@@ -56,6 +81,7 @@ export function connectPty(
         parts.connected();
         conptyResize?.connected();
         replay.connected();
+        sizes.connected();
       },
       opening: () => {
         graphics.reset();
@@ -68,8 +94,16 @@ export function connectPty(
       opened: () => term.resyncFocus(),
       output: createOutputHandler({
         replay,
+        sizes,
         graphics: conptyResize
-          ? { feed: (data) => conptyResize.output(data, (part) => graphics.feed(part)) }
+          ? {
+              // The replay has the repaints of earlier resizes, which a resize that is on its
+              // way must not take for its own
+              feed: (data) =>
+                sizes.replaying
+                  ? graphics.feed(data)
+                  : conptyResize.output(data, (part) => graphics.feed(part)),
+            }
           : graphics,
         smoothScroll,
         now: () => env.performance.now(),

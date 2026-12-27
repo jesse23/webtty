@@ -22,7 +22,7 @@ export interface PtyClientSocket extends FlowSocket {
  * @param store - The server's sessions; also told when the shell exits.
  * @param ws - The client's socket.
  * @param id - The decoded session ID from the URL.
- * @param params - The URL's query: `cols`, `rows` and `flow=1`.
+ * @param params - The URL's query: `cols`, `rows`, `flow=1` and `sizes=1`.
  * @param deps - How to read the config and spawn the shell.
  */
 export function handlePtySocket(
@@ -40,7 +40,7 @@ export function handlePtySocket(
   }
   session.attach(ws, params.get('flow') === '1');
   store.markUsed(id);
-  session.ensurePty(ws, cols, rows, deps, store);
+  session.ensurePty(ws, cols, rows, deps, store, params.get('sizes') === '1');
 
   ws.on('message', (data: Buffer) => {
     const message = data.toString('utf8');
@@ -51,7 +51,7 @@ export function handlePtySocket(
         return;
       }
       if (msg.type === 'resize') {
-        session.pty?.resize(msg.cols, msg.rows);
+        session.resize(msg.cols, msg.rows);
         return;
       }
     } catch {

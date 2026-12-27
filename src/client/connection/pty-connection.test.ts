@@ -42,9 +42,9 @@ describe('PtyConnection', () => {
     size.cols = 120;
     size.rows = 40;
     connection.connect();
-    expect(ws.last().url).toBe('ws://localhost:2550/ws/main/pty?cols=120&rows=40&flow=1');
+    expect(ws.last().url).toBe('ws://localhost:2550/ws/main/pty?cols=120&rows=40&flow=1&sizes=1');
     expect(setup('https:').connection.url()).toBe(
-      'wss://localhost:2550/ws/main/pty?cols=80&rows=24&flow=1',
+      'wss://localhost:2550/ws/main/pty?cols=80&rows=24&flow=1&sizes=1',
     );
   });
 

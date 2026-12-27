@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../test-support/manual-clock';
 import type { Terminal } from '../vendor/ghostty-web';
-import { ConptyResize, REPAINT_WAIT_MS } from './conpty-resize';
+import { ConptyResize, MAX_MISSED, REPAINT_WAIT_MS } from './conpty-resize';
 
 /** The resize over a terminal, a link and an output that log into one `log`, after its first fit. */
 function setup() {
@@ -69,6 +69,23 @@ describe('ConptyResize', () => {
       '\x1b[?25l\x1b[H',
     ]);
     expect(clock.pending.timers).toBe(0);
+  });
+
+  test('stops waiting for a ConPTY that sends no repaints, but not after a single miss', () => {
+    const { log, clock, resize, output } = setup();
+    resize.resize(90, 40);
+    clock.advance(REPAINT_WAIT_MS);
+    resize.resize(91, 40);
+    output('\x1b[?25l\x1b[H');
+    for (let i = 0; i < MAX_MISSED; i++) {
+      log.length = 0;
+      resize.resize(100 + i, 40);
+      expect(log).toEqual([`send ${100 + i}x40`]);
+      clock.advance(REPAINT_WAIT_MS);
+    }
+    log.length = 0;
+    resize.resize(120, 40);
+    expect(log).toEqual(['resize 120x40 (tell)']);
   });
 
   // Recorded from ConPTY on Windows 11 (10.0.26200)

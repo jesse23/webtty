@@ -77,7 +77,9 @@ describe('startClient', () => {
     expect(fake.term.calls[0]).toBe('open:#terminal');
     expect(fake.container.style.background).toBe('#202020');
     expect(fake.dom.document.title).toBe('work | webtty');
-    expect(fake.sockets.last().url).toBe('ws://localhost/ws/work/pty?cols=80&rows=24&flow=1');
+    expect(fake.sockets.last().url).toBe(
+      'ws://localhost/ws/work/pty?cols=80&rows=24&flow=1&sizes=1',
+    );
   });
 
   test('a page outside /s/ is the main session', async () => {
@@ -113,6 +115,29 @@ describe('startClient', () => {
       'onResize',
       'onPasteRequest',
     ]);
+  });
+
+  test('connects with the size that fits, not the default one', async () => {
+    fake = fakeClientEnv();
+    const g = globalThis as { window?: unknown };
+    const hadWindow = 'window' in g;
+    const saved = g.window;
+    g.window = fake.dom.window; // FitAddon's getComputedStyle
+    for (const [name, value] of Object.entries({ clientWidth: 930, clientHeight: 1020 })) {
+      Object.defineProperty(fake.container, name, { value, configurable: true });
+    }
+    Object.assign(fake.term, { element: fake.container });
+    Object.assign(fake.term.attachRenderer(), {
+      getMetrics: () => ({ width: 10, height: 20, baseline: 15 }),
+      setScrollOffset: () => {},
+    });
+    try {
+      client = await startClient(fake.env);
+    } finally {
+      if (hadWindow) g.window = saved;
+      else delete g.window;
+    }
+    expect(fake.sockets.last().url).toContain('?cols=93&rows=51&');
   });
 
   test('on open: the size goes out, then the focus state is resynced', async () => {

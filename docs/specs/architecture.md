@@ -109,6 +109,7 @@ src/
       image-moves.ts            object (pure): ImageMoves (the cursor move stored in place of an image)
       answering-tab.ts          object: AnsweringTab (which tab is sent the terminal queries)
       query-filter.ts           util (pure) + object: dropQueries, QueryFilter (output without terminal queries)
+      replay-sizes.ts           object: ReplaySizes (the PTY size each part of the scrollback was written at), replayHeader
       scrollback-trim.ts        util (pure): trimScrollback (the limit, never cutting inside an escape sequence)
     ws/
       close-codes.ts            constants: WS_CLOSE
@@ -146,6 +147,7 @@ src/
       output-pipeline.ts        util: createOutputHandler(…) – the fixed per-message call order
       output-ack.ts             object: OutputAck (was ack.ts)
       replay-window.ts          object: ReplayWindow (was replay.ts)
+      sized-replay.ts           object: SizedReplay (holds the replay, then writes each part at its size)
     layout/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
       conpty-resize.ts          object: ConptyResize, the fitter's terminal behind ConPTY: resizes it where the output shows that ConPTY did (ADR 077)
@@ -278,7 +280,7 @@ Other patterns used, each in one named place: **Command map** for shortcut dispa
 4. **Clipboard.** `onClipboardWrite`; window capture `keydown`, `mousedown`, `paste`, `drop` arming the writer.
 5. **Tab title.** `onTitleChange`, `onBell`; container `focusin`; window capture `keydown`.
 6. **Notifications.** `DesktopNotifier`; `onDesktopNotification`; window capture `keydown` and `mousedown` (user input); container `focusin`; document `visibilitychange`; window capture `keydown` (attended).
-7. **The connection.** `connect()`: when the socket is created, `clipboard.connected()` and `replay.connected()` run synchronously; on open, `graphics.reset()`, the resize message, `resyncFocus()`. It stays at today's position (it was never last).
+7. **The connection.** `layout.fit()`, so the first size sent is the right one, then `connect()`: when the socket is created, `clipboard.connected()`, `replay.connected()` and `sizes.connected()` run synchronously; on open, `graphics.reset()`, the resize message, `resyncFocus()`. It stays at today's position (it was never last).
 8. **Scroll hooks.** `attachCustomWheelEventHandler`, `attachWheelPace`, `attachBeforeRender`.
 9. **The find bar** and its `onFindChange` subscription. *Moved up* from after the shortcut listener so the dispatcher gets a handle instead of a forward reference. Equivalent: the bar appends its root to `document.body` (the only append to the body) and listens only on its own elements, and it is the only `onFindChange` subscriber.
 10. **The key dispatcher:** **one** container capture `keydown` listener, at the binding listener's position. A configured binding wins (`preventDefault`, `stopPropagation`, scroll to the bottom, send its chars, return); otherwise Ghostty's shortcuts run with today's `stopImmediatePropagation` and `performable` rules. *The shortcut listener's position merges into it*: the listeners registered between the two were a window listener and emitter subscriptions, none on the container. Being a capture listener it runs after `Terminal`'s own container capture `keydown` (the context-menu key, added in `open()`) and before the InputHandler's bubble listener.
@@ -300,7 +302,7 @@ Everything between these steps runs synchronously after the awaits of step 1, so
 
 Features get what they need from `ClientContext` (`term`, `container`, `config`, `terminalTheme`, `mac`, `doc`, `win`) and from handles the root passes explicitly (the connection, the fitter, the find bar, `clearScreen`). There is no service locator and no event bus.
 
-**The per-message pipeline** is a direct call sequence, with no allocation: `replay.output(len, now)` → `graphics.feed(data)` (which writes to the terminal) → `replay.parsed(now)` → `ack.parsed(len)` (after the parse, ADR 048) → `smoothScroll.onOutput()`.
+**The per-message pipeline** is a direct call sequence, with no allocation: `replay.output(len, now)` → `sizes.write(data, feed)` (which calls `graphics.feed(data)`, which writes to the terminal) → `replay.parsed(now)` → `ack.parsed(len)` (after the parse, ADR 048) → `smoothScroll.onOutput()`. A message `sizes.holds()` keeps for the replay is only acknowledged (ADR 077).
 
 ### The server composition root
 

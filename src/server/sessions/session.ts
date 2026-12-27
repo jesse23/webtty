@@ -11,6 +11,7 @@ import { AnsweringTab } from './answering-tab';
 import { InputModes } from './input-modes';
 import { KittyStripper } from './kitty-stripper';
 import { dropQueries } from './query-filter';
+import { ReplaySizes, replayHeader, type SizedReplay } from './replay-sizes';
 import { trimScrollback } from './scrollback-trim';
 import { sessionBanner } from './session-banner';
 
@@ -54,6 +55,8 @@ export class Session {
    * while none was connected. Its queries still wait for an answer (ADR 076).
    */
   private unsent = 0;
+  /** The sizes the PTY had while it wrote `scrollback` (ADR 077). */
+  private readonly sizes = new ReplaySizes();
   /** The input modes the output last set, restored ahead of the replay (ADR 070). */
   readonly inputModes = new InputModes();
   /** Keeps image data out of `scrollback`; the clients are sent the output as it is. */
@@ -102,6 +105,8 @@ export class Session {
    * @param rows - The client's height.
    * @param deps - How to read the config and spawn the shell.
    * @param host - Told when the shell exits.
+   * @param sized - Whether the client connected with `?sizes=1`: it is then told first which
+   *   part of the replay was written at which size (ADR 077).
    */
   ensurePty(
     ws: FlowSocket,
@@ -109,11 +114,13 @@ export class Session {
     rows: number,
     deps: PtySpawnDeps,
     host: SessionExitHost,
+    sized = false,
   ): void {
     if (this.pty) {
-      const replay = this.inputModes.restore() + this.replayFor(ws) + this.images.joinSuffix;
-      if (replay) this.output.send(ws, replay);
-      this.pty.resize(cols, rows);
+      const { text, parts } = this.replayFor(ws);
+      if (sized) this.output.send(ws, replayHeader(parts));
+      if (text) this.output.send(ws, text);
+      this.resize(cols, rows);
       return;
     }
     const config = deps.loadConfig();
@@ -133,12 +140,13 @@ export class Session {
       env: { ...config.env, ...start?.env },
     });
     this.pty = pty;
+    this.sizes.resized(cols, rows);
     // The per-chunk hot path: append to the ring what is left without image data (the chunk
     // itself if it has no APC), note the input modes (a scan that returns at once for a
     // chunk with no ESC), and hand the whole chunk to the pacer.
     pty.onData((data: string) => {
       const kept = this.images.strip(data);
-      if (kept) this.scrollback = trimScrollback(this.scrollback + kept, limit);
+      if (kept) this.store(this.scrollback + kept, kept.length, limit);
       if (!this.tabs.present) this.unsent += kept.length;
       this.inputModes.observe(data);
       this.output.broadcast(data, (client, chunk) => this.tabs.view(client, chunk));
@@ -147,7 +155,7 @@ export class Session {
 
     const banner = sessionBanner(deps.runner);
     this.output.send(ws, banner);
-    this.scrollback = banner;
+    this.store(banner, banner.length);
     pty.write('\n');
   }
 
@@ -155,6 +163,13 @@ export class Session {
   input(ws: FlowSocket, data: string): void {
     this.tabs.used(ws);
     this.pty?.write(data);
+  }
+
+  /** Resizes the PTY and notes the size for the replay. Throws if node-pty does. */
+  resize(cols: number, rows: number): void {
+    if (!this.pty) return;
+    this.pty.resize(cols, rows);
+    this.sizes.resized(cols, rows);
   }
 
   /**
@@ -175,11 +190,31 @@ export class Session {
     }
   }
 
-  /** The scrollback for a joining client; a tab answers the queries no tab was sent (ADR 076). */
-  private replayFor(ws: FlowSocket): string {
+  /** Stores `text`, the scrollback with `added` characters at its end, cut to `limit`. */
+  private store(text: string, added: number, limit = text.length): void {
+    this.scrollback = trimScrollback(text, limit);
+    this.sizes.stored(added, this.scrollback.length);
+  }
+
+  /**
+   * What a joining client is sent, with the sizes it was written at: the input modes, the
+   * scrollback, of which a tab answers the queries no tab was sent (ADR 076), and what joins
+   * it to the live output (ADR 072).
+   */
+  private replayFor(ws: FlowSocket): SizedReplay {
     const sent = Math.max(0, this.scrollback.length - this.unsent);
     if (this.tabs.answers(ws)) this.unsent = 0;
-    return dropQueries(this.scrollback.slice(0, sent)) + this.scrollback.slice(sent);
+    const { text, parts } = this.sizes.map(this.scrollback, (part, at) => {
+      const end = Math.max(0, sent - at);
+      return dropQueries(part.slice(0, end)) + part.slice(end);
+    });
+    const modes = this.inputModes.restore();
+    const suffix = this.images.joinSuffix;
+    if (parts.length > 0) {
+      parts[0][0] += modes.length;
+      parts[parts.length - 1][0] += suffix.length;
+    }
+    return { text: modes + text + suffix, parts };
   }
 
   /** The shell exited: unregister, close the subscribers, then flush and close the clients. */

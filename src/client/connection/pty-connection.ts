@@ -69,12 +69,15 @@ export class PtyConnection {
     this.createAck = deps.createAck ?? ((send) => new OutputAck(send));
   }
 
-  /** The socket URL for the current size. flow=1: this client acknowledges output (ADR 048). */
+  /**
+   * The socket URL for the current size. flow=1: this client acknowledges output (ADR 048);
+   * sizes=1: it parses the replay at the sizes it was written at (ADR 077).
+   */
   url(): string {
     const { protocol, host } = this.deps.location;
     const { cols, rows } = this.host.size();
     const scheme = protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${scheme}//${host}/ws/${this.sessionId}/pty?cols=${cols}&rows=${rows}&flow=1`;
+    return `${scheme}//${host}/ws/${this.sessionId}/pty?cols=${cols}&rows=${rows}&flow=1&sizes=1`;
   }
 
   /** Whether the current socket is open, so a send now would reach the PTY. */
