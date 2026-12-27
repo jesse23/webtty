@@ -1,6 +1,6 @@
 # SPEC: Server — Execute Mode (CLI → HTTP)
 
-**Last Updated:** 2026-06-11
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -56,12 +56,13 @@ Any browser-based tool (extension, localhost web app) that needs to call a local
 ## How It Works
 
 1. Caller sends `POST /s/:id/execute` with JSON body: `{ "cmd": "claude", "args": ["-p", "…"] }`
-2. Server checks session exists (`404` if not) and PTY is running (`409` if not)
-3. Server spawns the command via `child_process.spawn` (no PTY — plain piped stdio)
-4. stdout chunks are flushed as ndjson lines: `{"stream":"stdout","data":"…"}`
-5. stderr chunks (if any): `{"stream":"stderr","data":"…"}`
-6. On process exit: `{"exit":0}` — then response ends
-7. If the request is cancelled mid-stream, the child process is killed
+2. Server refuses the request with `403` if its Host or Origin is not allowed ([ADR 071](../adrs/071.server.request-origin-checks.md)). Apps on any localhost port are allowed; others, browser extensions included, need their origin in `allowedOrigins` ([config](config.md))
+3. Server checks session exists (`404` if not) and PTY is running (`409` if not)
+4. Server spawns the command via `child_process.spawn` (no PTY — plain piped stdio)
+5. stdout chunks are flushed as ndjson lines: `{"stream":"stdout","data":"…"}`
+6. stderr chunks (if any): `{"stream":"stderr","data":"…"}`
+7. On process exit: `{"exit":0}` — then response ends
+8. If the request is cancelled mid-stream, the child process is killed
 
 For API reference and design rationale see [ADR 026](../adrs/026.server.headless-execute.md).
 
@@ -73,3 +74,4 @@ For API reference and design rationale see [ADR 026](../adrs/026.server.headless
 |---------|-------------|-----|-------|
 | Execute endpoint | `POST /s/:id/execute` — spawn a CLI command alongside a running session, stream stdout/stderr as ndjson, close with exit code | [ADR 026](../adrs/026.server.headless-execute.md) | ✓ |
 | Execute resilience & structured errors | Process-level crash guards; `child.on('error')` handler; exit line carries `error`+`code` on spawn failure so agents can branch without parsing stderr text | [ADR 027](../adrs/027.server.execute-resilience.md) | ✓ |
+| Caller checks | Other websites cannot run commands: Host and Origin are checked before the route | [ADR 071](../adrs/071.server.request-origin-checks.md) | ✓ |

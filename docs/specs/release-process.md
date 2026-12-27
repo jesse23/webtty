@@ -1,6 +1,6 @@
 # Release Process
 
-**Last Updated**: 2026-03-21
+**Last Updated**: 2026-12-27 (one Bun version everywhere; semantic-release 26 on Node 26)
 
 ## Overview
 
@@ -56,35 +56,58 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR. No versioning.
+Runs on every push to an open PR. Three jobs, `lint`, `build` and `test`, with the same Bun: `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 
 ```yaml
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+
 jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # For npm trusted publishing; without it semantic-release falls back to NPM_TOKEN.
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.10
+          bun-version: 1.5.0
+      # semantic-release runs on Node and needs a newer one than Bun stands in for.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Strip dev scripts before publish
+        run: bun scripts/clean-pkg-scripts.ts strip
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: bunx semantic-release
+        run: node_modules/.bin/semantic-release
+      - name: Restore dev scripts after publish
+        if: always()
+        run: bun scripts/clean-pkg-scripts.ts restore
 ```
+
+### Bun Version
+
+CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in `ci.yml`, `bun-version` in `release.yml`, `@types/bun` in `package.json`, and this SPEC.
+
+semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, and Bun 1.5.0 stands in for 26.12.1. The release job therefore installs Node 26.
+
+### npm Login
+
+semantic-release first tries npm trusted publishing, which needs no secret: the job has `id-token: write`, and the package's settings on npmjs.com must name this repository and `release.yml` as a trusted publisher that may run `npm publish`. npm also requires `repository.url` in `package.json` to match this repository. Otherwise it uses the `NPM_TOKEN` secret, which expires. A failed login stops the release before a tag is made.
 
 ## Configuration
 

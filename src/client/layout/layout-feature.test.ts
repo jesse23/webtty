@@ -9,8 +9,8 @@ let fake: FakeContext;
 afterEach(() => fake.dom.close());
 
 /** The layout installed on fakes; `log` records the fit listeners' updates in order. */
-function setup(deps: Partial<LayoutDeps> = {}) {
-  fake = fakeContext();
+function setup(deps: Partial<LayoutDeps> = {}, context = fakeContext()) {
+  fake = context;
   const canvas = fake.dom.document.createElement('canvas');
   fake.container.append(canvas);
   const log: string[] = [];
@@ -129,6 +129,42 @@ describe('installLayout', () => {
     expect(log).toEqual([]);
     expect(fake.term.calls).toEqual([]);
     layout.dispose();
+  });
+});
+
+describe('the padding follows the background the app set (ADR 073)', () => {
+  const change = (theme: Record<string, string>) => {
+    fake = fakeContext();
+    fake.ctx.config.theme = theme as typeof fake.ctx.config.theme;
+    fake.term.attachRenderer();
+    const { layout } = setup({}, fake);
+    applyPaddingColor(fake.container, fake.ctx.config);
+    const { style } = fake.container;
+    const colors = (background?: string) => {
+      fake.term.appColorsChange.fire({ background });
+      return style.background;
+    };
+    return { layout, colors };
+  };
+
+  test('without theme.padding: the app background, and theme.background again after its reset', () => {
+    const { layout, colors } = change({ background: '#102030' });
+    expect(colors('#aabbcc')).toBe('#aabbcc');
+    expect(colors(undefined)).toBe('#102030');
+    layout.dispose();
+    expect(colors('#aabbcc')).toBe('#102030');
+  });
+
+  test('a theme without a background goes back to none', () => {
+    const { colors } = change({});
+    expect(colors('#aabbcc')).toBe('#aabbcc');
+    expect(colors(undefined)).toBe('');
+  });
+
+  test('a configured theme.padding stays', () => {
+    const { colors } = change({ background: '#102030', padding: '#405060' });
+    expect(colors('#aabbcc')).toBe('#405060');
+    expect(colors(undefined)).toBe('#405060');
   });
 });
 

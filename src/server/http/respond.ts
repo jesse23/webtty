@@ -2,15 +2,21 @@
 // Utilities; each writes the status line and headers exactly as the old inline code did.
 import type http from 'node:http';
 
-/** The CORS headers set on every response, errors and 404s included. */
+/** The CORS headers an allowed cross-origin caller gets besides its own origin. */
 export const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
-/** Sets {@link CORS_HEADERS} on `res`, before any route writes its head. */
-export function setCors(res: http.ServerResponse): void {
+/**
+ * Sets the CORS headers on `res`, before any route writes its head, errors and 404s included.
+ * `origin` is the request's Origin once the request policy allowed it: it is echoed, never
+ * `*` (ADR 071). Without one only `Vary` is set, so a cache keeps the two replies apart.
+ */
+export function setCors(res: http.ServerResponse, origin: string | null): void {
+  res.setHeader('Vary', 'Origin');
+  if (origin === null) return;
+  res.setHeader('Access-Control-Allow-Origin', origin);
   for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
 }
 
@@ -44,6 +50,11 @@ export function sendNotFound(res: http.ServerResponse): void {
 /** The plain `400 Bad Request` for an undecodable ID or a wrong content type. */
 export function sendBadRequest(res: http.ServerResponse): void {
   sendText(res, 400, 'Bad Request');
+}
+
+/** The plain `403` for a request the request policy refused; it carries no CORS headers. */
+export function sendForbidden(res: http.ServerResponse, reason: string): void {
+  sendText(res, 403, reason, { 'Content-Type': 'text/plain' });
 }
 
 /** A `302` to `location` with an empty body. */

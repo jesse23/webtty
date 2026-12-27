@@ -26,4 +26,11 @@ describe('kittyReply', () => {
     expect(kittyReply({ i: '1', q: '2' }, 1)).toBeNull();
     expect(kittyReply({ i: '1', q: '2' }, 1, { code: 'EINVAL', message: 'x' })).toBeNull();
   });
+
+  test('a feature query is answered with its features, the placement id only among them', () => {
+    expect(kittyReply({ i: '3', p: '2' }, 3, undefined, ['e=T', 'U=1'])).toBe(
+      '\x1b_Gi=3,e=T,U=1;OK\x1b\\',
+    );
+    expect(kittyReply({ i: '3', p: '2' }, 3, undefined, [])).toBe('\x1b_Gi=3;OK\x1b\\');
+  });
 });

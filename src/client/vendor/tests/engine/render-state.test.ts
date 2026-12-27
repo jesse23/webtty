@@ -269,3 +269,51 @@ describe('RenderState', () => {
     freeContext(ctx);
   });
 });
+
+describe('kitty placeholder cells (ADR 075)', () => {
+  const P = '\u{10eeee}';
+  const cell = (col: number, fg: number, underline: number, marks = '') => ({
+    col,
+    fg,
+    underline,
+    text: P + marks,
+  });
+
+  test('keep their marks, and the foreground and underline colours as they were set', () => {
+    const t = term();
+    t.write(
+      `ab\x1b[38;5;42;58:5:7m${P}\u0305\u030d${P}\x1b[0m${P}` +
+        `\x1b[38;2;1;2;3;58:2::4:5:6m${P}\u0305\u0305\u030e\x1b[0m`,
+    );
+    expect(t.placeholderCells(0)).toEqual([
+      cell(2, 42, 7, '\u0305\u030d'),
+      cell(3, 42, 7),
+      cell(4, 0, 0),
+      cell(5, 0x010203, 0x040506, '\u0305\u0305\u030e'),
+    ]);
+    expect(t.getLine(0)?.[2].width).toBe(1);
+    t.free();
+  });
+
+  test('a palette change leaves the index alone', () => {
+    const t = term();
+    t.write(`\x1b[38;5;42m${P}\x1b]4;42;#123456\x1b\\`);
+    expect(t.placeholderCells(0)).toEqual([cell(0, 42, 0)]);
+    t.free();
+  });
+
+  test('rows are screen rows, through the scrollback, an overwrite and a resize', () => {
+    const t = term(10, 3);
+    t.write(`${P}\r\n\r\n\r\n${P}`);
+    expect([0, 1, 2, 3].map((row) => t.placeholderCells(row)?.length ?? 0)).toEqual([1, 0, 0, 1]);
+    expect(t.placeholderCells(-1)).toBeNull();
+    expect(t.placeholderCells(4)).toBeNull();
+    const version = t.contentVersion;
+    t.write('\rx');
+    expect(t.contentVersion).not.toBe(version);
+    expect(t.placeholderCells(3)).toBeNull();
+    t.resize(5, 3);
+    expect(t.placeholderCells(0)).toEqual([cell(0, 0, 0)]);
+    t.free();
+  });
+});

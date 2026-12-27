@@ -31,13 +31,13 @@ export function spawnNodePty(
   options: PtySpawnOptions,
   deps: NodeBackendDeps = liveNodeBackendDeps(),
 ): PtyProcess {
-  const { shell, cols, rows, term, colorTerm, cwd, env } = options;
+  const { shell, args = [], cols, rows, term, colorTerm, cwd, env } = options;
   // On Windows, cmd.exe may have an AutoRun registry key that launches shell
   // enhancers (e.g. clink). These take over the ConPTY pipe and cause
   // ERR_SOCKET_CLOSED on the first write. Pass /d to disable AutoRun.
-  const shellArgs = deps.platform === 'win32' && /cmd\.exe$/i.test(shell) ? ['/d'] : [];
+  const autoRunArgs = deps.platform === 'win32' && /cmd\.exe$/i.test(shell) ? ['/d'] : [];
 
-  const ptyProc = deps.nodePty.spawn(shell, shellArgs, {
+  const ptyProc = deps.nodePty.spawn(shell, [...autoRunArgs, ...args], {
     name: term,
     cols,
     rows,

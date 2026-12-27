@@ -1,6 +1,6 @@
 # SPEC: Client
 
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-27
 
 ---
 
@@ -92,12 +92,12 @@ The vendored TS is excluded from Biome so Coder's lines are not reformatted and 
   bellTitle,              // TabTitle: 🔔 in the tab title after a bell (ADR 053)
   desktopNotifications,   // Terminal option: report OSC 9 / OSC 777 notifications (ADR 056)
   mouseScrollSpeed,       // Terminal option: SGR wheel ticks per line/page event when the app tracks the mouse
-  padding,                // px around the canvas, used by fit(); coloured by theme.padding or theme.background
+  padding,                // px around the canvas, used by fit(); coloured by theme.padding or the terminal's background (ADR 073)
   keyboardBindings        // used by the keydown capture handler, not passed to Terminal constructor
 }
 ```
 
-Server-only keys (`port`, `host`, `shell`, `term`, `colorTerm`, `logs`) are not exposed.
+Server-only keys (`port`, `host`, `shell`, `shellIntegration`, `term`, `colorTerm`, `logs`) are not exposed.
 
 ## Welcome Banner
 
@@ -252,10 +252,11 @@ Shells that mark their prompts with OSC 133 (`133;A` prompt, `133;B` command lin
 - The keys are always consumed, as Ghostty's are not `performable:`: without marks, or on the alternate screen, they do nothing and do not reach the app. They go through `shortcutFor` and the listener of the copy and paste keys, so `keyboardBindings` win.
 - Nothing is sent anywhere, so the replay needs no special handling; its marks come with it.
 
-**Getting the marks.** webtty does not inject shell integration (ADR 057 records it as a follow-up):
+**Getting the marks.** Most shells need no setup:
 
 - **fish 4.0 and later** send them with no setup.
-- **zsh and bash** send none. Paste webtty's snippet at the end of `~/.zshrc` or `~/.bashrc` ([ADR 058](../adrs/058.client.zsh-bash-prompt-marks.md)); bash 3.2 (macOS `/bin/bash`) has no `PS0`, so it gets the prompt jumps and Cmd+K but not output selection:
+- **zsh and bash** get them from webtty, which adds them after the user's startup files ([ADR 074](../adrs/074.server.shell-integration.md)); `shellIntegration: "none"` turns that off ([config](config.md)). webtty adds none if the user's files already do, or if it cannot do so without changing how the shell behaves; ADR 074 lists the cases. bash 3.2 (macOS `/bin/bash`) has no `PS0`, so it gets the prompt jumps and Cmd+K but not output selection.
+- **A zsh or bash started inside the session** (a nested shell, or one on another machine over SSH) sends none. Paste webtty's snippet at the end of its `~/.zshrc` or `~/.bashrc` ([ADR 058](../adrs/058.client.zsh-bash-prompt-marks.md)); webtty adds no second set where it finds the snippet:
 
   ```zsh
   # ~/.zshrc, at the end. webtty: OSC 133 prompt marks (ADR 058)
@@ -291,7 +292,7 @@ Shells that mark their prompts with OSC 133 (`133;A` prompt, `133;B` command lin
   ```
 
 - Ghostty's integration scripts also work when sourced by hand (GPLv3; from a Ghostty install or [`src/shell-integration`](https://github.com/ghostty-org/ghostty/tree/main/src/shell-integration)); with `GHOSTTY_SHELL_FEATURES` unset they only send the marks.
-- starship (1.26) does not send them.
+- starship (1.26) does not send them; webtty adds them around its prompt, except in bash 3.2, where starship sets a `DEBUG` trap.
 
 ## Program Clipboard Writes
 
@@ -337,6 +338,20 @@ Programs ask for desktop notifications with OSC 9 (`ESC ] 9 ; <body> BEL`, iTerm
 
 Permission is never asked on load. The first live notification while it is `default` (focused or not) arms the request, and the next `keydown` or `mousedown` in the tab that gives the page user activation (`navigator.userActivation.isActive`; without it, any but Esc) calls `Notification.requestPermission()`, once per page load. Esc, which does not, leaves the request armed.
 
+## Program Colours
+
+A program can change the default foreground (OSC 10), background (OSC 11) and cursor colour (OSC 12), and swap foreground and background with reverse screen (DECSCNM) ([ADR 073](../adrs/073.client.app-colours.md)):
+
+| What | Colour while a program changed it |
+|---|---|
+| Canvas background: cells, blank rows, overscan, the scrollbar's strip, the edge strips | the program's background |
+| Cursor, and the text under a block cursor | the program's cursor colour; the program's background, unless `theme.cursorAccent` is set |
+| Padding | the program's background, unless `theme.padding` is set |
+| IME overlay | the program's foreground and background |
+| Selection, find highlights, find bar | the theme's, always |
+
+The configured colours come back with OSC 110, 111 and 112, reverse screen off, RIS (`ESC c`, the `reset` command), a terminal reset, and a reconnect, whose replay then sets again what is still in it. The colours are kept when a program leaves the alternate screen, as in Ghostty. Colour queries (`OSC 10;?`, `11;?`, `12;?`) are answered by libghostty-vt with the colour now set.
+
 ## Behavior Notes
 
 ### Tab close on session end
@@ -363,7 +378,7 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Program clipboard writes (OSC 52) | OSC 52 (and OSC 1337 Copy, OSC 5522) writes from programs reach the browser clipboard: writes only, the standard clipboard only, UTF-8 text, held back after each connect until the user acts in the tab so the replay never writes; `clipboardWrite: false` turns it off | [ADR 052](../adrs/052.client.osc52-clipboard-write.md) | ✅ |
 | Copy, paste and clear keys | Ghostty's defaults for the browser's platform: Ctrl+Shift+C and Ctrl+Insert copy and Shift+Insert pastes outside macOS (Ctrl+C stays the interrupt; Ctrl+Shift+C with no selection goes to the app), Cmd+K clears the screen and scrollback on macOS (at an OSC 133 prompt with FF for the shell to redraw; the app's key on the alternate screen); `keyboardBindings` win | [ADR 054](../adrs/054.client.copy-paste-clear-keys.md) | ✅ |
 | Find in the scrollback | Cmd+F (macOS) or Ctrl+Shift+F opens a find bar; libghostty-vt's search over scrollback and screen (ASCII case-insensitive, across soft wraps), every match highlighted and the selected one distinct in Ghostty's colours, Enter / Shift+Enter (Cmd+G / Cmd+Shift+G) to the next (older) and previous match with Ghostty's `k/n` count, the view jumping to a match out of view and kept on it while output streams, Escape to close; `keyboardBindings` win | [ADR 055](../adrs/055.client.find-in-scrollback.md) | ✅ |
-| Shell prompts (OSC 133) | Cmd+↑ / Cmd+↓ (also with Shift) on macOS, Ctrl+Shift+↑ / Ctrl+Shift+↓ elsewhere jump the view to the previous / next prompt, as Ghostty's `jump_to_prompt` (libghostty-vt's `DELTA_PROMPT`), consumed even with no prompt; Ctrl/Cmd+triple-click selects a command's output; marks from fish 4 natively, or zsh and bash with webtty's snippet ([ADR 058](../adrs/058.client.zsh-bash-prompt-marks.md)); no injection yet; `keyboardBindings` win | [ADR 057](../adrs/057.client.shell-integration-prompt-jumps.md) | ✅ |
+| Shell prompts (OSC 133) | Cmd+↑ / Cmd+↓ (also with Shift) on macOS, Ctrl+Shift+↑ / Ctrl+Shift+↓ elsewhere jump the view to the previous / next prompt, as Ghostty's `jump_to_prompt` (libghostty-vt's `DELTA_PROMPT`), consumed even with no prompt; Ctrl/Cmd+triple-click selects a command's output; marks from fish 4 natively, added by webtty to zsh and bash ([ADR 074](../adrs/074.server.shell-integration.md)), or with webtty's snippet in nested and remote shells ([ADR 058](../adrs/058.client.zsh-bash-prompt-marks.md)); no injection yet; `keyboardBindings` win | [ADR 057](../adrs/057.client.shell-integration-prompt-jumps.md) | ✅ |
 | Desktop notifications | OSC 9 and OSC 777 `notify`, parsed by Ghostty (ConEmu's `9;<n>` forms excluded), shown as browser notifications while the terminal is not focused, one a second and the same one once in five seconds; permission asked on the next key or click after the first one; the 🔔 title mark without permission; replayed ones ignored; `desktopNotifications: false` turns them off | [ADR 056](../adrs/056.client.desktop-notifications.md) | ✅ |
 | Focus reports, title and bell | Mode 1004 focus reports encoded by Ghostty, sent on each change and when the mode is set; the tab title is the program's OSC 0/2 title (`<title> \| webtty`, the session id while it has none); a bell puts 🔔 in front of it until the terminal is focused or a key is pressed, and bells replayed on connect are ignored; `bellTitle: false` turns the mark off | [ADR 053](../adrs/053.client.focus-reports-title-and-bell.md) | ✅ |
 | Mouse follows app tracking | While the app tracks the mouse, drags, double/triple clicks and right-clicks go only to the app: webtty draws no highlight, copies nothing and cancels the browser menu. Shift selects in webtty (and applies `rightClickBehavior`) and sends nothing to the app. `rightClickBehavior` is `"contextMenu"` (default), `"copyPaste"`, `"paste"` or `"none"`, all handled in one function | [ADR 051](../adrs/051.client.mouse-tracking-selection-and-right-click.md) | ✅ |
@@ -390,9 +405,11 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Canvas gap fill | After each fit, distribute the gap between the container and canvas as symmetric padding so the canvas is centred at the new size | [ADR 022](../adrs/022.client.canvas-fill.md) | ✅ |
 | Font-size zoom | `Ctrl/Cmd` + `=`/`-`/`0` adjust terminal font size in-session; not configurable; same shortcuts as VS Code | [ADR 023](../adrs/023.client.font-size-zoom.md) | ✅ |
 | Kitty graphics | Client intercepts kitty graphics APC sequences and draws images on an overlay canvas; enables terminal-browser and `icat`-style tools | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
+| Kitty Unicode placeholders | Images shown where the text has U+10EEEE cells, so they follow it through scrolling, erasing and tmux redraws; the cells are blank while their image is missing | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
 | Tighter fit | Grid sized by the vendored `FitAddon` from the full container, with no scrollbar reserve, shrinking the strip at the edges to under one cell; what is left over is handled by the padding and edge-extension rows below | [ADR 033](../adrs/033.client.padding-fit.md), [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
-| Configurable padding | Top-level `padding` (px, default `0`) reserves space around the canvas on all sides; the grid is fitted to what remains; the top and left gap is exactly `padding` and the leftover goes to the right and bottom; optional `theme.padding` colours the space `padding` adds (default: `theme.background`) but not the leftover | [ADR 034](../adrs/034.client.padding-config.md) | ✅ |
+| Configurable padding | Top-level `padding` (px, default `0`) reserves space around the canvas on all sides; the grid is fitted to what remains; the top and left gap is exactly `padding` and the leftover goes to the right and bottom; optional `theme.padding` colours the space `padding` adds (default: the terminal's background) but not the leftover | [ADR 034](../adrs/034.client.padding-config.md), [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
 | Edge extension | The leftover strip at the right and bottom takes the edge cells' own background, by repainting the canvas' last pixel row and column across it; always on, no setting | [ADR 035](../adrs/035.client.edge-extend.md) | ✅ |
 | Theme key mapping | The config's `purple`, `brightPurple` and `selection` are translated to the terminal's `magenta`, `brightMagenta` and `selectionBackground`, which were previously ignored; `selectionForeground` is new and defaults to `background` when `selection` is set | [ADR 036](../adrs/036.client.theme-key-mapping.md) | ✅ |
+| Program colours | The canvas, cursor, padding and IME overlay follow the default colours a program sets (OSC 10/11/12, reverse screen), not only the cells; a configured `theme.padding` stays. RIS, a terminal reset and a reconnect bring the configured colours back | [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
 | Output keeps a scrolled view | On the normal screen, output no longer pulls a scrolled-back view to the bottom (coder/ghostty-web's rule): before each write Ghostty's viewport is pinned on the view's top row, and after it the view goes where the pin went, so the same text stays in view through new lines, through the pages Ghostty prunes at the scrollback limit and through a cleared scrollback; the smooth-scroll glide moves with it for every input device. A key or a paste still scrolls to the bottom, as Ghostty's `scroll-to-bottom = keystroke, no-output`. A view less than a line back (a smooth scroll's sub-line offset) is a scrolled view too and stays on its text. A redraw in place repaints only the rows it changed in view. Ends the flicker when scrolling back through an app that redraws while it works | [ADR 066](../adrs/066.client.output-keeps-scrolled-view.md) | ✅ |
 | Synchronized output | While the app sends a synchronized update (DEC mode 2026), the terminal, the echo of typed input and the kitty overlay do not paint, so an app that redraws the whole screen across several WebSocket messages is never shown half drawn. As in Ghostty, every `CSI ? 2026 h` restarts a one-second timer, and when it runs out the mode is turned off, so an app that never ends an update cannot freeze the view. After a held frame, an update is painted as it ends, before the next one begins, so an app sending updates back to back (Claude Code scrolled hard) is not starved of paints | [ADR 067](../adrs/067.client.synchronized-output.md) | ✅ |

@@ -8,24 +8,27 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
-    container: oven/bun:1.3.11-alpine
+    container: oven/bun:1.5.0-alpine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run lint
 
   build:
     runs-on: ubuntu-latest
-    container: oven/bun:1.3.11-alpine
+    container: oven/bun:1.5.0-alpine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run build
 
   test:
     runs-on: ubuntu-latest
-    container: oven/bun:1.3.11-alpine
+    # Debian, not Alpine: Bun does not load node-pty's glibc binary on musl. bash is in the
+    # image; zsh is added so that the shell integration is tested in both.
+    container: oven/bun:1.5.0-slim
     steps:
-      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -yqq --no-install-recommends zsh
+      - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run test

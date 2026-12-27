@@ -1,5 +1,5 @@
 // The WebSocket server: a `noServer` WebSocketServer behind the HTTP server's `upgrade`
-// event, routing `/ws/:id/pty` to the terminal handler and `/ws/:id/events` to the event
+// event, behind the request gate (ADR 071), routing `/ws/:id/pty` to the terminal handler and `/ws/:id/events` to the event
 // handler. Wiring only; the handlers and the Session do the work (ADR 062).
 import type http from 'node:http';
 import type { WebSocket as WS } from 'ws';
@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { loadConfig } from '../../config';
 import { spawnPty } from '../../pty';
 import { packageRunner } from '../../runtime';
+import { createRequestGate, rejectUpgrade } from '../http/request-gate';
 import type { PtySpawnDeps } from '../sessions/session';
 import type { SessionStore } from '../sessions/session-store';
 import { WS_CLOSE } from './close-codes';
@@ -22,12 +23,21 @@ export function defaultPtySpawnDeps(): PtySpawnDeps {
 }
 
 function requestUrl(req: http.IncomingMessage): URL {
-  return new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+  return new URL(req.url ?? '/', 'http://localhost');
+}
+
+/** The request path, or empty when the URL does not parse: a throw here would leave the socket open. */
+function pathOf(req: http.IncomingMessage): string {
+  try {
+    return requestUrl(req).pathname;
+  } catch {
+    return '';
+  }
 }
 
 /**
- * Attaches a WebSocket server to `httpServer`. An upgrade to any other path has its socket
- * destroyed; an ID that is not valid percent-encoding is closed with BAD_REQUEST.
+ * Attaches a WebSocket server to `httpServer`. An upgrade the request gate refuses gets an
+ * HTTP 403 and no handshake; one to any other path has its socket destroyed; an ID that is not valid percent-encoding is closed with BAD_REQUEST.
  *
  * @param httpServer - The HTTP server to attach the WebSocket server to.
  * @param store - The server's sessions; its `onEmpty` runs once the last shell has exited.
@@ -41,8 +51,15 @@ export function createWebSocketServer(
 ): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
 
+  const gate = createRequestGate(deps.loadConfig);
+
   httpServer.on('upgrade', (req, socket, head) => {
-    const { pathname } = requestUrl(req);
+    const verdict = gate(req);
+    if (!verdict.allowed) {
+      rejectUpgrade(socket, verdict.reason);
+      return;
+    }
+    const pathname = pathOf(req);
     if (pathname.match(PTY_PATH) || pathname.match(EVENTS_PATH)) {
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     } else {

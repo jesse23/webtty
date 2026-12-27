@@ -11,6 +11,12 @@ import type { ClientEnv } from './browser-env';
 /** The terminal as the connection's host uses it. */
 export type PtyTerminal = Pick<Terminal, 'cols' | 'rows' | 'resyncFocus' | 'write' | 'reset'>;
 
+/**
+ * Puts back the colours the last PTY's programs changed (OSC 10/11/12) and reverse screen: a
+ * reconnect after a lost connection keeps the terminal, and may reach a new PTY (ADR 073).
+ */
+export const RESET_COLORS = '\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\\x1b[?5l';
+
 /** The globals the connection uses. */
 export type PtyEnv = Pick<
   ClientEnv,
@@ -36,6 +42,7 @@ export function connectPty(
   parts: PtyParts,
 ): PtyConnection {
   const { replay, graphics, smoothScroll } = parts;
+  let reconnecting = false;
   const connection = new PtyConnection(
     sessionId,
     {
@@ -47,7 +54,12 @@ export function connectPty(
         parts.connected();
         replay.connected();
       },
-      opening: () => graphics.reset(),
+      opening: () => {
+        graphics.reset();
+        // Before the replay, which sets again what the session's programs still have set
+        if (reconnecting) term.write(RESET_COLORS);
+        reconnecting = true;
+      },
       // Focus changes while the socket was down were dropped: send the state the app's
       // mode 1004 now misses (ADR 053). After a reset the mode is off until the replay.
       opened: () => term.resyncFocus(),

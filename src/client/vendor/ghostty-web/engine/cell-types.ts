@@ -38,6 +38,25 @@ export interface GhosttyCell {
   grapheme_len: number; // u8 (number of extra codepoints beyond first)
 }
 
+/**
+ * U+10EEEE, the private-use character kitty graphics shows images through (webtty, ADR 075).
+ * It has no glyph: the renderer draws only its background.
+ */
+export const KITTY_PLACEHOLDER = 0x10eeee;
+
+/**
+ * A cell holding `KITTY_PLACEHOLDER`, with what its image is found by. The colours are as
+ * the program set them, since they are ids: a 256-colour index, 0xRRGGBB, or 0 for the
+ * default. (webtty, ADR 075)
+ */
+export interface PlaceholderCell {
+  col: number;
+  fg: number;
+  underline: number;
+  /** The placeholder and the combining marks after it. */
+  text: string;
+}
+
 /** The style bits of `GhosttyCell.flags`, which the renderer draws. */
 export enum CellFlags {
   BOLD = 1 << 0,

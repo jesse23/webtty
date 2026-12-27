@@ -241,6 +241,19 @@ describe('official engine: cursor at a prompt (ADR 054)', () => {
     t.free();
   });
 
+  test('a prompt that ends in C, as bash 3.2 sends it, is one until Enter (ADR 074)', () => {
+    const t = term();
+    t.write('\x1b]133;A\x07P> \x1b]133;C\x07');
+    expect(t.cursorAtPrompt()).toBe(true);
+    t.write('python3');
+    expect(t.cursorAtPrompt()).toBe(true);
+    t.write('\r\n>>> ');
+    expect(t.cursorAtPrompt()).toBe(false);
+    t.write('exit()\r\n\x1b]133;D;0\x07\x1b]133;A\x07P> \x1b]133;C\x07');
+    expect(t.cursorAtPrompt()).toBe(true);
+    t.free();
+  });
+
   test('writeUntilGround writes up to the end of a cut-off sequence', () => {
     const t = term();
     const bytes = (s: string) => new TextEncoder().encode(s);

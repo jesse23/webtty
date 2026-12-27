@@ -25,6 +25,7 @@ beforeAll(() => {
     projectRoot: tmpDir,
     clientRoot: tmpDir,
     wasmPath: path.join(tmpDir, 'ghostty-vt-small.wasm'),
+    shellIntegrationDir: path.join(tmpDir, 'shell-integration'),
   };
 });
 
@@ -74,7 +75,7 @@ describe('createServer', () => {
     const { base } = await start();
     const res = await fetch(`${base}/api/server/status`);
     expect(res.status).toBe(200);
-    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
     expect(await res.json()).toEqual({ version: getVersion() });
   });
 

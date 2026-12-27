@@ -1,4 +1,4 @@
-// webtty (ADR 042, ADR 047, ADR 061, ADR 066), not from upstream.
+// webtty (ADR 042, ADR 047, ADR 061, ADR 066, ADR 073), not from upstream.
 // The terminal on the official libghostty-vt wasm (facade): `OfficialTerminal` implements
 // the `GhosttyTerminal` interface the rest of the vendored layer uses, on the wasm instance
 // (`EngineHost`) that `Ghostty.createTerminal` passes it. It owns the writes, the size,
@@ -6,11 +6,17 @@
 // write, then put back at the bottom), and delegates every other area to a binding on one
 // `EngineContext`.
 
-import { DirtyState, type GhosttyCell, type RenderStateCursor } from './cell-types';
+import {
+  DirtyState,
+  type GhosttyCell,
+  type PlaceholderCell,
+  type RenderStateCursor,
+} from './cell-types';
 import { type ConfigSlot, configSlots, EngineConfig } from './engine-config';
 import { EngineContext } from './engine-context';
 import { type EffectsSlot, EngineEffects, effectsSlots } from './engine-effects';
 import type {
+  ColorOverrides,
   EngineHost,
   GhosttyTerminal,
   GhosttyTerminalConfig,
@@ -34,6 +40,7 @@ import { copyRow, graphemeOf } from './row-ref';
 import { ScrollbackPages } from './scrollback-pages';
 import { type SearchSlot, SearchBinding, searchSlots } from './search-binding';
 import { type SelectionSlot, SelectionBinding, selectionSlots } from './selection-binding';
+import { VtWriter } from './vt-writer';
 
 // Rules of the official libghostty-vt binding (ADR 041, ADR 042):
 // - Struct offsets, enum values and the packed GhosttyCell bit positions come from
@@ -111,6 +118,7 @@ export class OfficialTerminal implements GhosttyTerminal {
   private readonly pasteFocus: PasteFocusBinding;
   private readonly effects: EngineEffects;
   private readonly config: EngineConfig;
+  private readonly writer: VtWriter;
 
   // The view's offset: lines scrolled up from the bottom. Ghostty's viewport stays at
   // the bottom; only page reads move it, and they move it back.
@@ -119,6 +127,7 @@ export class OfficialTerminal implements GhosttyTerminal {
   constructor(vt: EngineHost, cols: number, rows: number, config?: GhosttyTerminalConfig) {
     const ctx = new EngineContext(vt, cols, rows, terminalSlots(vt.L));
     this.ctx = ctx;
+    this.writer = new VtWriter(ctx);
     this.render = new RenderState(ctx);
     this.pages = new ScrollbackPages(ctx, this.render);
     this.refs = new GridRefs(ctx);
@@ -154,23 +163,9 @@ export class OfficialTerminal implements GhosttyTerminal {
     return this.feed(data, undefined, true);
   }
 
-  /** vt_write, or vt_write_until_ground: the bytes consumed, null if ground was not reached. */
+  /** Feeds output: the bytes consumed, null if `untilGround` did not reach ground. */
   private feed(bytes: Uint8Array, text: string | undefined, untilGround: boolean): number | null {
-    // The view's offset is kept: a write leaves Ghostty's viewport at the bottom (a pin is
-    // released after it, ADR 066), and the renderer repaints what the write changed.
-    const { ex, at, L } = this.ctx;
-    let consumed: number | null = bytes.length;
-    // until_ground takes NULL for no bytes, and then only says whether it is at ground
-    const ptr = bytes.length > 0 ? ex.ghostty_wasm_alloc(bytes.length) : 0;
-    if (bytes.length > 0 && !ptr) throw new Error('libghostty-vt: out of memory');
-    if (ptr) this.ctx.u8().set(bytes, ptr);
-    if (untilGround) {
-      const rc = ex.ghostty_terminal_vt_write_until_ground(this.ctx.term, ptr, bytes.length, at.u32);
-      consumed = rc === L.result.SUCCESS ? this.ctx.dv().getUint32(at.u32, true) : null;
-    } else if (ptr) {
-      ex.ghostty_terminal_vt_write(this.ctx.term, ptr, bytes.length);
-    }
-    if (ptr) ex.ghostty_wasm_free(ptr, bytes.length);
+    const consumed = this.writer.write(bytes, untilGround);
     const fed = consumed ?? bytes.length;
     if (fed > 0) this.config.afterWrite(text ?? LATIN1.decode(bytes.subarray(0, fed)));
     this.ctx.generation++;
@@ -254,6 +249,10 @@ export class OfficialTerminal implements GhosttyTerminal {
 
   getCursor(): RenderStateCursor {
     return this.render.getCursor();
+  }
+
+  getColorOverrides(): ColorOverrides {
+    return this.config.colorOverrides(this.render.getColors());
   }
 
   isRowDirty(y: number): boolean {
@@ -389,6 +388,18 @@ export class OfficialTerminal implements GhosttyTerminal {
     this.render.refresh();
     if (offset < 0 || offset >= this.ctx.sbRows || col < 0 || col >= this.ctx.cols) return ' ';
     return graphemeOf(this.pages.rowAt(offset), col);
+  }
+
+  // Kitty graphics placeholders (ADR 075)
+
+  get contentVersion(): number {
+    return this.ctx.generation;
+  }
+
+  placeholderCells(row: number): readonly PlaceholderCell[] | null {
+    this.render.refresh();
+    if (row < 0 || row >= this.ctx.sbRows + this.ctx.rows) return null;
+    return this.pages.rowAt(row).placeholders;
   }
 
   // Selection (ADR 050)

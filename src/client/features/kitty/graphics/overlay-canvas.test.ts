@@ -6,6 +6,7 @@ import { OverlayCanvas } from './overlay-canvas';
 import { placementAt } from './placement-geometry';
 import { Placements } from './placements';
 import { fakeBitmap } from './test-support/graphics-harness';
+import { VirtualPlacements } from './virtual-placements';
 
 let dom: DomWindow;
 afterEach(() => dom.close());
@@ -64,7 +65,8 @@ function setup(withTerminalCanvas = true) {
       remove(...args);
     },
   });
-  const source = { placements, images: { bitmapOf: (id: number) => bitmaps.get(id) } };
+  const virtual = new VirtualPlacements();
+  const source = { placements, virtual, images: { bitmapOf: (id: number) => bitmaps.get(id) } };
   const overlay = new OverlayCanvas(term, container, source, { document, window: win });
   const canvas = container.querySelector('canvas[data-kitty]') as HTMLCanvasElement;
   const draws: number[][] = [];

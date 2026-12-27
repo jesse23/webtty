@@ -50,14 +50,7 @@ export const VENDOR_BARREL = `${VENDOR_ROOT}index.ts`;
 
 /** The layers the import rules talk about; `shared` is src/version.ts and its kin. */
 export type Layer =
-  | 'vendor'
-  | 'client'
-  | 'server'
-  | 'cli'
-  | 'pty'
-  | 'config'
-  | 'scripts'
-  | 'shared';
+  'vendor' | 'client' | 'server' | 'cli' | 'pty' | 'config' | 'scripts' | 'shared';
 
 const LAYER_PREFIXES: [string, Layer][] = [
   [VENDOR_ROOT, 'vendor'],

@@ -4,10 +4,12 @@
 // the registry of sessions is SessionStore in session-store.ts.
 import { homedir } from 'node:os';
 import type { Config } from '../../config';
-import type { PtyProcess, SpawnPty } from '../../pty';
+import type { IntegrateShell, PtyProcess, SpawnPty } from '../../pty';
 import { type FlowSocket, OutputPacer } from '../output-pacer';
 import { WS_CLOSE } from '../ws/close-codes';
 import { InputModes } from './input-modes';
+import { KittyStripper } from './kitty-stripper';
+import { trimScrollback } from './scrollback-trim';
 import { sessionBanner } from './session-banner';
 
 /** What {@link Session.ensurePty} needs to start a shell, injected so tests need no real PTY. */
@@ -16,6 +18,8 @@ export interface PtySpawnDeps {
   loadConfig: () => Config;
   /** Spawns the shell: `spawnPty` from src/pty in production, a fake in tests. */
   spawnPty: SpawnPty;
+  /** Adds the prompt marks to a zsh or bash (ADR 074), unless the config turns them off; none when omitted. */
+  integrateShell?: IntegrateShell;
   /** The package runner (`bunx` or `npx`) the banner tells the user to run. */
   runner: string;
 }
@@ -38,10 +42,15 @@ export class Session {
   readonly clients = new Set<FlowSocket>();
   /** All currently connected event subscribers. */
   readonly subscribers = new Set<FlowSocket>();
-  /** The last `config.scrollback` characters of output, replayed when a client joins. */
+  /**
+   * The last `config.scrollback` characters of output, without kitty graphics data
+   * (ADR 072), replayed when a client joins.
+   */
   scrollback = '';
   /** The input modes the output last set, restored ahead of the replay (ADR 070). */
   readonly inputModes = new InputModes();
+  /** Keeps image data out of `scrollback`; the clients are sent the output as it is. */
+  private readonly images = new KittyStripper();
   /** Paces PTY output to the clients by their acknowledgements (ADR 048). */
   readonly output = new OutputPacer(() => this.pty);
 
@@ -74,7 +83,7 @@ export class Session {
    * Greets a newly attached client. The first client spawns the shell and is sent the
    * banner, which starts the scrollback, then the shell is sent a newline so it prints a
    * prompt. A later client is sent the input modes the output has set (ADR 070), then the
-   * scrollback, and only then resizes the PTY.
+   * scrollback and what joins it to the live output (ADR 072), and only then resizes the PTY.
    *
    * @param ws - The client just passed to {@link attach}.
    * @param cols - The client's width, used for the spawn or the resize.
@@ -90,27 +99,34 @@ export class Session {
     host: SessionExitHost,
   ): void {
     if (this.pty) {
-      const replay = this.inputModes.restore() + this.scrollback;
+      const replay = this.inputModes.restore() + this.scrollback + this.images.joinSuffix;
       if (replay) this.output.send(ws, replay);
       this.pty.resize(cols, rows);
       return;
     }
     const config = deps.loadConfig();
     const limit = config.scrollback;
+    const start =
+      config.shellIntegration === 'detect'
+        ? deps.integrateShell?.(config.shell, config.env)
+        : undefined;
     const pty = deps.spawnPty({
       shell: config.shell,
+      ...(start && { args: start.args }),
       cols,
       rows,
       term: config.term,
       colorTerm: config.colorTerm,
       cwd: this.baseDir,
-      env: config.env,
+      env: { ...config.env, ...start?.env },
     });
     this.pty = pty;
-    // The per-chunk hot path: append to the ring, note the input modes (a scan that returns
-    // at once for a chunk with no ESC), and hand the chunk to the pacer.
+    // The per-chunk hot path: append to the ring what is left without image data (the chunk
+    // itself if it has no APC), note the input modes (a scan that returns at once for a
+    // chunk with no ESC), and hand the whole chunk to the pacer.
     pty.onData((data: string) => {
-      this.scrollback = (this.scrollback + data).slice(-limit);
+      const kept = this.images.strip(data);
+      if (kept) this.scrollback = trimScrollback(this.scrollback + kept, limit);
       this.inputModes.observe(data);
       this.output.broadcast(data);
     });

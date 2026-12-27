@@ -3,7 +3,7 @@
 // `GhosttyTerminal` and `KeyEncoder` contracts the rest of the vendored layer uses, and the
 // values they take and return. Split parts import these instead of the binding's classes (ADR 061).
 
-import type { DirtyState, GhosttyCell, RenderStateCursor } from './cell-types';
+import type { DirtyState, GhosttyCell, PlaceholderCell, RenderStateCursor } from './cell-types';
 import type { FnTable } from '../fn-table';
 import type { KeyEncoderOption, KeyEvent } from '../input/key-types';
 import type { OfficialLayout } from './official-layout';
@@ -42,6 +42,24 @@ export interface GhosttyTerminalConfig {
    * unset and the requests are ignored. Default true. (webtty, ADR 056)
    */
   desktopNotifications?: boolean;
+}
+
+/**
+ * The terminal's default colours now, as 0xRRGGBB: OSC 10/11/12 over the configured ones,
+ * foreground and background swapped in reverse screen (DECSCNM). (ADR 073)
+ */
+export interface EngineColors {
+  readonly foreground: number;
+  readonly background: number;
+  /** Null when neither the config nor the app set one. */
+  readonly cursor: number | null;
+}
+
+/** The default colours that differ from the configured ones; null for one that does not. (ADR 073) */
+export interface ColorOverrides {
+  readonly foreground: number | null;
+  readonly background: number | null;
+  readonly cursor: number | null;
 }
 
 /** A mouse button as Ghostty names it: four/five are the wheel, eight/nine back/forward. */
@@ -169,6 +187,8 @@ export interface GhosttyTerminal {
   needsFullRedraw(): boolean;
   clearDirty(): void;
   getDimensions(): { cols: number; rows: number };
+  /** What the app changed of the default colours; the same object until one changes. (ADR 073) */
+  getColorOverrides(): ColorOverrides;
 
   // Modes
   isAlternateScreen(): boolean;
@@ -205,6 +225,15 @@ export interface GhosttyTerminal {
   getScrollbackHyperlinkUri(offset: number, col: number): string | null;
   getGraphemeString(row: number, col: number): string;
   getScrollbackGraphemeString(offset: number, col: number): string;
+
+  // Kitty graphics placeholders (ADR 075)
+  /** Changes whenever the content may have: a write, a resize or a new cell size. */
+  readonly contentVersion: number;
+  /**
+   * The U+10EEEE cells of a screen row (0 = oldest scrollback row), left to right, or null
+   * for none. The array is not changed later: a row that changes gets a new one.
+   */
+  placeholderCells(row: number): readonly PlaceholderCell[] | null;
 
   // Selection (ADR 050), in screen rows on the active screen
   /** The word at a cell by Ghostty's word boundaries, soft wraps followed; null if empty. */

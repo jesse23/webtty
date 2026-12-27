@@ -4,6 +4,7 @@
 import type { Config, KeyboardBinding, RightClickBehavior } from './config-schema';
 import { DEFAULT_CONFIG, DEFAULT_KEYBOARD_BINDINGS, DEFAULT_THEME } from './defaults';
 import { isValidBinding, mergeKeyboardBindings, normalizeBinding } from './keyboard-bindings';
+import { parseAllowedOrigins } from './origins';
 
 const RIGHT_CLICK_BEHAVIORS: readonly string[] = ['contextMenu', 'copyPaste', 'paste', 'none'];
 
@@ -19,6 +20,10 @@ function isNonNegativeFinite(value: unknown): value is number {
 
 function isCursorStyle(value: unknown): value is Config['cursorStyle'] {
   return value === 'block' || value === 'bar' || value === 'underline';
+}
+
+function isShellIntegration(value: unknown): value is Config['shellIntegration'] {
+  return value === 'detect' || value === 'none';
 }
 
 /** The valid user bindings, normalised and merged over the defaults. */
@@ -49,7 +54,11 @@ export function parseConfig(parsed: unknown): Config {
     ...DEFAULT_CONFIG,
     ...(typeof p.port === 'number' && { port: p.port }),
     ...(typeof p.host === 'string' && { host: p.host }),
+    ...(Array.isArray(p.allowedOrigins) && {
+      allowedOrigins: parseAllowedOrigins(p.allowedOrigins),
+    }),
     ...(typeof p.shell === 'string' && { shell: p.shell }),
+    ...(isShellIntegration(p.shellIntegration) && { shellIntegration: p.shellIntegration }),
     ...(typeof p.term === 'string' && { term: p.term }),
     ...(typeof p.colorTerm === 'string' && { colorTerm: p.colorTerm }),
     ...(typeof p.scrollback === 'number' && { scrollback: p.scrollback }),

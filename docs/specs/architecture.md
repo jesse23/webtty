@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-10-15 (`core/sync-hold.ts` and `core/sync-scan.ts`, ADR 067; `scripts/scroll-bench/`, ADR 068)
+**Last Updated:** 2026-12-27 (`http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
 
 ---
 
@@ -55,7 +55,7 @@ src/client:
 
 ## Folder tree
 
-The tree as it is. Files marked *(entry)* keep their path because `scripts/build.ts`, `package.json` and the tests name them; `dist/` names (`client-browser.js`, `client.css`, `client.html`, `server/index.js`, `cli/index.js`, `ghostty-vt-small.wasm`, `THIRD_PARTY_LICENSES`) never change.
+The tree as it is. Files marked *(entry)* keep their path because `scripts/build.ts`, `package.json` and the tests name them; `dist/` names (`client-browser.js`, `client.css`, `client.html`, `server/index.js`, `cli/index.js`, `ghostty-vt-small.wasm`, `shell-integration/`, `THIRD_PARTY_LICENSES`) never change.
 
 ```
 src/
@@ -65,7 +65,8 @@ src/
   ndjson.ts                     object: LineSplitter (server /publish and CLI run)
   test-support/                 server, CLI and version test support: server-harness.ts (getFreePort, waitForServer*,
                                 makeTmpHome; was src/utils.test.ts), live-server.ts and route-harness.ts (the server
-                                in-process), fake-pty.ts, fake-socket.ts, response-recorder.ts
+                                in-process), fake-pty.ts, fake-socket.ts, response-recorder.ts,
+                                shell-session.ts (a real zsh or bash in a temporary HOME)
   config/                       node; server + cli; the client imports types only
     index.ts                    service: loadConfig, initConfig, re-exports the types (keeps `../config` imports working)
     config-schema.ts            types: Config, Theme, KeyboardBinding, RightClickBehavior, ClientConfig, CLIENT_CONFIG_KEYS
@@ -73,19 +74,24 @@ src/
     defaults.ts                 constants: DEFAULT_THEME, DEFAULT_KEYBOARD_BINDINGS, DEFAULT_CONFIG
     parse-config.ts             util (pure): parseConfig(raw), parseRightClickBehavior
     keyboard-bindings.ts        util (pure): isValidBinding, normalizeBinding, mergeKeyboardBindings
+    origins.ts                  util (pure): parseHost, parseOrigin, parseAllowedOrigins (Host and Origin headers, `allowedOrigins`)
     client-view.ts              util (pure): toClientConfig(config) over CLIENT_CONFIG_KEYS
   pty/
     index.ts                    facade: spawnPty(options), backend choice (keeps the 'pty: …' log line)
     pty-process.ts              types: PtyProcess, PtySpawnOptions (was types.ts)
     bun-backend.ts  node-backend.ts  node-pty.d.ts
+    shell-integration.ts        util: shellStart (the arguments and environment that load the prompt marks, ADR 074)
+    shell-integration/          the scripts the shells read, copied to dist/shell-integration/: zsh/.zshenv, bash/webtty.bash
   server/
     index.ts (entry)            main(): env and PORT, createServer, listen, signals
     app.ts                      factory: createServer({ loadConfig, store, spawnPty, paths, onStop }) → { httpServer, wss, shutdown }
-    server-paths.ts             util: projectRoot, clientRoot, wasmPath (the one place that knows src vs dist depth)
+    server-paths.ts             util: projectRoot, clientRoot, wasmPath, shellIntegrationDir (the one place that knows src vs dist depth)
     output-pacer.ts             object: OutputPacer, splitChunks, DEFAULT_FLOW_LIMITS (was flow.ts)
     http/
       router.ts                 util: ordered method + pattern table (declaration order = the old if-chain order)
-      respond.ts                util: sendJson, sendText, CORS_HEADERS
+      request-policy.ts         util (pure): checkRequest, the Host and Origin rules (ADR 071)
+      request-gate.ts           service: createRequestGate over loadConfig, rejectUpgrade; asked by the router and the upgrade
+      respond.ts                util: sendJson, sendText, setCors, sendForbidden
       request-body.ts           util: readJson (64 KB) and its single 413/400 mapping, decodeId
       static-files.ts           service: mimeType, serveFile
     routes/
@@ -99,6 +105,9 @@ src/
       session-id.ts             util: ID_RE, isValidId, generateId
       session-banner.ts         util (pure): sessionBanner(runner)
       input-modes.ts            object: InputModes (input modes the output set, restored before the replay)
+      kitty-stripper.ts         object (pure): KittyStripper (keeps kitty graphics commands out of the stored scrollback)
+      image-moves.ts            object (pure): ImageMoves (the cursor move stored in place of an image)
+      scrollback-trim.ts        util (pure): trimScrollback (the limit, never cutting inside an escape sequence)
     ws/
       close-codes.ts            constants: WS_CLOSE
       ws-upgrade.ts             wiring: noServer upgrade router
@@ -138,7 +147,7 @@ src/
     layout/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
       fit-insets.ts             util (pure): computeInsets (was fit.ts)
-      layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour
+      layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)
       terminal-canvas.ts        constants + util: the canvas selectors (today's exact strings) and terminalCanvas()
       edge-rects.ts             util (pure): computeEdgeRects
@@ -153,8 +162,10 @@ src/
       compose/                  composer.ts (view + dispose), composer-geometry.ts (util)
       scroll/                   smooth-scroll.ts, scroll-split.ts, wheel-classifier.ts (VS Code MIT notice), wheel-stream.ts, scroll-feature.ts
       kitty/
-        protocol/               apc-splitter.ts, apc-command.ts, chunk-assembler.ts, kitty-reply.ts, png-size.ts, cell-geometry.ts, control-scanner.ts
-        graphics/               image-store.ts, image-decoder.ts, placements.ts, placement-geometry.ts, kitty-limits.ts,
+        protocol/               apc-splitter.ts, apc-command.ts, chunk-assembler.ts, kitty-reply.ts, png-size.ts, cell-geometry.ts, control-scanner.ts,
+                                feature-query.ts, placeholder-runs.ts, rowcolumn-diacritics.ts
+        graphics/               image-store.ts, image-decoder.ts, placements.ts, virtual-placements.ts, placement-tables.ts,
+                                placement-geometry.ts, placeholder-geometry.ts, kitty-limits.ts,
                                 kitty-error.ts, kitty-terminal.ts, overlay-canvas.ts (+ dispose), kitty-graphics.ts (facade),
                                 test-support/graphics-harness.ts
         kitty-feature.ts
@@ -212,7 +223,7 @@ ghostty-web/
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
-    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  text-mime.ts  kitty-keyboard-reply.ts
+    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  kitty-keyboard-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
     dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts
@@ -223,6 +234,7 @@ ghostty-web/
   render/               renderable.ts  default-theme.ts  device-pixel-ratio.ts  frame-lines.ts  cell-range.ts  row-band.ts
                         font-metrics.ts  cell-painter.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
+                        app-colors.ts (the default colours a program changed, ADR 073)
   input/                key-types.ts  key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
   selection/            selection-coords.ts  selection-gestures.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
@@ -289,7 +301,7 @@ Features get what they need from `ClientContext` (`term`, `container`, `config`,
 
 ### The server composition root
 
-`createServer(deps)` builds the HTTP server and the WebSocket server around one `SessionStore`, an injected `loadConfig` (still called per request and per spawn, so editing the config file takes effect on the next tab reload, ADR 009) and an injected `spawnPty`. Routes are an ordered table evaluated in the old if-chain's order; CORS headers are on every response, 404s included.
+`createServer(deps)` builds the HTTP server and the WebSocket server around one `SessionStore`, an injected `loadConfig` (still called per request and per spawn, so editing the config file takes effect on the next tab reload, ADR 009) and an injected `spawnPty`. Routes are an ordered table evaluated in the old if-chain's order; CORS headers are on every reply to an allowed origin, 404s included. The request gate runs before the route table and before the WebSocket handshake ([ADR 071](../adrs/071.server.request-origin-checks.md)).
 
 ## Size limits
 

@@ -1,18 +1,18 @@
 // Tests for the ordered router: first match wins, RegExp groups become params, `*` matches
-// any method, and a request no route takes ends in a CORS-carrying 404 (ADR 062).
+// any method, a request no route takes ends in a 404 (ADR 062), and a request the gate refuses
+// ends in a 403 before the URL is read (ADR 071).
 import { describe, expect, test } from 'bun:test';
 import http from 'node:http';
 import { Socket } from 'node:net';
 import { recordResponse } from '../../test-support/response-recorder';
-import { CORS_HEADERS } from './respond';
+import type { RequestGate } from './request-gate';
 import { ANY_PATH, createRouter, matchRoute, type Route, type RouteContext } from './router';
 
-/** A request with `method` and `url`; `host` is the Host header (default 127.0.0.1). */
-function request(method: string, url: string, host = '127.0.0.1'): http.IncomingMessage {
+/** A request with `method` and `url`. */
+function request(method: string, url: string): http.IncomingMessage {
   const req = new http.IncomingMessage(new Socket());
   req.method = method;
   req.url = url;
-  req.headers = { host };
   return req;
 }
 
@@ -25,7 +25,9 @@ const route = (name: string, method: string, path: string | RegExp, log: string[
   },
 });
 
-const corsCalls = Object.entries(CORS_HEADERS).map(([k, v]) => ['setHeader', k, v]);
+/** A gate that lets every request through, with no Origin. */
+const open: RequestGate = () => ({ allowed: true, origin: null });
+const corsCalls = [['setHeader', 'Vary', 'Origin']];
 
 describe('matchRoute', () => {
   const log: string[] = [];
@@ -62,10 +64,10 @@ describe('matchRoute', () => {
 describe('createRouter', () => {
   test('the first matching route runs, and no later one', async () => {
     const log: string[] = [];
-    const handler = createRouter([
-      route('first', 'GET', /^\/x\/(\d+)$/, log),
-      route('second', 'GET', /^\/x\/(.*)$/, log),
-    ]);
+    const handler = createRouter(
+      [route('first', 'GET', /^\/x\/(\d+)$/, log), route('second', 'GET', /^\/x\/(.*)$/, log)],
+      open,
+    );
     const { res, calls } = recordResponse();
     await handler(request('GET', '/x/42?q=1'), res);
     expect(log).toEqual(['first(42)']);
@@ -75,14 +77,14 @@ describe('createRouter', () => {
   test('the query string is not part of the pathname matched', async () => {
     const log: string[] = [];
     const { res } = recordResponse();
-    await createRouter([route('a', 'GET', '/a', log)])(request('GET', '/a?x=/b'), res);
+    await createRouter([route('a', 'GET', '/a', log)], open)(request('GET', '/a?x=/b'), res);
     expect(log).toEqual(['a()']);
   });
 
   test('no match is a 404 after the CORS headers', async () => {
     const log: string[] = [];
     const { res, calls } = recordResponse();
-    await createRouter([route('a', 'GET', '/a', log)])(request('POST', '/a'), res);
+    await createRouter([route('a', 'GET', '/a', log)], open)(request('POST', '/a'), res);
     expect(log).toEqual([]);
     expect(calls).toEqual([...corsCalls, ['writeHead', 404], ['end', 'Not Found']]);
   });
@@ -90,17 +92,20 @@ describe('createRouter', () => {
   test('the handler receives the request, response and pathname, and is awaited', async () => {
     const seen: RouteContext[] = [];
     let finished = false;
-    const handler = createRouter([
-      {
-        method: '*',
-        path: '/p',
-        handle: async (ctx) => {
-          seen.push(ctx);
-          await Promise.resolve();
-          finished = true;
+    const handler = createRouter(
+      [
+        {
+          method: '*',
+          path: '/p',
+          handle: async (ctx) => {
+            seen.push(ctx);
+            await Promise.resolve();
+            finished = true;
+          },
         },
-      },
-    ]);
+      ],
+      open,
+    );
     const req = request('DELETE', '/p');
     const { res } = recordResponse();
     await handler(req, res);
@@ -113,14 +118,34 @@ describe('createRouter', () => {
     const req = request('GET', '/');
     req.url = undefined;
     const { res } = recordResponse();
-    await createRouter([route('root', 'GET', '/', log)])(req, res);
+    await createRouter([route('root', 'GET', '/', log)], open)(req, res);
     expect(log).toEqual(['root()']);
   });
 
-  test('a malformed Host header rejects before any header is set', async () => {
+  test('a refused request gets a 403 with no CORS headers and runs no route', async () => {
+    const log: string[] = [];
     const { res, calls } = recordResponse();
-    const handler = createRouter([]);
-    await expect(handler(request('GET', '/', 'bad host:x'), res)).rejects.toThrow();
-    expect(calls).toEqual([]);
+    const handler = createRouter([route('a', '*', ANY_PATH, log)], () => ({
+      allowed: false,
+      reason: 'no',
+    }));
+    // The URL does not parse: the gate answers before it is read.
+    await handler(request('GET', '//['), res);
+    expect(log).toEqual([]);
+    expect(calls).toEqual([
+      ['writeHead', 403, { 'Content-Type': 'text/plain' }],
+      ['end', 'no'],
+    ]);
+  });
+
+  test('an allowed origin is echoed before the route runs', async () => {
+    const { res, calls } = recordResponse();
+    const gate: RequestGate = () => ({ allowed: true, origin: 'http://localhost:3000' });
+    await createRouter([], gate)(request('GET', '/'), res);
+    expect(calls).toContainEqual([
+      'setHeader',
+      'Access-Control-Allow-Origin',
+      'http://localhost:3000',
+    ]);
   });
 });
