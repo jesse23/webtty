@@ -23,7 +23,7 @@ Two related problems:
 ### Out of scope
 
 - `webtty://` custom URL scheme — requires a native app bundle (`Info.plist`). webtty is an npm CLI with no bundle. Documented as a future path in the [3rd Party Integration](#3rd-party-integration) section.
-- CLI changes — `webtty go <id>` is unchanged. Focus logic is entirely client-side.
+- CLI changes — `webtty go <id>` is unchanged.
 - SSE event stream — out of scope for this spec; the WebSocket already serves real-time output.
 
 ---
@@ -70,19 +70,19 @@ Vibe Island knows the **shell PID** of each agent process from its monitoring ho
 
 ### The gap for webtty
 
-webtty's current `GET /api/sessions` response is:
+Before this SPEC, webtty's `GET /api/sessions` response was:
 
 ```json
 [{ "id": "main", "createdAt": 1700000000000, "connected": true }]
 ```
 
-The PTY PID is never exposed. Vibe Island cannot map a shell PID to a webtty session, and therefore cannot construct the jump URL `http://127.0.0.1:PORT/s/<id>`.
+The PTY PID was not exposed. Vibe Island could not map a shell PID to a webtty session, and therefore could not construct the jump URL `http://127.0.0.1:PORT/s/<id>`.
 
-Both PTY backends already have the PID available:
+Both PTY backends have the PID available:
 - **node-pty**: `ptyProc.pid` (property on `IPty`)
 - **Bun**: `proc.pid` (property on `Bun.spawn` result)
 
-It just needs to be surfaced through `PtyProcess`, `Session`, and `sessionToJson`.
+It is surfaced through `PtyProcess`, `Session`, and `sessionToJson`.
 
 ### Port discovery
 
@@ -133,7 +133,7 @@ webtty is an npm CLI — no `Info.plist`, no bundle. A `webtty://` scheme would 
 **API response** (updated shape):
 
 ```json
-[{ "id": "main", "createdAt": 1700000000000, "connected": true, "pid": 12345 }]
+[{ "id": "main", "createdAt": 1700000000000, "baseDir": "/Users/me", "connected": true, "pid": 12345 }]
 ```
 
 `pid` is `null` if the PTY has not been spawned yet (session created but no WebSocket client has connected).
@@ -147,7 +147,7 @@ GET /p/<pid>
 ```
 
 1. Parse `<pid>` as integer; return 404 if not a valid positive integer
-2. Walk `sessionRegistry`, find the session where `session.pty?.pid === pid`
+2. `SessionStore.findByPid` finds the session where `session.pty?.pid === pid`
 3. If found: `302 Location: /s/<id>` — browser lands at the canonical session URL
 4. If not found: 404
 
@@ -159,13 +159,13 @@ open http://127.0.0.1:2346/p/12345
 
 ### 3rd Party Integration
 
-With the above three features in place, tools like Vibe Island can integrate with webtty with no changes on their side beyond recognising webtty as a target:
+With the two features above in place, tools like Vibe Island can integrate with webtty with no changes on their side beyond recognising webtty as a target:
 
 | Action | How |
 |--------|-----|
 | Discover running webtty | `GET http://127.0.0.1:2346/api/sessions` — 200 + JSON array means running |
-| List sessions with PIDs | Same endpoint — returns `[{ id, createdAt, connected, pid }]` |
-| Watch session output | WebSocket `ws://127.0.0.1:2346/ws/<id>?cols=80&rows=24` |
+| List sessions with PIDs | Same endpoint — returns `[{ id, createdAt, baseDir, connected, pid }]` |
+| Watch session output | WebSocket `ws://127.0.0.1:2346/ws/<id>/pty?cols=80&rows=24` |
 | Jump by session ID | `open http://127.0.0.1:2346/s/<id>` |
 | Jump by PTY PID | `open http://127.0.0.1:2346/p/<pid>` — server responds with `302 Location: /s/<id>` for the matching session |
 | Link from a web page | A link to `/s/<id>` or `/p/<pid>` works from any site. Reading the API from a page needs a localhost origin or an `allowedOrigins` entry ([ADR 071](../adrs/071.server.request-origin-checks.md)) |
