@@ -24,7 +24,7 @@ export const CORS = {
   'access-control-allow-origin': '*',
 };
 
-/** Headers of a `res.end(text)` reply with no Content-Type; Bun's node:http sends Content-Length: 0 on a 204 too. */
+/** Headers of a `res.end(text)` reply with no Content-Type, its framing as pinnedHeaders() writes it. */
 export const plain = (length: number) => ({ ...CORS, 'content-length': String(length) });
 
 /** Headers of a JSON reply whose body is `body`. */
@@ -40,6 +40,26 @@ export const NDJSON = {
   'content-type': 'application/x-ndjson',
   'transfer-encoding': 'chunked',
 };
+
+/**
+ * A reply's headers as the golden tests pin them. The per-connection ones are left out, and
+ * the framing is written one way: webtty sets neither Content-Length nor Transfer-Encoding,
+ * and for the same `writeHead()` + `end(text)` some HTTP runtimes send the length, others a
+ * chunked body, and a 204 may have neither. All become the `content-length` of the body's
+ * `size` in bytes. The NDJSON stream keeps its framing: it starts before its length is known,
+ * so every runtime has to chunk it.
+ */
+export function pinnedHeaders(
+  received: Iterable<[string, string]>,
+  size: number,
+): Record<string, string> {
+  const headers = Object.fromEntries(received);
+  for (const name of ['date', 'connection', 'keep-alive']) delete headers[name];
+  if (headers['content-type'] === NDJSON['content-type']) return headers;
+  delete headers['transfer-encoding'];
+  headers['content-length'] ??= String(size);
+  return headers;
+}
 
 /** The reply every unmatched route ends in. */
 export const NOT_FOUND: Reply = { status: 404, headers: plain(9), body: 'Not Found' };
@@ -115,14 +135,12 @@ export class RouteHarness {
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(config));
   }
 
-  /** Sends a request without following redirects; the reply's headers leave out Date. */
+  /** Sends a request without following redirects; the reply's headers go through pinnedHeaders(). */
   call = async (method: string, url: string, init: RequestInit = {}): Promise<Reply> => {
     const res = await fetch(`${this.live.base}${url}`, { method, redirect: 'manual', ...init });
-    const headers: Record<string, string> = {};
-    for (const [k, v] of res.headers) {
-      if (k !== 'date' && k !== 'connection' && k !== 'keep-alive') headers[k] = v;
-    }
-    return { status: res.status, headers, body: await res.text() };
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const headers = pinnedHeaders(res.headers, bytes.length);
+    return { status: res.status, headers, body: bytes.toString() };
   };
 
   /** POSTs `body` (an object is JSON-encoded, a string is sent as-is) with `contentType`. */

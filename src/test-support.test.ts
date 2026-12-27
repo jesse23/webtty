@@ -1,6 +1,7 @@
-// Self-tests of the server test harness, kept beside test-support/ because a
+// Self-tests of the server and route test harnesses, kept beside test-support/ because a
 // test-support folder holds no *.test.ts (ADR 064).
 import { describe, expect, test } from 'bun:test';
+import { NDJSON, pinnedHeaders } from './test-support/route-harness';
 import { waitForServer, waitForServerDown } from './test-support/server-harness';
 
 describe('server-harness', () => {
@@ -20,5 +21,20 @@ describe('server-harness', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe('route-harness', () => {
+  test('pinnedHeaders gives a sized, a chunked and an unframed reply the same content-length', () => {
+    const own: [string, string][] = [['location', '/s/main']];
+    const pinned = { location: '/s/main', 'content-length': '9' };
+    expect(pinnedHeaders([...own, ['content-length', '9']], 9)).toEqual(pinned);
+    expect(pinnedHeaders([...own, ['transfer-encoding', 'chunked']], 9)).toEqual(pinned);
+    expect(pinnedHeaders([...own, ['date', 'x'], ['connection', 'close']], 9)).toEqual(pinned);
+  });
+
+  test('pinnedHeaders keeps a length the server sent, and the framing of the NDJSON stream', () => {
+    expect(pinnedHeaders([['content-length', '5']], 9)).toEqual({ 'content-length': '5' });
+    expect(pinnedHeaders(Object.entries(NDJSON), 9)).toEqual(NDJSON);
   });
 });
