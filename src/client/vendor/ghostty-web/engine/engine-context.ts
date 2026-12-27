@@ -15,7 +15,7 @@ export type SlotSpec<K extends string> = Record<K, readonly [number, number]>;
 /**
  * The slots the context itself uses: the terminal info multi-get, the viewport scroll
  * struct, and the out-parameters and small structs every binding shares (one word, a
- * GhosttyMode and a GhosttyString).
+ * GhosttyMode, a GhosttyString and a write's stop).
  */
 function contextSlots(L: OfficialLayout) {
   return {
@@ -30,6 +30,7 @@ function contextSlots(L: OfficialLayout) {
     u8: [8, 8],
     mode: [L.mode.size, 8],
     str: [L.string.size, 8],
+    writeStop: [L.writeStop.size, 8],
   } as const;
 }
 

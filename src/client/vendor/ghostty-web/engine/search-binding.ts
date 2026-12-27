@@ -94,10 +94,13 @@ export class SearchBinding {
 
   /** Selects the next (older) or previous match; false without a search. */
   searchSelect(direction: 'next' | 'previous'): boolean {
-    const S = this.ctx.L.search;
+    const ex = this.ctx.ex;
     if (!this.search) return false;
-    const option = direction === 'next' ? S.SELECT_NEXT : S.SELECT_PREV;
-    return this.ctx.ex.ghostty_search_set(this.search, option, 0) === 0;
+    const rc =
+      direction === 'next'
+        ? ex.ghostty_search_select_next(this.search)
+        : ex.ghostty_search_select_prev(this.search);
+    return rc === 0;
   }
 
   /** The match count and the selected match's index. */
@@ -127,7 +130,6 @@ export class SearchBinding {
   searchMatches(): Int32Array {
     const { ex, at, L } = this.ctx;
     const S = L.search;
-    const Sel = L.selection;
     if (!this.search) return new Int32Array(0);
     // Matches are read where they are, before anything changes the terminal; the
     // buffer is grown to the count Ghostty reports, then read again.
@@ -136,9 +138,6 @@ export class SearchBinding {
       dv.setUint32(at.searchBuf + S.ptr, this.matchBuf, true);
       dv.setUint32(at.searchBuf + S.cap, this.matchCap, true);
       dv.setUint32(at.searchBuf + S.len, 0, true);
-      for (let i = 0; i < this.matchCap; i++) {
-        dv.setUint32(this.matchBuf + i * Sel.size + Sel.sizeField, Sel.size, true);
-      }
       const rc = ex.ghostty_search_get(this.search, S.MATCHES, at.searchBuf);
       const len = this.ctx.dv().getUint32(at.searchBuf + S.len, true);
       if (rc === L.result.OUT_OF_SPACE && attempt === 0) {

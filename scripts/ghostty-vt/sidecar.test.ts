@@ -8,7 +8,8 @@ import { createMinisignSigner } from './test-support/minisign-signer';
 
 const signer = createMinisignSigner();
 const BYTES = new TextEncoder().encode('not really wasm');
-const COMMENT = `timestamp:1\tfile:${WASM_FILE}\thashed`;
+const SIGNED_FILE = 'ghostty-vt-1.2.3-small.wasm';
+const COMMENT = `timestamp:1\tfile:${SIGNED_FILE}\thashed`;
 
 function pin(
   overrides: Partial<Sidecar> = {},
@@ -20,6 +21,7 @@ function pin(
     license: new TextEncoder().encode('MIT License\n'),
     sidecar: {
       file: WASM_FILE,
+      signedFile: SIGNED_FILE,
       size: BYTES.byteLength,
       sha256: sha256(BYTES),
       minisig: `${WASM_FILE}.minisig`,
@@ -65,7 +67,7 @@ describe('verifyPinned', () => {
     writePin(dir, pin());
     const { sidecar, sig } = verifyPinned(dir, signer.publicKey);
     expect(sidecar.sha256).toBe(sha256(BYTES));
-    expect(sig.file).toBe(WASM_FILE);
+    expect(sig.file).toBe(SIGNED_FILE);
   });
 
   test.each([
@@ -78,7 +80,7 @@ describe('verifyPinned', () => {
     [
       'a signature for another file',
       pin({}, signer.sign(BYTES, 'timestamp:1\tfile:other.wasm')),
-      `signature is for other.wasm, not ${WASM_FILE}`,
+      `signature is for other.wasm, not ${SIGNED_FILE}`,
     ],
     [
       'a signature over other bytes',

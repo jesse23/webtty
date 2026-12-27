@@ -69,7 +69,7 @@ export const PURE_MODULES: readonly string[] = [
   'src/client/layout/edge-rects.ts',
   'src/client/layout/fit-insets.ts',
   'src/client/vendor/ghostty-web/core/terminal-geometry.ts',
-  'src/client/vendor/ghostty-web/engine/kitty-keyboard-reply.ts',
+  'src/client/vendor/ghostty-web/engine/key-protocol-reply.ts',
   'src/client/vendor/ghostty-web/engine/ris-scan.ts',
   'src/client/vendor/ghostty-web/engine/text-mime.ts',
   'src/client/vendor/ghostty-web/engine/vt-layout.ts',

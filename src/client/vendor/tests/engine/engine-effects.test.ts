@@ -66,12 +66,15 @@ describe('official engine: effects and replies', () => {
     t.free();
   });
 
-  test('does not answer the kitty keyboard query', () => {
+  test('does not answer the kitty keyboard and modifyOtherKeys queries', () => {
     // Keys are never encoded with the kitty flags, so the protocol must not look on.
     const t = term();
     t.write('\x1b[?u');
     expect(t.readResponse()).toBeNull();
     t.write('\x1b[>31u\x1b[?u');
+    expect(t.readResponse()).toBeNull();
+    // Nor does xterm's modifyOtherKeys, which programs such as vim ask about.
+    t.write('\x1b[?4m\x1b[>4;2m\x1b[?4m');
     expect(t.readResponse()).toBeNull();
     // Replies around it still arrive, in order.
     t.write('\x1b[c\x1b[?u\x1b[5n');

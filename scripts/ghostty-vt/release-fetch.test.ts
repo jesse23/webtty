@@ -2,9 +2,10 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { VENDOR_DIR } from '../update-ghostty-vt';
-import { fetchRelease, type ReleaseFetchDeps, releaseFetchDeps, tipCommit } from './release-fetch';
+import { sha256 } from './minisign';
+import { fetchRelease, type ReleaseFetchDeps, releaseFetchDeps } from './release-fetch';
 import { GHOSTTY_MINISIGN_PUBKEY, type Sidecar, WASM_FILE } from './sidecar';
-import { type FakeRelease, fakeReleaseFetch } from './test-support/fake-release';
+import { type FakeRelease, fakeReleaseFetch, releaseFolder } from './test-support/fake-release';
 import { createMinisignSigner } from './test-support/minisign-signer';
 import { tinyWasm } from './test-support/tiny-wasm';
 
@@ -14,13 +15,15 @@ const SIDECAR = JSON.parse(SIDECAR_TEXT) as Sidecar;
 const WASM = new Uint8Array(fs.readFileSync(path.join(VENDOR_DIR, WASM_FILE)));
 const MINISIG = fs.readFileSync(path.join(VENDOR_DIR, `${WASM_FILE}.minisig`), 'utf8');
 const LICENSE = fs.readFileSync(path.join(VENDOR_DIR, 'LICENSE'), 'utf8');
-const COMMIT = SIDECAR.commit;
-const OTHER = 'f'.repeat(40);
+const { version: VERSION, commit: COMMIT, signedFile: FILE } = SIDECAR;
+const FOLDER = releaseFolder(VERSION);
 
 const release = (overrides: Partial<FakeRelease> = {}): FakeRelease => ({
+  version: VERSION,
   commit: COMMIT,
   wasm: WASM,
   minisig: MINISIG,
+  sums: `beef  other.wasm\n${SIDECAR.sha256}  ${FILE}\n`,
   license: LICENSE,
   commitDate: SIDECAR.commitDate,
   ...overrides,
@@ -37,134 +40,94 @@ function depsFor(served: FakeRelease, overrides: Partial<ReleaseFetchDeps> = {})
   return { deps, requests: fake.requests };
 }
 
+/** A release of `wasm` signed by a test key as `name`, and the deps that trust that key. */
+function signedBy(wasm: Uint8Array<ArrayBuffer>, name: string, version = VERSION) {
+  const signer = createMinisignSigner();
+  const sums = `${sha256(wasm)}  ghostty-vt-${version}-small.wasm\n`;
+  const minisig = signer.sign(wasm, `file:${name}`);
+  return depsFor(release({ version, wasm, sums, minisig }), { publicKey: signer.publicKey }).deps;
+}
+
 describe('fetchRelease', () => {
   test('rebuilds the committed sidecar from the same release', async () => {
     const { deps } = depsFor(release());
-    const pin = await fetchRelease(COMMIT, deps);
+    const pin = await fetchRelease(VERSION, deps);
     expect(`${JSON.stringify(pin.sidecar, null, 2)}\n`).toBe(SIDECAR_TEXT);
     expect(pin.bytes).toEqual(WASM);
     expect(pin.minisig).toBe(MINISIG);
     expect(new TextDecoder().decode(pin.license)).toBe(LICENSE);
   });
 
-  test('checks tip before and after the downloads, then the release and the commit', async () => {
+  test('gets the release files, then the tag commit and its licence', async () => {
     const { deps, requests } = depsFor(release());
-    await fetchRelease(COMMIT, deps);
-    const api = 'https://api.github.com/repos/ghostty-org/ghostty/';
-    const tip = 'https://github.com/ghostty-org/ghostty/releases/download/tip/';
+    await fetchRelease(VERSION, deps);
     expect(requests.map((r) => r.url)).toEqual([
-      `${api}git/ref/tags/tip`,
-      `https://tip.files.ghostty.org/${COMMIT}/${WASM_FILE}`,
-      `${tip}${WASM_FILE}`,
-      `${tip}${WASM_FILE}.minisig`,
+      `${FOLDER}${FILE}`,
+      `${FOLDER}${FILE}.minisig`,
+      `${FOLDER}SHA256SUMS`,
+      `https://api.github.com/repos/ghostty-org/ghostty/commits/vt-${VERSION}`,
       `https://raw.githubusercontent.com/ghostty-org/ghostty/${COMMIT}/LICENSE`,
-      `${api}git/ref/tags/tip`,
-      `${api}releases/tags/tip`,
-      `${api}commits/${COMMIT}`,
     ]);
-    expect(requests[1]?.init).toEqual({ redirect: 'follow' });
-    expect(requests[0]?.init).toEqual({ headers: { accept: 'application/vnd.github+json' } });
+    expect(requests[3]?.init).toEqual({ headers: { accept: 'application/vnd.github+json' } });
   });
 
   test('sends the GitHub token to the API only', async () => {
     const { deps, requests } = depsFor(release(), { token: 'secret' });
-    await fetchRelease(COMMIT, deps);
-    const headers = requests[0]?.init?.headers as Record<string, string>;
-    expect(headers.authorization).toBe('Bearer secret');
-    expect(requests[1]?.init).toEqual({ redirect: 'follow' });
-  });
-
-  test('accepts a matching asset digest and leaves out a commit date it cannot get', async () => {
-    const { deps } = depsFor(
-      release({ digest: `sha256:${SIDECAR.sha256}`, commitDate: undefined }),
-    );
-    const pin = await fetchRelease(COMMIT, deps);
-    expect(pin.sidecar.commitDate).toBeUndefined();
+    await fetchRelease(VERSION, deps);
+    const withToken = requests.filter((r) => JSON.stringify(r.init).includes('secret'));
+    expect(withToken).toEqual([requests[3] as (typeof requests)[number]]);
   });
 
   test.each<[string, string, Partial<FakeRelease>, string]>([
-    ['a short sha', 'abc', {}, '--commit needs a full 40-character sha'],
+    ['a tag name', 'vt-1.1.0', {}, '--version needs a release, as in 1.1.0'],
+    ['a prerelease', '1.2.0-rc1', {}, '--version needs a release, as in 1.1.0'],
+    ['a sum that differs', VERSION, { sums: `beef  ${FILE}\n` }, 'SHA256SUMS has no'],
     [
-      'a commit that is not tip',
-      COMMIT,
-      { tips: [OTHER] },
-      `${COMMIT} is not the current tip (${OTHER})`,
-    ],
-    [
-      'tip moving during the download',
-      COMMIT,
-      { tips: [COMMIT, OTHER] },
-      `tip moved to ${OTHER} during the download; rerun`,
-    ],
-    [
-      'a GitHub asset with other bytes',
-      COMMIT,
-      { tipWasm: new Uint8Array([1]) },
-      'GitHub tip asset sha256',
-    ],
-    [
-      'a GitHub asset digest that differs',
-      COMMIT,
-      { digest: 'sha256:beef' },
-      `GitHub asset digest beef != ${SIDECAR.sha256}`,
+      'a sum of another file',
+      VERSION,
+      { sums: `${SIDECAR.sha256}  x${FILE}\n` },
+      'SHA256SUMS has no',
     ],
     [
       'a failed download',
-      COMMIT,
-      { failing: { [`https://tip.files.ghostty.org/${COMMIT}/${WASM_FILE}`]: 404 } },
-      `GET https://tip.files.ghostty.org/${COMMIT}/${WASM_FILE}: 404`,
+      VERSION,
+      { failing: { [`${FOLDER}${FILE}`]: 404 } },
+      `GET ${FOLDER}${FILE}: 404`,
     ],
     [
       'a failed API call',
-      COMMIT,
-      { failing: { 'https://api.github.com/repos/ghostty-org/ghostty/git/ref/tags/tip': 403 } },
-      'GitHub API git/ref/tags/tip: 403',
+      VERSION,
+      {
+        failing: {
+          [`https://api.github.com/repos/ghostty-org/ghostty/commits/vt-${VERSION}`]: 403,
+        },
+      },
+      `GitHub API commits/vt-${VERSION}: 403`,
     ],
     [
       'a signature by another key',
-      COMMIT,
-      { minisig: createMinisignSigner().sign(WASM, 'file:ghostty-vt-small.wasm') },
+      VERSION,
+      { minisig: createMinisignSigner().sign(WASM, `file:${FILE}`) },
       'minisign: signed by key',
     ],
-  ])('rejects %s', async (_name, commit, overrides, message) => {
+  ])('rejects %s', async (_name, version, overrides, message) => {
     const { deps } = depsFor(release(overrides));
-    await expect(fetchRelease(commit, deps)).rejects.toThrow(message);
+    await expect(fetchRelease(version, deps)).rejects.toThrow(message);
   });
 
-  test('rejects a signature for another file name', async () => {
-    const signer = createMinisignSigner();
-    const { deps } = depsFor(release({ minisig: signer.sign(WASM, 'file:other.wasm') }), {
-      publicKey: signer.publicKey,
-    });
-    await expect(fetchRelease(COMMIT, deps)).rejects.toThrow(
-      `signature is for other.wasm, not ${WASM_FILE}`,
+  test('rejects another release under this name: by its signed name, and by its build', async () => {
+    const old = signedBy(WASM, FILE, '9.9.9');
+    await expect(fetchRelease('9.9.9', old)).rejects.toThrow(
+      `signature is for ${FILE}, not ghostty-vt-9.9.9-small.wasm`,
     );
+    const renamed = signedBy(WASM, 'ghostty-vt-9.9.9-small.wasm', '9.9.9');
+    await expect(fetchRelease('9.9.9', renamed)).rejects.toThrow(`reports version ${VERSION}`);
   });
 
   test('rejects a build that is not ReleaseSmall', async () => {
-    const signer = createMinisignSigner();
-    const wasm = tinyWasm(0);
-    const { deps } = depsFor(release({ wasm, minisig: signer.sign(wasm, `file:${WASM_FILE}`) }), {
-      publicKey: signer.publicKey,
-    });
-    await expect(fetchRelease(COMMIT, deps)).rejects.toThrow(
-      `${WASM_FILE} is Debug, not ReleaseSmall`,
+    await expect(fetchRelease(VERSION, signedBy(tinyWasm(0), FILE))).rejects.toThrow(
+      `${FILE} is Debug, not ReleaseSmall`,
     );
-  });
-});
-
-describe('tipCommit', () => {
-  test('reads a lightweight tag', async () => {
-    expect(await tipCommit(depsFor(release()).deps)).toBe(COMMIT);
-  });
-
-  test('follows an annotated tag to its commit', async () => {
-    const { deps, requests } = depsFor(release({ annotated: true }));
-    expect(await tipCommit(deps)).toBe(COMMIT);
-    expect(requests.map((r) => r.url.split('/repos/ghostty-org/ghostty/')[1])).toEqual([
-      'git/ref/tags/tip',
-      `git/tags/tag-${COMMIT}`,
-    ]);
   });
 });
 

@@ -12,14 +12,19 @@ export const REQUIRED_EXPORTS = [
   'ghostty_terminal_new',
   'ghostty_terminal_free',
   'ghostty_terminal_vt_write',
+  'ghostty_terminal_vt_write_until',
   'ghostty_terminal_resize',
   'ghostty_terminal_scroll_viewport',
   'ghostty_render_state_new',
   'ghostty_render_state_update',
   'ghostty_key_encoder_encode',
+  'ghostty_key_encoder_set',
+  'ghostty_mouse_encoder_set',
+  'ghostty_formatter_terminal_new',
+  'ghostty_search_select_next',
 ];
 
-/** What `ghostty_build_info` reports; the wasm does not record its commit. */
+/** What `ghostty_build_info` reports. */
 export interface WasmBuildInfo {
   version: string;
   versionBuild: string;

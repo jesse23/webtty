@@ -32,19 +32,28 @@ export class VtWriter {
     return consumed;
   }
 
-  /** vt_write, or vt_write_until_ground: the bytes consumed, null if ground was not reached. */
+  /** vt_write, or vt_write_until ground: the bytes consumed, null if ground was not reached. */
   private vtWrite(bytes: Uint8Array, untilGround: boolean): number | null {
     // The view's offset is kept: a write leaves Ghostty's viewport at the bottom (a pin is
     // released after it, ADR 066), and the renderer repaints what the write changed.
     const { ex, at, L } = this.ctx;
     let consumed: number | null = bytes.length;
-    // until_ground takes NULL for no bytes, and then only says whether it is at ground
+    // write_until takes NULL for no bytes, and then only says whether it is at ground
     const ptr = bytes.length > 0 ? ex.ghostty_wasm_alloc(bytes.length) : 0;
     if (bytes.length > 0 && !ptr) throw new Error('libghostty-vt: out of memory');
     if (ptr) this.ctx.u8().set(bytes, ptr);
     if (untilGround) {
-      const rc = ex.ghostty_terminal_vt_write_until_ground(this.ctx.term, ptr, bytes.length, at.u32);
-      consumed = rc === L.result.SUCCESS ? this.ctx.dv().getUint32(at.u32, true) : null;
+      const W = L.writeStop;
+      this.ctx.dv().setUint32(at.writeStop + W.sizeField, W.size, true);
+      const rc = ex.ghostty_terminal_vt_write_until(
+        this.ctx.term,
+        ptr,
+        bytes.length,
+        W.GROUND,
+        at.writeStop
+      );
+      consumed =
+        rc === L.result.SUCCESS ? this.ctx.dv().getUint32(at.writeStop + W.consumed, true) : null;
     } else if (ptr) {
       ex.ghostty_terminal_vt_write(this.ctx.term, ptr, bytes.length);
     }

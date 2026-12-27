@@ -1,15 +1,10 @@
-// Fetches a libghostty-vt pin from Ghostty's release channels and verifies it, with
-// `fetch` injected so it runs on fakes in tests (service, ADR 041, ADR 042, ADR 059).
+// Fetches a libghostty-vt pin from Ghostty's stable releases and verifies it, with `fetch`
+// injected so it runs on fakes in tests (service, ADR 041, ADR 059, ADR 077).
 //
-// Where Ghostty publishes the wasm (.github/workflows/release-tip.yml, build-lib-vt-wasm):
-// - tip.files.ghostty.org/<sha>/ghostty-vt-small.wasm: per commit, unsigned.
-// - The GitHub `tip` prerelease: the current tip's wasm and .minisig, overwritten by every
-//   tip build. A signature can only be captured while the pinned commit is `tip`.
-//
-// The wasm does not record its commit (`ghostty_build_info` reports 0.1.0-dev), so the
-// binding to <sha> is: `tip` points at <sha> before and after the download, and the GitHub
-// asset has the same sha256 as the commit-addressed one. The signature by Ghostty's release
-// key (PACKAGING.md) says Ghostty's CI built those bytes. Both are recorded in the sidecar.
+// A release X.Y.Z is the git tag `vt-X.Y.Z` and a folder at release.files.ghostty.org with
+// the signed wasm and SHA256SUMS. The wasm reports its own version, and the signature by
+// Ghostty's release key (PACKAGING.md) covers the versioned file name, so an older signed
+// build cannot stand in for the one asked for.
 
 import { inspectWasm } from './inspect-wasm';
 import { sha256, verifyMinisign } from './minisign';
@@ -23,10 +18,8 @@ import {
 
 /** Ghostty's GitHub repository, for the API and raw file URLs. */
 export const REPO = 'ghostty-org/ghostty';
-/** The per-commit, unsigned wasm host. */
-export const R2 = 'https://tip.files.ghostty.org';
-/** The GitHub `tip` prerelease's download folder. */
-export const GH_TIP = `https://github.com/${REPO}/releases/download/tip`;
+/** The host of Ghostty's release files. */
+export const RELEASES = 'https://release.files.ghostty.org/libghostty-vt';
 
 /** The part of `fetch` the release fetch uses, so a fake needs no more. */
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
@@ -52,8 +45,9 @@ export function releaseFetchDeps(overrides: Partial<ReleaseFetchDeps> = {}): Rel
   };
 }
 
-interface GitRef {
-  object: { type: string; sha: string };
+/** The release's name for the ReleaseSmall wasm of `version`. */
+export function releaseFile(version: string): string {
+  return `ghostty-vt-${version}-small.wasm`;
 }
 
 async function get(url: string, deps: ReleaseFetchDeps): Promise<Uint8Array<ArrayBuffer>> {
@@ -70,80 +64,64 @@ async function gh<T>(apiPath: string, deps: ReleaseFetchDeps): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** The commit the `tip` tag points at, through an annotated tag if it is one. */
-export async function tipCommit(deps: ReleaseFetchDeps): Promise<string> {
-  const ref = await gh<GitRef>('git/ref/tags/tip', deps);
-  if (ref.object.type === 'commit') return ref.object.sha;
-  return (await gh<GitRef>(`git/tags/${ref.object.sha}`, deps)).object.sha;
-}
-
-/** The downloads of one pin, taken while `tip` is `commit` before and after. */
-interface Downloads {
-  url: string;
-  bytes: Uint8Array<ArrayBuffer>;
-  hash: string;
-  minisig: string;
-  license: Uint8Array<ArrayBuffer>;
-}
-
-async function downloadAtTip(commit: string, deps: ReleaseFetchDeps): Promise<Downloads> {
-  const tipBefore = await tipCommit(deps);
-  if (tipBefore !== commit) {
-    throw new Error(
-      `${commit} is not the current tip (${tipBefore}); its .minisig is only published while it is tip`,
-    );
-  }
-  const url = `${R2}/${commit}/${WASM_FILE}`;
+/**
+ * Fetches the wasm of the stable release `version`, checks it against the release's
+ * SHA256SUMS, its signature and its build info, and returns the pin with its sidecar.
+ *
+ * @throws If `version` is not X.Y.Z or any check fails.
+ */
+export async function fetchRelease(
+  version: string,
+  deps: ReleaseFetchDeps,
+): Promise<PinnedRelease> {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('--version needs a release, as in 1.1.0');
+  const file = releaseFile(version);
+  const url = `${RELEASES}/${version}/${file}`;
   const bytes = await get(url, deps);
   const hash = sha256(bytes);
-  const ghBytes = await get(`${GH_TIP}/${WASM_FILE}`, deps);
-  const minisig = new TextDecoder().decode(await get(`${GH_TIP}/${WASM_FILE}.minisig`, deps));
-  const license = await get(`https://raw.githubusercontent.com/${REPO}/${commit}/LICENSE`, deps);
-  const tipAfter = await tipCommit(deps);
-  if (tipAfter !== commit) throw new Error(`tip moved to ${tipAfter} during the download; rerun`);
-  if (sha256(ghBytes) !== hash) {
-    throw new Error(`GitHub tip asset sha256 ${sha256(ghBytes)} != ${url} ${hash}; rerun later`);
-  }
-  const release = await gh<{ assets?: { name: string; digest?: string }[] }>(
-    'releases/tags/tip',
-    deps,
-  );
-  const digest = release.assets?.find((a) => a.name === WASM_FILE)?.digest?.replace(/^sha256:/, '');
-  if (digest && digest !== hash) throw new Error(`GitHub asset digest ${digest} != ${hash}`);
-  return { url, bytes, hash, minisig, license };
-}
+  const minisig = new TextDecoder().decode(await get(`${url}.minisig`, deps));
+  const sums = new TextDecoder().decode(await get(`${RELEASES}/${version}/SHA256SUMS`, deps));
+  if (
+    !sums.split('\n').some(
+      (line) =>
+        line
+          .split(/\s+\*?/)
+          .join(' ')
+          .trim() === `${hash} ${file}`,
+    )
+  )
+    throw new Error(`SHA256SUMS has no ${hash} for ${file}`);
 
-/**
- * Fetches the wasm of Ghostty `commit` while it is `tip`, checks it against the GitHub
- * asset, its signature and its build info, and returns the pin with its sidecar.
- *
- * @throws If `commit` is not a full sha, is not tip, or any check fails.
- */
-export async function fetchRelease(commit: string, deps: ReleaseFetchDeps): Promise<PinnedRelease> {
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('--commit needs a full 40-character sha');
-  const { url, bytes, hash, minisig, license } = await downloadAtTip(commit, deps);
   const sig = verifyMinisign(bytes, minisig, deps.publicKey);
-  if (sig.file !== WASM_FILE) throw new Error(`signature is for ${sig.file}, not ${WASM_FILE}`);
+  if (sig.file !== file) throw new Error(`signature is for ${sig.file}, not ${file}`);
   const wasm = await inspectWasm(bytes);
   if (wasm.buildInfo.optimize !== 'ReleaseSmall') {
-    throw new Error(`${WASM_FILE} is ${wasm.buildInfo.optimize}, not ReleaseSmall`);
+    throw new Error(`${file} is ${wasm.buildInfo.optimize}, not ReleaseSmall`);
   }
-  const commitInfo = await gh<{ commit?: { committer?: { date?: string } } }>(
-    `commits/${commit}`,
-    deps,
-  ).catch(() => undefined);
+  if (wasm.buildInfo.version !== version) {
+    throw new Error(`${file} reports version ${wasm.buildInfo.version}`);
+  }
+
+  // The commits API follows an annotated tag to its commit
+  const { sha: commit, commit: info } = await gh<{
+    sha: string;
+    commit: { committer: { date: string } };
+  }>(`commits/vt-${version}`, deps);
+  const license = await get(`https://raw.githubusercontent.com/${REPO}/${commit}/LICENSE`, deps);
 
   const sidecar: Sidecar = {
     repo: `https://github.com/${REPO}`,
+    version,
     commit,
-    commitDate: commitInfo?.commit?.committer?.date,
+    commitDate: info.committer.date,
     url,
     file: WASM_FILE,
+    signedFile: file,
     variant: 'ReleaseSmall',
     size: bytes.byteLength,
     sha256: hash,
     minisig: `${WASM_FILE}.minisig`,
-    minisigSource: `${GH_TIP}/${WASM_FILE}.minisig (tip == ${commit})`,
+    minisigSource: `${url}.minisig`,
     publicKey: deps.publicKey,
     signature: {
       keyId: sig.keyId,

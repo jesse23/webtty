@@ -29,7 +29,7 @@ const ANSWERED = [
   `\x1b]4;1;?;2;?${ST}`,
   `\x1b]21;foreground=?${ST}`,
   `\x1b]5522;type=read;${ST}`,
-  `\x1b_25a1;s${ST}`,
+  '\x1b[?15n',
 ];
 
 /** Sequences that look like a query but set or draw something. */

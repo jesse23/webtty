@@ -1,6 +1,6 @@
 # Release Process
 
-**Last Updated**: 2026-12-27 (one Bun version everywhere; semantic-release 26 on Node 26)
+**Last Updated**: 2026-12-27 (weekly libghostty-vt check, ADR 077; one Bun version everywhere; semantic-release 26 on Node 26)
 
 ## Overview
 
@@ -97,6 +97,10 @@ jobs:
         if: always()
         run: bun scripts/clean-pkg-scripts.ts restore
 ```
+
+### Engine Check Workflow (`.github/workflows/libghostty-vt.yml`)
+
+Runs every Monday, and by hand (`workflow_dispatch`). It compares the pinned libghostty-vt with Ghostty's stable release tags and opens one issue, "Upgrade libghostty-vt to X.Y.Z", when there is a newer one. Closing the issue skips that version. It changes no code and publishes nothing; its token can only read the repository and write issues. See [ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md).
 
 ### Bun Version
 

@@ -45,7 +45,8 @@ describe('a scrolled-back view during output', () => {
     term.scrollToLine(40);
     const text = topRow(term);
     const lengths = [term.getScrollbackLength()];
-    for (let i = 0; i < 12; i++) {
+    // 1,000 lines: more would put the view's own rows past the limit
+    for (let i = 0; i < 10; i++) {
       lines(term, 100);
       lengths.push(term.getScrollbackLength());
       expect(topRow(term)).toBe(text);

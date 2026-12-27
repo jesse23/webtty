@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27 (`sessions/answering-tab.ts` and `query-filter.ts`, ADR 076; `http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
+**Last Updated:** 2026-12-27 (`scripts/ghostty-vt/new-release.ts` and `engine/key-protocol-reply.ts`, ADR 077; `sessions/answering-tab.ts` and `query-filter.ts`, ADR 076; `http/request-policy.ts`, `http/request-gate.ts` and `config/origins.ts`, ADR 071; `sessions/kitty-stripper.ts`, `image-moves.ts` and `scrollback-trim.ts`, ADR 072; `pty/shell-integration.ts` and its scripts, ADR 074; `engine/vt-writer.ts`, `engine/ris-scan.ts` and `render/app-colors.ts`, ADR 073; kitty Unicode placeholder modules, ADR 075)
 
 ---
 
@@ -198,8 +198,8 @@ scripts/
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
-  update-ghostty-vt.ts          CLI only (--commit, --verify)
-  ghostty-vt/                   minisign.ts, sidecar.ts, inspect-wasm.ts, release-fetch.ts (fetch injected), each with its test
+  update-ghostty-vt.ts          CLI only (--version, --verify, --check)
+  ghostty-vt/                   minisign.ts, sidecar.ts, inspect-wasm.ts, release-fetch.ts, new-release.ts (fetch injected), each with its test
     test-support/               minisign-signer.ts (a throwaway key), tiny-wasm.ts (the required exports), fake-release.ts (fake fetch)
 ```
 
@@ -225,7 +225,7 @@ ghostty-web/
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
-    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  kitty-keyboard-reply.ts
+    engine-config.ts (applyConfig, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
     dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts

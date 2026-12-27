@@ -18,10 +18,14 @@ export const LICENSE_NOTE =
 /** The JSON sidecar written next to the wasm. */
 export interface Sidecar {
   repo: string;
+  /** The stable release, as in `1.1.0` (tag `vt-1.1.0`). */
+  version: string;
   commit: string;
-  commitDate?: string;
+  commitDate: string;
   url: string;
   file: string;
+  /** The release's own name for the wasm, which the signature covers. */
+  signedFile: string;
   variant: 'ReleaseSmall';
   size: number;
   sha256: string;
@@ -72,8 +76,8 @@ export function verifyPinned(
     fs.readFileSync(path.join(dir, sidecar.minisig), 'utf8'),
     publicKey,
   );
-  if (sig.file !== sidecar.file)
-    throw new Error(`signature is for ${sig.file}, not ${sidecar.file}`);
+  if (sig.file !== sidecar.signedFile)
+    throw new Error(`signature is for ${sig.file}, not ${sidecar.signedFile}`);
   return { sidecar, sig };
 }
 

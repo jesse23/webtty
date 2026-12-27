@@ -11,7 +11,9 @@ import type { VtLayout } from './vt-layout';
 export function resolveOfficialLayout(layout: VtLayout) {
   const opt = (k: string) => layout.value('GhosttyTerminalOption', k);
   const tdata = (k: string) => layout.value('GhosttyTerminalData', k);
+  const fopt = (k: string) => layout.value('GhosttyFormatterOption', k);
   const cellBits = layout.type('GhosttyCell').bits;
+  const styleBits = layout.type('GhosttyStyleFlags').bits;
   const cp = layout.armBits('GhosttyCell', 'content', 'CODEPOINT');
   const cpg = layout.armBits('GhosttyCell', 'content', 'CODEPOINT_GRAPHEME');
   const pal = layout.armBits('GhosttyCell', 'content', 'BG_COLOR_PALETTE');
@@ -42,9 +44,9 @@ export function resolveOfficialLayout(layout: VtLayout) {
       DESKTOP_NOTIFICATION: opt('DESKTOP_NOTIFICATION'),
     },
     defaultCursorStyle: {
-      bar: layout.value('GhosttyTerminalCursorStyle', 'BAR'),
-      block: layout.value('GhosttyTerminalCursorStyle', 'BLOCK'),
-      underline: layout.value('GhosttyTerminalCursorStyle', 'UNDERLINE'),
+      bar: layout.value('GhosttyCursorStyle', 'BAR'),
+      block: layout.value('GhosttyCursorStyle', 'BLOCK'),
+      underline: layout.value('GhosttyCursorStyle', 'UNDERLINE'),
     } satisfies Record<RenderStateCursor['style'], number>,
     tdata: {
       CURSOR_X: tdata('CURSOR_X'),
@@ -114,18 +116,18 @@ export function resolveOfficialLayout(layout: VtLayout) {
     },
     style: {
       size: layout.size('GhosttyStyle'),
-      sizeField: layout.offset('GhosttyStyle', 'size'),
       fg: layout.offset('GhosttyStyle', 'fg_color'),
       bg: layout.offset('GhosttyStyle', 'bg_color'),
-    underlineColor: layout.offset('GhosttyStyle', 'underline_color'),
-      bold: layout.offset('GhosttyStyle', 'bold'),
-      italic: layout.offset('GhosttyStyle', 'italic'),
-      faint: layout.offset('GhosttyStyle', 'faint'),
-      blink: layout.offset('GhosttyStyle', 'blink'),
-      inverse: layout.offset('GhosttyStyle', 'inverse'),
-      invisible: layout.offset('GhosttyStyle', 'invisible'),
-      strikethrough: layout.offset('GhosttyStyle', 'strikethrough'),
-      underline: layout.offset('GhosttyStyle', 'underline'),
+      underlineColor: layout.offset('GhosttyStyle', 'underline_color'),
+      flags: layout.offset('GhosttyStyle', 'flags'),
+      bold: layout.bitField(styleBits, 'bold'),
+      italic: layout.bitField(styleBits, 'italic'),
+      faint: layout.bitField(styleBits, 'faint'),
+      blink: layout.bitField(styleBits, 'blink'),
+      inverse: layout.bitField(styleBits, 'inverse'),
+      invisible: layout.bitField(styleBits, 'invisible'),
+      strikethrough: layout.bitField(styleBits, 'strikethrough'),
+      underline: layout.bitField(styleBits, 'underline'),
     },
     cursor: {
       size: layout.size('GhosttyRenderStateCursor'),
@@ -135,9 +137,9 @@ export function resolveOfficialLayout(layout: VtLayout) {
       visualStyle: layout.offset('GhosttyRenderStateCursor', 'visual_style'),
     },
     cursorStyle: {
-      BAR: layout.value('GhosttyRenderStateCursorVisualStyle', 'BAR'),
-      BLOCK: layout.value('GhosttyRenderStateCursorVisualStyle', 'BLOCK'),
-      UNDERLINE: layout.value('GhosttyRenderStateCursorVisualStyle', 'UNDERLINE'),
+      BAR: layout.value('GhosttyCursorStyle', 'BAR'),
+      BLOCK: layout.value('GhosttyCursorStyle', 'BLOCK'),
+      UNDERLINE: layout.value('GhosttyCursorStyle', 'UNDERLINE'),
     },
     colors: {
       size: layout.size('GhosttyRenderStateColors'),
@@ -182,11 +184,9 @@ export function resolveOfficialLayout(layout: VtLayout) {
     },
     gridRef: {
       size: layout.size('GhosttyGridRef'),
-      sizeField: layout.offset('GhosttyGridRef', 'size'),
     },
     selection: {
       size: layout.size('GhosttySelection'),
-      sizeField: layout.offset('GhosttySelection', 'size'),
       start: layout.offset('GhosttySelection', 'start'),
       end: layout.offset('GhosttySelection', 'end'),
       word: {
@@ -199,15 +199,25 @@ export function resolveOfficialLayout(layout: VtLayout) {
         sizeField: layout.offset('GhosttyTerminalSelectLineOptions', 'size'),
         ref: layout.offset('GhosttyTerminalSelectLineOptions', 'ref'),
       },
-      format: {
-        size: layout.size('GhosttyTerminalSelectionFormatOptions'),
-        sizeField: layout.offset('GhosttyTerminalSelectionFormatOptions', 'size'),
-        emit: layout.offset('GhosttyTerminalSelectionFormatOptions', 'emit'),
-        unwrap: layout.offset('GhosttyTerminalSelectionFormatOptions', 'unwrap'),
-        trim: layout.offset('GhosttyTerminalSelectionFormatOptions', 'trim'),
-        selection: layout.offset('GhosttyTerminalSelectionFormatOptions', 'selection'),
-      },
+    },
+    formatter: {
+      EMIT: fopt('EMIT'),
+      UNWRAP: fopt('UNWRAP'),
+      TRIM: fopt('TRIM'),
+      SELECTION: fopt('SELECTION'),
       PLAIN: layout.value('GhosttyFormatterFormat', 'PLAIN'),
+    },
+    codepointBuffer: {
+      size: layout.size('GhosttyCodepointBuffer'),
+      ptr: layout.offset('GhosttyCodepointBuffer', 'ptr'),
+      cap: layout.offset('GhosttyCodepointBuffer', 'cap'),
+      len: layout.offset('GhosttyCodepointBuffer', 'len'),
+    },
+    writeStop: {
+      size: layout.size('GhosttyTerminalWriteStop'),
+      sizeField: layout.offset('GhosttyTerminalWriteStop', 'size'),
+      consumed: layout.offset('GhosttyTerminalWriteStop', 'consumed'),
+      GROUND: layout.value('GhosttyTerminalBoundary', 'GROUND'),
     },
     string: {
       size: layout.size('GhosttyString'),
@@ -285,10 +295,8 @@ export function resolveOfficialLayout(layout: VtLayout) {
       CLIPBOARD: layout.value('GhosttyPasteSource', 'CLIPBOARD'),
     },
     notification: {
-      size: layout.offset('GhosttyTerminalDesktopNotification', 'size'),
       title: layout.offset('GhosttyTerminalDesktopNotification', 'title'),
       body: layout.offset('GhosttyTerminalDesktopNotification', 'body'),
-      bodyEnd: layout.offset('GhosttyTerminalDesktopNotification', 'body') + layout.size('GhosttyString'),
     },
     clipboardWrite: {
       location: layout.offset('GhosttyClipboardWrite', 'location'),
@@ -311,8 +319,6 @@ export function resolveOfficialLayout(layout: VtLayout) {
       cap: layout.offset('GhosttySelectionBuffer', 'cap'),
       len: layout.offset('GhosttySelectionBuffer', 'len'),
       NEEDLE: layout.value('GhosttySearchOption', 'NEEDLE'),
-      SELECT_NEXT: layout.value('GhosttySearchOption', 'SELECT_NEXT'),
-      SELECT_PREV: layout.value('GhosttySearchOption', 'SELECT_PREV'),
       SELECT_SCROLL: layout.value('GhosttySearchOption', 'SELECT_SCROLL'),
       SCROLL_NONE: layout.value('GhosttySearchScroll', 'NONE'),
       STATUS: layout.value('GhosttySearchData', 'STATUS'),
@@ -367,7 +373,7 @@ export type GridRefLayout = Pick<
 >;
 
 /** Word, line and output selection and the selection text. */
-export type SelectionLayout = Pick<OfficialLayout, 'selection' | 'point' | 'gridRef' | 'string'>;
+export type SelectionLayout = Pick<OfficialLayout, 'selection' | 'formatter' | 'point' | 'gridRef' | 'string'>;
 
 /** Ghostty's search and its matches. */
 export type SearchLayout = Pick<OfficialLayout, 'search' | 'selection' | 'string' | 'result'>;

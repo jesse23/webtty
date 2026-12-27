@@ -142,12 +142,12 @@ describe('SelectionBinding', () => {
     freeContext(ctx);
   });
 
-  test('clearSelectionStruct zeroes a selection and sets its size; selectionRange reads it', () => {
+  test('clearSelectionStruct zeroes a selection; selectionRange reads it', () => {
     const { ctx, refs } = binding();
     const S = ctx.L.selection;
     ctx.u8().fill(0xff, ctx.at.sel, ctx.at.sel + S.size);
     clearSelectionStruct(ctx, ctx.at.sel);
-    expect(ctx.dv().getUint32(ctx.at.sel + S.sizeField, true)).toBe(S.size);
+    expect(ctx.u8().slice(ctx.at.sel, ctx.at.sel + S.size)).toEqual(new Uint8Array(S.size));
     // Zeroed grid refs resolve to no cell
     expect(selectionRange(refs, ctx.L, ctx.at.sel)).toBeNull();
     expect(refs.screenRef({ col: 1, row: 0 }, ctx.at.sel + S.start)).toBe(true);

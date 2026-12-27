@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { VENDOR_DIR } from '../update-ghostty-vt';
-import { inspectWasm } from './inspect-wasm';
+import { inspectWasm, REQUIRED_EXPORTS } from './inspect-wasm';
 import type { Sidecar } from './sidecar';
 import { EMPTY_WASM, IMPORTING_WASM, tinyWasm } from './test-support/tiny-wasm';
 
@@ -17,8 +17,8 @@ describe('inspectWasm', () => {
 
   test('reports the build info of a module with every required export', async () => {
     const info = await inspectWasm(tinyWasm(0));
-    expect(info.exportCount).toBe(14);
-    expect(info.functionExports).toBe(12);
+    expect(info.exportCount).toBe(REQUIRED_EXPORTS.length);
+    expect(info.functionExports).toBe(REQUIRED_EXPORTS.length - 2);
     expect(info.nonFunctionExports).toEqual(['memory:memory', '__indirect_function_table:table']);
     expect(info.imports).toEqual([]);
     expect(info.initialMemoryBytes).toBe(65536);

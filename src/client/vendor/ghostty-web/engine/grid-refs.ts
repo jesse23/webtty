@@ -41,7 +41,6 @@ export class GridRefs {
     dv.setUint16(at.point + P.value + P.x, x, true);
     dv.setUint32(at.point + P.value + P.y, y, true);
     this.ctx.u8().fill(0, out, out + L.gridRef.size);
-    dv.setUint32(out + L.gridRef.sizeField, L.gridRef.size, true);
     return this.ctx.ex.ghostty_terminal_grid_ref(this.ctx.term, at.point, out) === 0;
   }
 

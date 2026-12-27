@@ -12,10 +12,7 @@ import type { OfficialLayout } from './official-layout';
 export function selectionSlots(L: OfficialLayout) {
   return {
     sel: [L.selection.size, 8],
-    selOpts: [
-      Math.max(L.selection.word.size, L.selection.line.size, L.selection.format.size),
-      8,
-    ],
+    selOpts: [Math.max(L.selection.word.size, L.selection.line.size), 8],
     outPtr: [4, 4],
     outLen: [4, 4],
   } as const;
@@ -24,11 +21,10 @@ export function selectionSlots(L: OfficialLayout) {
 /** The names of the selection binding's scratch slots. */
 export type SelectionSlot = keyof ReturnType<typeof selectionSlots>;
 
-/** Zeroes the GhosttySelection at `sel` and sets its size field. */
+/** Zeroes the GhosttySelection at `sel`. */
 export function clearSelectionStruct(ctx: EngineContext, sel: number): void {
   const S = ctx.L.selection;
   ctx.u8().fill(0, sel, sel + S.size);
-  ctx.dv().setUint32(sel + S.sizeField, S.size, true);
 }
 
 /** The screen range of the GhosttySelection at `sel`, or null if an end has no cell. */
@@ -86,7 +82,7 @@ export class SelectionBinding {
   selectionText(start: ScreenCell, end: ScreenCell): string {
     const { ex, at, L } = this.ctx;
     const S = L.selection;
-    const F = S.format;
+    const F = L.formatter;
     this.ctx.info();
     // Rows that left history, or a selection made before a resize, are clamped.
     const last = this.ctx.sbRows + this.ctx.rows - 1;
@@ -97,23 +93,24 @@ export class SelectionBinding {
     clearSelectionStruct(this.ctx, at.sel);
     if (!this.refs.screenRef(clamp(start), at.sel + S.start)) return '';
     if (!this.refs.screenRef(clamp(end), at.sel + S.end)) return '';
-    this.ctx.u8().fill(0, at.selOpts, at.selOpts + F.size);
+    // The formatter copies the selection, which is valid until the terminal changes, so
+    // one is made for each read.
+    const formatter = this.ctx.vt.newHandle('formatter_new', (slot) =>
+      ex.ghostty_formatter_terminal_new(0, slot, this.ctx.term)
+    );
     const dv = this.ctx.dv();
-    dv.setUint32(at.selOpts + F.sizeField, F.size, true);
-    dv.setInt32(at.selOpts + F.emit, S.PLAIN, true);
+    dv.setInt32(at.u32, F.PLAIN, true);
+    ex.ghostty_formatter_set(formatter, F.EMIT, at.u32);
     // Ghostty's copy: soft-wrapped rows joined, trailing whitespace trimmed.
-    dv.setUint8(at.selOpts + F.unwrap, 1);
-    dv.setUint8(at.selOpts + F.trim, 1);
-    dv.setUint32(at.selOpts + F.selection, at.sel, true);
+    dv.setUint8(at.u8, 1);
+    ex.ghostty_formatter_set(formatter, F.UNWRAP, at.u8);
+    ex.ghostty_formatter_set(formatter, F.TRIM, at.u8);
+    const set = ex.ghostty_formatter_set(formatter, F.SELECTION, at.sel);
     dv.setUint32(at.outPtr, 0, true);
     dv.setUint32(at.outLen, 0, true);
-    const rc = ex.ghostty_terminal_selection_format_alloc(
-      this.ctx.term,
-      0,
-      at.selOpts,
-      at.outPtr,
-      at.outLen
-    );
+    // Without its selection the formatter would return the whole screen
+    const rc = set || ex.ghostty_formatter_format_alloc(formatter, 0, at.outPtr, at.outLen);
+    ex.ghostty_formatter_free(formatter);
     const ptr = this.ctx.dv().getUint32(at.outPtr, true);
     const len = this.ctx.dv().getUint32(at.outLen, true);
     if (rc !== 0 || !ptr) return '';

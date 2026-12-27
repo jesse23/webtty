@@ -6,7 +6,7 @@
 import { type InstalledFn, WasmValType } from '../fn-table';
 import type { EngineContext } from './engine-context';
 import type { DesktopNotification, TerminalEffects } from './engine-types';
-import { isKittyKeyboardReply } from './kitty-keyboard-reply';
+import { isKeyProtocolReply } from './key-protocol-reply';
 import type { OfficialLayout } from './official-layout';
 import { isTextMime } from './text-mime';
 
@@ -131,12 +131,13 @@ export class EngineEffects {
   private installReplies(): void {
     const opt = this.ctx.L.opt;
     // WRITE_PTY(terminal, userdata, data, len): copy the reply out before returning.
-    // Each call carries one whole reply. The kitty keyboard query reply is dropped:
-    // webtty's input handler never encodes keys with the kitty flags, so answering
-    // `CSI ? u` would tell apps the protocol is on when it is not (ADR 042).
+    // Each call carries one whole reply. The replies to `CSI ? u` (kitty
+    // keyboard) and `CSI ? 4 m` (modifyOtherKeys) are dropped: webtty's input handler never
+    // encodes keys that way, so they would tell apps the protocol is on when it is not
+    // (ADR 042, ADR 077).
     this.install(opt.WRITE_PTY, 'WRITE_PTY', 4, false, (_t, _u, ptr, len) => {
       const reply = this.ctx.u8().slice(ptr, ptr + len);
-      if (!isKittyKeyboardReply(reply)) this.responses.push(reply);
+      if (!isKeyProtocolReply(reply)) this.responses.push(reply);
       return undefined;
     });
     this.install(opt.BELL, 'BELL', 2, false, () => {
@@ -191,8 +192,6 @@ export class EngineEffects {
     const L = this.ctx.L;
     this.install(L.opt.DESKTOP_NOTIFICATION, 'DESKTOP_NOTIFICATION', 3, false, (_t, _u, n) => {
       const N = L.notification;
-      // A sized struct: read only the fields its size covers.
-      if (this.ctx.dv().getUint32(n + N.size, true) < N.bodyEnd) return undefined;
       const text = (ptr: number) => new TextDecoder().decode(this.stringAt(ptr));
       this.pendingNotifications.push({ title: text(n + N.title), body: text(n + N.body) });
       return undefined;
