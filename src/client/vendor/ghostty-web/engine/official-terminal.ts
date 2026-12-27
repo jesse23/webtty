@@ -36,11 +36,11 @@ import {
 import type { OfficialLayout } from './official-layout';
 import { type PasteFocusSlot, PasteFocusBinding, pasteFocusSlots } from './paste-focus-binding';
 import { RenderState, type RenderStateSlot, renderStateSlots } from './render-state';
-import { RESET_COLORS, RisScan } from './ris-scan';
 import { copyRow, graphemeOf } from './row-ref';
 import { ScrollbackPages } from './scrollback-pages';
 import { type SearchSlot, SearchBinding, searchSlots } from './search-binding';
 import { type SelectionSlot, SelectionBinding, selectionSlots } from './selection-binding';
+import { VtWriter } from './vt-writer';
 
 // Rules of the official libghostty-vt binding (ADR 041, ADR 042):
 // - Struct offsets, enum values and the packed GhosttyCell bit positions come from
@@ -118,7 +118,7 @@ export class OfficialTerminal implements GhosttyTerminal {
   private readonly pasteFocus: PasteFocusBinding;
   private readonly effects: EngineEffects;
   private readonly config: EngineConfig;
-  private readonly ris = new RisScan();
+  private readonly writer: VtWriter;
 
   // The view's offset: lines scrolled up from the bottom. Ghostty's viewport stays at
   // the bottom; only page reads move it, and they move it back.
@@ -127,6 +127,7 @@ export class OfficialTerminal implements GhosttyTerminal {
   constructor(vt: EngineHost, cols: number, rows: number, config?: GhosttyTerminalConfig) {
     const ctx = new EngineContext(vt, cols, rows, terminalSlots(vt.L));
     this.ctx = ctx;
+    this.writer = new VtWriter(ctx);
     this.render = new RenderState(ctx);
     this.pages = new ScrollbackPages(ctx, this.render);
     this.refs = new GridRefs(ctx);
@@ -162,50 +163,13 @@ export class OfficialTerminal implements GhosttyTerminal {
     return this.feed(data, undefined, true);
   }
 
-  /**
-   * Feeds output: the bytes consumed, null if `untilGround` did not reach ground. A RIS also
-   * resets the dynamic colours, which libghostty-vt's own RIS keeps, before the output
-   * after it. (ADR 073)
-   */
+  /** Feeds output: the bytes consumed, null if `untilGround` did not reach ground. */
   private feed(bytes: Uint8Array, text: string | undefined, untilGround: boolean): number | null {
-    let from = 0;
-    let end = this.ris.next(bytes);
-    if (!untilGround) {
-      for (; end !== -1; end = this.ris.next(bytes, from)) {
-        this.vtWrite(bytes.subarray(from, end), false);
-        this.vtWrite(RESET_COLORS, false);
-        from = end;
-      }
-    }
-    const rest = this.vtWrite(from ? bytes.subarray(from) : bytes, untilGround);
-    // A RIS ends at ground, where an until-ground write stops
-    if (untilGround && rest !== null && rest === end) this.vtWrite(RESET_COLORS, false);
-    const consumed = rest === null ? null : from + rest;
+    const consumed = this.writer.write(bytes, untilGround);
     const fed = consumed ?? bytes.length;
-    this.ris.fed(bytes.subarray(0, fed));
     if (fed > 0) this.config.afterWrite(text ?? LATIN1.decode(bytes.subarray(0, fed)));
     this.ctx.generation++;
     this.effects.afterWrite();
-    return consumed;
-  }
-
-  /** vt_write, or vt_write_until_ground: the bytes consumed, null if ground was not reached. */
-  private vtWrite(bytes: Uint8Array, untilGround: boolean): number | null {
-    // The view's offset is kept: a write leaves Ghostty's viewport at the bottom (a pin is
-    // released after it, ADR 066), and the renderer repaints what the write changed.
-    const { ex, at, L } = this.ctx;
-    let consumed: number | null = bytes.length;
-    // until_ground takes NULL for no bytes, and then only says whether it is at ground
-    const ptr = bytes.length > 0 ? ex.ghostty_wasm_alloc(bytes.length) : 0;
-    if (bytes.length > 0 && !ptr) throw new Error('libghostty-vt: out of memory');
-    if (ptr) this.ctx.u8().set(bytes, ptr);
-    if (untilGround) {
-      const rc = ex.ghostty_terminal_vt_write_until_ground(this.ctx.term, ptr, bytes.length, at.u32);
-      consumed = rc === L.result.SUCCESS ? this.ctx.dv().getUint32(at.u32, true) : null;
-    } else if (ptr) {
-      ex.ghostty_terminal_vt_write(this.ctx.term, ptr, bytes.length);
-    }
-    if (ptr) ex.ghostty_wasm_free(ptr, bytes.length);
     return consumed;
   }
 

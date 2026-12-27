@@ -54,7 +54,9 @@ export class ImageMoves {
  * to decode it and drops it; `q=2` keeps it from answering.
  */
 function moveCommand(keys: Keys, payload: string): string {
-  if (keys.get('a') !== 'T' || num(keys, 'C') === 1 || (keys.get('t') ?? 'd') !== 'd') return '';
+  if (keys.get('a') !== 'T' || (keys.get('t') ?? 'd') !== 'd') return '';
+  // C=1 asks for no move, and U=1 is a virtual placement, which never moves (ADR 075).
+  if (num(keys, 'C') === 1 || num(keys, 'U') === 1) return '';
   const size = imageSize(keys, payload);
   if (!size || size.width * size.height > MAX_PIXELS) return '';
   const width = num(keys, 'w') || Math.max(1, size.width - num(keys, 'x'));

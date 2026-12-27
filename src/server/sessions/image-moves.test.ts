@@ -34,6 +34,7 @@ describe('ImageMoves', () => {
     ['a source offset', 'Ga=T,s=20,v=40,x=5,y=60;AAAA', move(15, 1)],
     ['no payload', 'Ga=T,s=20,v=40', move(20, 40)],
     ['C=1 does not move', 'Ga=T,C=1,s=20,v=40;AAAA', ''],
+    ['a virtual placement does not move', 'Ga=T,U=1,c=4,r=2,s=20,v=40;AAAA', ''],
     ['a transmission does not move', 'Ga=t,s=20,v=40;AAAA', ''],
     ['the default action does not move', 'Gs=20,v=40;AAAA', ''],
     ['a placement of a stored image is not followed', 'Ga=p,i=1,c=2,r=2', ''],
