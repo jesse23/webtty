@@ -41,6 +41,6 @@
     "rimraf": "6.1.6",
     "semantic-release": "25.0.9",
     "tsx": "4.23.16",
-    "typescript": "5.9.3"
+    "typescript": "7.1.2"
   }
 }
