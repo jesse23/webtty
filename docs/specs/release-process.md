@@ -107,7 +107,7 @@ semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, an
 
 ### npm Login
 
-semantic-release first tries npm trusted publishing, which needs no secret: the job has `id-token: write`, and the package's settings on npmjs.com must name this repository and `release.yml` as a trusted publisher. Otherwise it uses the `NPM_TOKEN` secret, which expires. A failed login stops the release before a tag is made.
+semantic-release first tries npm trusted publishing, which needs no secret: the job has `id-token: write`, and the package's settings on npmjs.com must name this repository and `release.yml` as a trusted publisher that may run `npm publish`. npm also requires `repository.url` in `package.json` to match this repository. Otherwise it uses the `NPM_TOKEN` secret, which expires. A failed login stops the release before a tag is made.
 
 ## Configuration
 

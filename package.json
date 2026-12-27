@@ -3,6 +3,10 @@
   "version": "0.0.0-development",
   "description": "Web TTY for running CLI/TUI applications in a browser tab, across platforms",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jesse23/webtty.git"
+  },
   "bin": {
     "webtty": "dist/cli/index.js"
   },
