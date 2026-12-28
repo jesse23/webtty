@@ -1,6 +1,6 @@
 # SPEC: Config
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2026-12-28
 
 ---
 
@@ -242,4 +242,4 @@ All theme keys are optional; omitted keys fall back to the Campbell (Windows Ter
 | Mouse scroll speed | `mouseScrollSpeed` scales SGR events per wheel tick for apps with mouse tracking; default `1` | [ADR 017](../adrs/017.client.mouse-scroll.md) | ✅ |
 | Scrollback in lines | `scrollbackLines` (default `10000`, `0` = no line limit) sets terminal history in lines under a 32 MiB ceiling; `scrollback` stays the server replay buffer, so existing configs keep their meaning | [ADR 041](../adrs/041.client.libghostty-vt.md), [ADR 046](../adrs/046.client.scrollback-lines.md), [ADR 047](../adrs/047.client.official-engine-only.md) | ✅ |
 | Keyboard bindings | `keyboardBindings` — configurable key-to-sequence mappings sent to PTY; defaults to `[]` | [ADR 018](../adrs/018.key-bindings.config-support.md), [key-bindings spec](key-bindings.md) | ✅ |
-| Env injection | `env` — flat `Record<string,string>` merged over `process.env` and injected into PTY shells and execute commands; same contract as `~/.claude/settings.json` | [ADR 030](../adrs/030.config.env-inject.md) | ✅ |
+| Env injection | `env` — flat `Record<string,string>` merged over `process.env` and injected into PTY shells and execute commands; same contract as `~/.claude/settings.json`. When neither sets `LC_ALL`, `LC_CTYPE` or `LANG`, `LANG` is `en_US.UTF-8` on macOS and `C.UTF-8` on Linux; set it here to override | [ADR 030](../adrs/030.config.env-inject.md) | ✅ |
