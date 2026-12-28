@@ -16,14 +16,19 @@ export class ReplaySizes {
   /** The PTY has a new size: what is stored from here on was written at it. */
   resized(cols: number, rows: number): void {
     if (this.parts.at(-1)?.[0] === 0) this.parts.pop();
-    const last = this.parts.at(-1);
-    if (last?.[1] === cols && last[2] === rows) return;
+    if (this.is(cols, rows)) return;
     this.parts.push([0, cols, rows]);
     // The oldest text is then parsed at the next size it had.
     if (this.parts.length > MAX_PARTS) {
       const [first] = this.parts.splice(0, 1);
       this.parts[0][0] += first[0];
     }
+  }
+
+  /** Whether this is the size the PTY has now. */
+  is(cols: number, rows: number): boolean {
+    const last = this.parts.at(-1);
+    return last?.[1] === cols && last[2] === rows;
   }
 
   /** `added` characters were stored, and the scrollback was then cut to its last `length`. */

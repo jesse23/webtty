@@ -34,6 +34,18 @@ describe('InputModes', () => {
     expect(after('\x1b[?1049h\x1b[?25l\x1b[?7h').restore()).toBe('');
   });
 
+  test.each([
+    ['', false],
+    ['\x1b[?1049h', true],
+    ['\x1b[?47h', true],
+    ['\x1b[?1049h\x1b[?1049l', false],
+    ['\x1b[?1049h\x1b[?1047l', false],
+    ['\x1b[?1049h\x1bc', false],
+    ['\x1b[?1049h\x1b[!p', true],
+  ])('after %j the alternate screen is on: %p', (output, on) => {
+    expect(after(output).alternateScreen).toBe(on);
+  });
+
   test('ignores sequences that are not DEC private modes', () => {
     expect(after('\x1b[2004h\x1b[4h\x1b[1;2H\x1b[31m').restore()).toBe('');
   });

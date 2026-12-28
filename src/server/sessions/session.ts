@@ -23,9 +23,17 @@ export interface PtySpawnDeps {
   spawnPty: SpawnPty;
   /** Adds the prompt marks to a zsh or bash (ADR 074), unless the config turns them off; none when omitted. */
   integrateShell?: IntegrateShell;
+  /** Whether the PTY is ConPTY, which repaints the screen itself on a resize (ADR 077). */
+  conpty?: boolean;
   /** The package runner (`bunx` or `npx`) the banner tells the user to run. */
   runner: string;
 }
+
+/**
+ * How long the PTY keeps the size that makes a full-screen program redraw. Long enough for
+ * the program to see it: one that finds its old size again may not draw at all.
+ */
+export const REDRAW_PAUSE_MS = 100;
 
 /** The registry a session reports its shell's exit to; SessionStore implements it. */
 export interface SessionExitHost {
@@ -57,6 +65,8 @@ export class Session {
   private unsent = 0;
   /** The sizes the PTY had while it wrote `scrollback` (ADR 077). */
   private readonly sizes = new ReplaySizes();
+  /** Puts back the size changed for a redraw; null when none is on its way. */
+  private redraw: ReturnType<typeof setTimeout> | null = null;
   /** The input modes the output last set, restored ahead of the replay (ADR 070). */
   readonly inputModes = new InputModes();
   /** Keeps image data out of `scrollback`; the clients are sent the output as it is. */
@@ -98,7 +108,8 @@ export class Session {
    * banner, which starts the scrollback, then the shell is sent a newline so it prints a
    * prompt. A later client is sent the input modes the output has set (ADR 070), then the
    * scrollback, without the queries an earlier tab answered (ADR 076), and what joins it
-   * to the live output (ADR 072), and only then resizes the PTY.
+   * to the live output (ADR 072), and only then resizes the PTY, or has a full-screen
+   * program redraw if the size stays the same.
    *
    * @param ws - The client just passed to {@link attach}.
    * @param cols - The client's width, used for the spawn or the resize.
@@ -120,7 +131,9 @@ export class Session {
       const { text, parts } = this.replayFor(ws);
       if (sized) this.output.send(ws, replayHeader(parts));
       if (text) this.output.send(ws, text);
+      const same = this.sizes.is(cols, rows);
       this.resize(cols, rows);
+      if (same && !deps.conpty && this.inputModes.alternateScreen) this.requestRedraw(cols, rows);
       return;
     }
     const config = deps.loadConfig();
@@ -167,9 +180,38 @@ export class Session {
 
   /** Resizes the PTY and notes the size for the replay. Throws if node-pty does. */
   resize(cols: number, rows: number): void {
+    if (this.redraw) {
+      // A joining tab sends its size again once it is open, which must not end the pause
+      if (this.sizes.is(cols, rows)) return;
+      this.cancelRedraw();
+    }
     if (!this.pty) return;
     this.pty.resize(cols, rows);
     this.sizes.resized(cols, rows);
+  }
+
+  /**
+   * Has a full-screen program draw its whole screen: it only writes what changes, so the
+   * scrollback may have lost rows it drew long ago. A PTY given the size it has tells the
+   * program nothing, so it is one row shorter for a moment. The replay's sizes leave that
+   * out, as the clients keep theirs.
+   */
+  private requestRedraw(cols: number, rows: number): void {
+    if (this.redraw || rows < 2) return;
+    this.pty?.resize(cols, rows - 1);
+    this.redraw = setTimeout(() => {
+      this.redraw = null;
+      try {
+        this.pty?.resize(cols, rows);
+      } catch {
+        // node-pty refuses to resize a PTY that has exited
+      }
+    }, REDRAW_PAUSE_MS);
+  }
+
+  private cancelRedraw(): void {
+    if (this.redraw) clearTimeout(this.redraw);
+    this.redraw = null;
   }
 
   /**
@@ -219,6 +261,7 @@ export class Session {
 
   /** The shell exited: unregister, close the subscribers, then flush and close the clients. */
   private handleExit(host: SessionExitHost): void {
+    this.cancelRedraw();
     host.removeExited(this.id);
     for (const sub of this.subscribers) {
       if (sub.readyState === sub.OPEN) sub.close(WS_CLOSE.SESSION_GONE, 'shell exited');

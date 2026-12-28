@@ -25,7 +25,10 @@ export const INPUT_MODES: readonly number[] = [
   2048, // in-band resize reports
 ];
 
-const TRACKED = new Set(INPUT_MODES);
+/** The modes that switch to the alternate screen; the replay does not restore them. */
+const ALTERNATE_SCREEN: readonly number[] = [47, 1047, 1049];
+
+const TRACKED = new Set([...INPUT_MODES, ...ALTERNATE_SCREEN]);
 
 /** A sequence this tracker acts on: DECSET/DECRST, RIS, or DECSTR. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ESC (\x1b) starts every matched sequence
@@ -66,10 +69,19 @@ export class InputModes {
     return on.length ? `\x1b[?${on.join(';')}h` : '';
   }
 
+  /** Whether the output is on the alternate screen, where a full-screen program draws. */
+  get alternateScreen(): boolean {
+    return ALTERNATE_SCREEN.some((mode) => this.set.has(mode));
+  }
+
   private apply(params: string, enable: boolean): void {
     for (const param of params.split(';')) {
       const mode = Number(param);
       if (!TRACKED.has(mode)) continue;
+      // All of them switch the one alternate screen, so any of them leaves it
+      if (!enable && ALTERNATE_SCREEN.includes(mode)) {
+        for (const other of ALTERNATE_SCREEN) this.set.delete(other);
+      }
       if (enable) this.set.add(mode);
       else this.set.delete(mode);
     }

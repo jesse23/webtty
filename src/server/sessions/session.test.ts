@@ -8,7 +8,13 @@ import type { PtySpawnOptions } from '../../pty';
 import { FakePty } from '../../test-support/fake-pty';
 import { FakeSocket } from '../../test-support/fake-socket';
 import { WS_CLOSE } from '../ws/close-codes';
-import { type PtySpawnDeps, Session, type SessionExitHost, sessionToJson } from './session';
+import {
+  type PtySpawnDeps,
+  REDRAW_PAUSE_MS,
+  Session,
+  type SessionExitHost,
+  sessionToJson,
+} from './session';
 import { sessionBanner } from './session-banner';
 
 /** Lets the pacer's end() promise chain run. */
@@ -158,6 +164,77 @@ describe('Session.ensurePty', () => {
     session.attach(second, false);
     session.ensurePty(second, 80, 24, deps, host);
     expect(second.sent).toEqual(['\x1b[?1000;1006;2004h23456789']);
+  });
+
+  describe('a full-screen program redraws for a client that joins', () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, REDRAW_PAUSE_MS + 30));
+
+    /** A session at 80x24 whose program wrote `output`, and a way for more tabs to join it. */
+    function running(output: string, more: Partial<PtySpawnDeps> = {}) {
+      const { log, deps, host, session, pty } = fixture();
+      const join = (cols: number, rows: number) => {
+        const ws = new FakeSocket();
+        session.attach(ws, true);
+        session.ensurePty(ws, cols, rows, { ...deps, ...more }, host, true);
+        return ws;
+      };
+      join(80, 24);
+      pty.emitData(output);
+      log.length = 0;
+      return { log, session, pty, join };
+    }
+
+    test('at the size the PTY has, it is one row shorter for a moment', async () => {
+      const { log, session, join } = running('\x1b[?1049h');
+      join(80, 24);
+      // What the tab sends once it is open, and a second tab, do not cut the pause short
+      session.resize(80, 24);
+      join(80, 24);
+      expect(log).toEqual(['pty.resize 80x24', 'pty.resize 80x23']);
+      await pause();
+      expect(log.slice(2)).toEqual(['pty.resize 80x24']);
+      // The clients never had the shorter size, so the replay does not name it
+      expect(JSON.parse(join(80, 24).sent[0]).parts).toHaveLength(1);
+      await pause();
+    });
+
+    test('a new size during the pause is the one that stays', async () => {
+      const { log, session, join } = running('\x1b[?1049h');
+      join(80, 24);
+      session.resize(100, 30);
+      await pause();
+      expect(log.at(-1)).toBe('pty.resize 100x30');
+    });
+
+    test.each([
+      ['at another size', '\x1b[?1049h', 100, {}],
+      ['at a shell prompt', '$ ', 80, {}],
+      ['behind ConPTY (ADR 077)', '\x1b[?1049h', 80, { conpty: true }],
+    ])('%s the PTY is only given the size', async (_name, output, cols, more) => {
+      const { log, join } = running(output, more);
+      join(cols, 24);
+      await pause();
+      expect(log).toEqual([`pty.resize ${cols}x24`]);
+    });
+
+    test('a shell that exits during the pause is not resized', async () => {
+      const { log, pty, join } = running('\x1b[?1049h');
+      join(80, 24);
+      pty.emitExit();
+      await pause();
+      expect(log.filter((entry) => entry.startsWith('pty.resize'))).toHaveLength(2);
+    });
+
+    test('a PTY that refuses the size after the pause does not stop the server', async () => {
+      const { log, pty, join } = running('\x1b[?1049h');
+      join(80, 24);
+      pty.resize = () => {
+        log.push('refused');
+        throw new Error('ioctl(2) failed, EBADF');
+      };
+      await pause();
+      expect(log.at(-1)).toBe('refused');
+    });
   });
 
   describe('terminal queries (ADR 076)', () => {

@@ -62,6 +62,8 @@ Scrollback replay and the banner count against the same window, sent in pieces o
 
 A client that connects with `?sizes=1` is sent one JSON message ahead of the replay, `{"type":"replay","parts":[[chars,cols,rows],…]}`: which part of it the PTY wrote at which size (ADR 077). The client parses each part at that size. It is sent to every such client but the one that starts the shell, also when the replay is empty.
 
+The replay can lack rows that a full-screen program drew long ago, as it only writes what changes. A client that joins at another size resizes the PTY, which makes the program redraw. At the same size the server makes the PTY one row shorter for 100 ms if the program is on the alternate screen, except on Windows, where ConPTY repaints itself (ADR 077).
+
 Session IDs appear directly in the URL path (`/s/:id`), so they must be valid URL path segments:
 
 - Allowed characters: `a-z`, `0-9`, `-`, `_`, `.`
