@@ -18,13 +18,19 @@ webtty/
 └── README.md
 ```
 
-## Development Workflow
+## Verify
 
-Always build and stop the old server before testing:
+Tests do not show that a change works in the browser. Check it there, and report what was not checked.
 
-```
-bun run build && bun run webtty stop
-```
+- Never run `webtty stop` to test: the server on port 2346 may hold the user's open terminals.
+- Run your build beside it, with its own port and home, so it has its own config:
+
+  ```
+  bun run build && HOME=$(mktemp -d) PORT=12346 bun dist/server/index.js
+  ```
+
+- Open `http://localhost:12346`, and stop that process when done. It also stops by itself when its last shell exits.
+- Restart it after each build: a running server keeps the old code.
 
 ## Rules
 

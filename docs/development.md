@@ -77,6 +77,18 @@ ADRs written before this rule can keep their form. Bring one up to date when its
 
 ---
 
+## Agent Instructions
+
+Instructions for coding agents live in `AGENTS.md`. Don't add a `CLAUDE.md` or `CLAUDE.local.md`: Claude Code then skips `AGENTS.md`.
+
+---
+
+## Verify
+
+Tests and builds don't show that a change works in the running program. Check it there, and report what was not checked. `AGENTS.md` has a short Verify section: how to start, what it needs, the traps.
+
+---
+
 ## PR Workflow
 
 1. Put the ADR and SPEC updates in the same PR as the implementation. A SPEC or ADR can also be proposed on its own first.
