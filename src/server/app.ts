@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { WebSocketServer } from 'ws';
 import type { Config } from '../config';
 import { type SpawnPty, shellStart, spawnPty } from '../pty';
-import { packageRunner } from '../runtime';
+import { isWindows, packageRunner } from '../runtime';
 import { createRequestHandler } from './routes/route-table';
 import type { ServerPaths } from './server-paths';
 import type { SessionStore } from './sessions/session-store';
@@ -71,6 +71,7 @@ export function createServer(deps: ServerDeps): WebttyServer {
   const wss = createWebSocketServer(httpServer, store, {
     loadConfig,
     spawnPty: deps.spawnPty ?? spawnPty,
+    conpty: isWindows(),
     integrateShell: (shell, env) => shellStart(shell, env, deps.paths.shellIntegrationDir),
     runner: packageRunner(),
   });

@@ -104,7 +104,7 @@ src/
       session.ts                object: Session (PTY lifecycle, scrollback ring, close, broadcast)
       session-id.ts             util: ID_RE, isValidId, generateId
       session-banner.ts         util (pure): sessionBanner(runner)
-      input-modes.ts            object: InputModes (input modes the output set, restored before the replay)
+      input-modes.ts            object: InputModes (input modes the output set, restored before the replay; whether the alternate screen is on)
       kitty-stripper.ts         object (pure): KittyStripper (keeps kitty graphics commands out of the stored scrollback)
       image-moves.ts            object (pure): ImageMoves (the cursor move stored in place of an image)
       answering-tab.ts          object: AnsweringTab (which tab is sent the terminal queries)
