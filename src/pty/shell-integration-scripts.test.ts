@@ -173,7 +173,7 @@ describe.each(SHELLS)('the marks in $shell (C: $hasC)', ({ shell, hasC }) => {
 /** The snippet users paste (ADR 058), as the client SPEC prints it. */
 const snippet = (lang: string) =>
   fs
-    .readFileSync(path.resolve(import.meta.dir, '../../docs/specs/client.md'), 'utf8')
+    .readFileSync(path.resolve(import.meta.dir, '../../harness/specs/client.md'), 'utf8')
     .split(`\`\`\`${lang}\n`)[1]
     .split('```')[0];
 

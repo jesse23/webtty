@@ -133,7 +133,7 @@ webtty is an npm CLI — no `Info.plist`, no bundle. A `webtty://` scheme would 
 **API response** (updated shape):
 
 ```json
-[{ "id": "main", "createdAt": 1700000000000, "baseDir": "/Users/me", "connected": true, "pid": 12345 }]
+[{ "id": "main", "createdAt": 1700000000000, "baseDir": "/workspace", "connected": true, "pid": 12345 }]
 ```
 
 `pid` is `null` if the PTY has not been spawned yet (session created but no WebSocket client has connected).

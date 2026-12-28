@@ -120,7 +120,7 @@ describe('runCheck', () => {
     expect(runCheck(root, (line) => printed.push(line))).toBe(1);
     expect(printed).toEqual([
       "client-node: src/client/a.ts:1 imports the Node module 'node:fs'",
-      '1 architecture violation(s); see docs/specs/architecture.md',
+      '1 architecture violation(s); see harness/specs/architecture.md',
     ]);
   });
 });
