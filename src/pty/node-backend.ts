@@ -3,6 +3,7 @@
 // event mapping is tested without a real PTY (ADR 062).
 import nodePty from '@lydell/node-pty';
 import type { PtyProcess, PtySpawnOptions } from './pty-process';
+import { spawnEnv } from './spawn-env';
 
 /** The part of the node-pty module this backend calls; a test passes a fake. */
 export type NodePtyModule = Pick<typeof nodePty, 'spawn'>;
@@ -11,7 +12,7 @@ export type NodePtyModule = Pick<typeof nodePty, 'spawn'>;
 export interface NodeBackendDeps {
   /** The node-pty module. */
   nodePty: NodePtyModule;
-  /** `process.platform`; decides the cmd.exe AutoRun flag. */
+  /** `process.platform`; decides the cmd.exe AutoRun flag and the locale fallback. */
   platform: string;
   /** The server's own environment, which the config's `env` is layered over. */
   baseEnv: Record<string, string | undefined>;
@@ -42,7 +43,7 @@ export function spawnNodePty(
     cols,
     rows,
     cwd,
-    env: { ...deps.baseEnv, ...env, TERM: term, COLORTERM: colorTerm },
+    env: { ...spawnEnv(deps.baseEnv, env, deps.platform), TERM: term, COLORTERM: colorTerm },
   });
 
   return {

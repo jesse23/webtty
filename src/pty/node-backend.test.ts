@@ -57,7 +57,12 @@ function fakeNodePty() {
 
 /** Deps around a fake node-pty on `platform`, with a fixed base environment. */
 function deps(platform: string, fake = fakeNodePty()): NodeBackendDeps & { fake: typeof fake } {
-  return { nodePty: fake.module, platform, baseEnv: { HOME: '/home/u', A: 'base' }, fake };
+  return {
+    nodePty: fake.module,
+    platform,
+    baseEnv: { HOME: '/home/u', A: 'base', LANG: 'de_DE.UTF-8' },
+    fake,
+  };
 }
 
 describe('spawnNodePty arguments', () => {
@@ -88,8 +93,20 @@ describe('spawnNodePty arguments', () => {
       cols: 100,
       rows: 30,
       cwd: '/work',
-      env: { HOME: '/home/u', A: 'config', TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+      env: {
+        HOME: '/home/u',
+        A: 'config',
+        LANG: 'de_DE.UTF-8',
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+      },
     });
+  });
+
+  test('a base env without a locale gets the fallback for the platform', () => {
+    const d = { ...deps('darwin'), baseEnv: {} };
+    spawnNodePty(options(), d);
+    expect(d.fake.spawns[0]?.opts.env).toMatchObject({ LANG: 'en_US.UTF-8' });
   });
 });
 

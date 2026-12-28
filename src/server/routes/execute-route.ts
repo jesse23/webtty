@@ -2,6 +2,7 @@
 // directory with the config's env and streams it back as NDJSON (ADR 062). A route handler;
 // the process work is run-command.ts.
 import type { Config } from '../../config';
+import { spawnEnv } from '../../pty/spawn-env';
 import { readJsonOrReply } from '../http/request-body';
 import { sendText } from '../http/respond';
 import type { Route } from '../http/router';
@@ -47,7 +48,7 @@ export function executeRoutes(deps: ExecuteRouteDeps): Route[] {
           args: args as string[],
           stdin: typeof stdin === 'string' ? stdin : undefined,
           cwd: session.baseDir,
-          env: () => ({ ...process.env, ...deps.loadConfig().env }),
+          env: () => spawnEnv(process.env, deps.loadConfig().env),
         };
         runCommand(res, options, deps.spawn);
       },

@@ -80,6 +80,7 @@ src/
     index.ts                    facade: spawnPty(options), backend choice (keeps the 'pty: …' log line)
     pty-process.ts              types: PtyProcess, PtySpawnOptions (was types.ts)
     bun-backend.ts  node-backend.ts  node-pty.d.ts
+    spawn-env.ts                util (pure): spawnEnv, the config's `env` over the server's, with the locale fallback (ADR 030)
     shell-integration.ts        util: shellStart (the arguments and environment that load the prompt marks, ADR 074)
     shell-integration/          the scripts the shells read, copied to dist/shell-integration/: zsh/.zshenv, bash/webtty.bash
   server/

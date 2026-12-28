@@ -1,6 +1,7 @@
 // The Bun.Terminal PTY backend: a SpawnPty built on Bun's native `Bun.spawn({ terminal })`.
 // Used under Bun on every platform but Windows (ADR 062); it cannot pause (ADR 048).
 import type { PtyProcess, PtySpawnOptions } from './pty-process';
+import { spawnEnv } from './spawn-env';
 
 /**
  * Spawns a PTY-backed shell using Bun's native `Bun.spawn` terminal API.
@@ -26,7 +27,7 @@ export function spawnBunPty(options: PtySpawnOptions): PtyProcess {
       },
     },
     cwd,
-    env: { ...process.env, ...env, TERM: term, COLORTERM: colorTerm },
+    env: { ...spawnEnv(process.env, env), TERM: term, COLORTERM: colorTerm },
   });
 
   proc.exited.then((exitCode) => {
