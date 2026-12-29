@@ -1,5 +1,5 @@
 // The client's composition root (composition root, ADR 060): builds the terminal and every
-// feature on the globals in ClientEnv, in the SPEC's 13 steps (docs/specs/architecture.md,
+// feature on the globals in ClientEnv, in the SPEC's 13 steps (harness/specs/architecture.md,
 // "The client composition root"), and returns the one disposer for all of it. The order is
 // pinned by start-client.test.ts: listeners on one target and subscribers of one emitter
 // run in the order they were added.

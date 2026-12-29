@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Enforces the per-layer coverage targets of docs/specs/architecture.md over bun's lcov
+// Enforces the per-layer coverage targets of harness/specs/architecture.md over bun's lcov
 // report (entry, ADR 064). Bun's coverageThreshold is one global floor (bunfig.toml), so
 // this script reads coverage/lcov.info, written by `bun test --coverage
 // --coverage-reporter=lcov`, and checks each layer and the listed pure modules.
@@ -247,7 +247,7 @@ export function runCoverageCheck(
   print(
     failures.length === 0
       ? `coverage targets met (${PURE_MODULES.length} pure modules at 100% lines)`
-      : `${failures.length} coverage target(s) missed; see docs/specs/architecture.md "Testing"`,
+      : `${failures.length} coverage target(s) missed; see harness/specs/architecture.md "Testing"`,
   );
   return failures.length === 0 ? 0 : 1;
 }

@@ -1,10 +1,10 @@
 # Provenance
 
-Vendored copy of [coder/ghostty-web](https://github.com/coder/ghostty-web), MIT licence, Copyright (c) 2025 Coder (see [LICENSE](LICENSE)). See [ADR 041](../../../../docs/adrs/041.client.libghostty-vt.md).
+Vendored copy of [coder/ghostty-web](https://github.com/coder/ghostty-web), MIT licence, Copyright (c) 2025 Coder (see [LICENSE](LICENSE)). See [ADR 041](../../../../harness/adrs/041.client.libghostty-vt.md).
 
 - **Upstream commit:** `1858a5947767a3e1c9e98dbf53b2ff87fedb2aab` (2026-06-28), the `gitHead` of npm `ghostty-web@0.4.0-next.20.g1858a59`.
 - **TypeScript:** every non-test file under upstream `lib/` (including `addons/` and `providers/`), copied byte for byte. Upstream's tests (`*.test.ts`, `test-helpers.ts`) and its happy-dom preload were not copied.
-- **`ghostty-vt.wasm`:** the npm package's wasm (Ghostty `5714ed07` plus Coder's `patches/ghostty-wasm-api.patch`) was vendored here with its sidecar and Ghostty's licence until [ADR 047](../../../../docs/adrs/047.client.official-engine-only.md) removed it with the Coder engine. The terminal runs Ghostty's official wasm from [`../ghostty-vt/`](../ghostty-vt/PROVENANCE.md).
+- **`ghostty-vt.wasm`:** the npm package's wasm (Ghostty `5714ed07` plus Coder's `patches/ghostty-wasm-api.patch`) was vendored here with its sidecar and Ghostty's licence until [ADR 047](../../../../harness/adrs/047.client.official-engine-only.md) removed it with the Coder engine. The terminal runs Ghostty's official wasm from [`../ghostty-vt/`](../ghostty-vt/PROVENANCE.md).
 
 `bun run build` writes the notice to `dist/THIRD_PARTY_LICENSES`.
 
@@ -99,7 +99,7 @@ Every other `.ts` file here except `fn-table.ts` is derived from Coder's code an
 - `selection/`: `SelectionManager`'s parts: the selection's coordinates (`selection-coords.ts`), the mouse gestures (`selection-gestures.ts`), the drag auto-scroll (`auto-scroll.ts`), the textarea placed for the context menu (`context-menu-textarea.ts`) and the copy chain (`clipboard-copy.ts`). `selection-manager.ts` is their facade.
 - `providers/`: the link providers (`osc8-link-provider.ts`, `url-regex-provider.ts`) and their one activation rule (`open-link.ts`).
 - `addons/`: `FitAddon` (`fit.ts`).
-- The tests are not here: they are in `../tests/`, in the folder of each file's domain (see `docs/specs/architecture.md`), and were never copied from upstream.
+- The tests are not here: they are in `../tests/`, in the folder of each file's domain (see `harness/specs/architecture.md`), and were never copied from upstream.
 
 ## Moves and splits
 

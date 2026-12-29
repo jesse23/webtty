@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Checks the code organisation rules of docs/specs/architecture.md: file sizes with a
+// Checks the code organisation rules of harness/specs/architecture.md: file sizes with a
 // ratchet allowlist, import rules, runtime cycles and naming (entry, ADR 059). It runs
 // under `bun test` through check-architecture.test.ts, and alone with
 // `bun scripts/check-architecture.ts`.
@@ -63,7 +63,7 @@ export function runCheck(root: string, print: (line: string) => void = console.e
   const violations = checkArchitecture(readSourceTree(root));
   for (const violation of violations) print(`${violation.rule}: ${violation.message}`);
   if (violations.length > 0) {
-    print(`${violations.length} architecture violation(s); see docs/specs/architecture.md`);
+    print(`${violations.length} architecture violation(s); see harness/specs/architecture.md`);
   }
   return violations.length === 0 ? 0 : 1;
 }

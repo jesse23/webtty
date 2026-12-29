@@ -1,5 +1,5 @@
 // The SPEC's import rules, one entry per rule in a table, checked against every import
-// in the tree (util, ADR 059; the rules are in docs/specs/architecture.md).
+// in the tree (util, ADR 059; the rules are in harness/specs/architecture.md).
 
 import {
   type ImportRef,
