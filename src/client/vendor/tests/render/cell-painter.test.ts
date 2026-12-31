@@ -71,6 +71,15 @@ describe('cell colours', () => {
     expect(at(cell(CellFlags.INVERSE))).toBe('rgb(200, 0, 0)');
   });
 
+  test('background: the colour the row is already filled with is not filled again', () => {
+    const at = (c: GhosttyCell, selected = false) =>
+      cellBackground(c, selected, 0, theme, undefined, 0x00005a);
+    expect(at(cell())).toBeNull();
+    expect(at(cell(0, { bg_b: 0 }))).toBeNull();
+    expect(at(cell(), true)).toBe(theme.selectionBackground);
+    expect(at(cell(CellFlags.INVERSE))).toBe('rgb(200, 0, 0)');
+  });
+
   test.each([
     ['selected', true, 0, cell(), theme.selectionForeground],
     ['selected over a match', true, 1, cell(), theme.selectionForeground],
@@ -108,6 +117,38 @@ describe('CellPainter', () => {
       'fillRect(0,30,24,15)',
     ]);
     expect(t.counter.draws).toBe(1);
+  });
+
+  test.each([
+    ['opaque: not filled again', '#00005a', ['fillRect(0,0,24,15)', 'fillRect(8,0,8,15)']],
+    [
+      'translucent: filled over it',
+      '#00005a80',
+      ['fillRect(0,0,24,15)', 'fillRect(0,0,8,15)', 'fillRect(8,0,8,15)', 'fillRect(16,0,8,15)'],
+    ],
+  ])('cells in the theme background, %s', (_name, background, expected) => {
+    const { ctx, calls } = recordingContext();
+    const decorations = { selection: null, searchSpans: [], link: null };
+    const themed = { ...settings, theme: { ...theme, background } };
+    const p = new CellPainter(themed, decorations, { draws: 0 });
+    const line = [cell(), cell(0, { bg_r: 90 }), cell()];
+    p.paintRow(ctx, 0, 3, { line, grapheme: () => '?' });
+    expect(calls.filter((c) => c.startsWith('fillRect'))).toEqual(expected);
+  });
+
+  test('a changed theme background is followed', () => {
+    const { ctx, calls } = recordingContext();
+    const decorations = { selection: null, searchSpans: [], link: null };
+    const themed = { ...settings, theme: { ...theme, background: '#00005a' } };
+    const p = new CellPainter(themed, decorations, { draws: 0 });
+    p.paintRow(ctx, 0, 1, { line: [cell()], grapheme: () => '?' });
+    themed.theme = { ...theme, background: '#ffffff' };
+    p.paintRow(ctx, 0, 1, { line: [cell()], grapheme: () => '?' });
+    expect(calls.filter((c) => c.startsWith('fillRect'))).toEqual([
+      'fillRect(0,0,8,15)',
+      'fillRect(0,0,8,15)',
+      'fillRect(0,0,8,15)',
+    ]);
   });
 
   test('a line draws every background before any text, skipping spacer cells', () => {
