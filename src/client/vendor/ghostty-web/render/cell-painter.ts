@@ -17,23 +17,34 @@ import type {
   RowPainter,
 } from './renderable';
 
+// The last colour `rgbToCSS` wrote: neighbouring cells mostly share theirs
+let lastRgb = -1;
+let lastCSS = '';
+
 /** A colour from its red, green and blue bytes, as the canvas takes it. */
 export function rgbToCSS(r: number, g: number, b: number): string {
-  return `rgb(${r}, ${g}, ${b})`;
+  const rgb = (r << 16) | (g << 8) | b;
+  if (rgb !== lastRgb) {
+    lastRgb = rgb;
+    lastCSS = `rgb(${r}, ${g}, ${b})`;
+  }
+  return lastCSS;
 }
 
 /**
  * The colour a cell's background is filled with, or null to leave the row's theme
  * background: the selection over a search match (the selected match in its own colour)
  * over the cell's own background, which INVERSE swaps with its foreground. A cell in
- * `unfilled` (0xRRGGBB) is not filled: black, or the app's default background (ADR 073).
+ * `unfilled` (0xRRGGBB) is not filled: black, or the app's default background (ADR 073). Nor
+ * is one in `filled`, the opaque colour the row already has: it would change no pixel.
  */
 export function cellBackground(
   cell: GhosttyCell,
   selected: boolean,
   match: 0 | 1 | 2,
   theme: Required<ITheme>,
-  unfilled = 0
+  unfilled = 0,
+  filled = unfilled
 ): string | null {
   // Selection background replaces cell background
   if (selected) return theme.selectionBackground;
@@ -46,7 +57,8 @@ export function cellBackground(
   const b = inverse ? cell.fg_b : cell.bg_b;
   // Only draw cell background if it's different from the default
   // This lets the theme background (drawn earlier) show through for default cells
-  if (((r << 16) | (g << 8) | b) === unfilled) return null;
+  const rgb = (r << 16) | (g << 8) | b;
+  if (rgb === unfilled || rgb === filled) return null;
   return rgbToCSS(r, g, b);
 }
 
@@ -70,6 +82,9 @@ export function cellForeground(
     : rgbToCSS(cell.fg_r, cell.fg_g, cell.fg_b);
 }
 
+/** How the canvas writes an opaque colour. */
+const OPAQUE_COLOR = /^#[0-9a-f]{6}$/i;
+
 /** The colour of the hovered link's underline. */
 export const LINK_UNDERLINE_COLOR = '#4A90E2';
 
@@ -86,6 +101,12 @@ export class CellPainter implements RowPainter, CellTextPainter {
    */
   private lineFont: string | null = null;
   private lineFill: string | null = null;
+  /**
+   * The colour the line being drawn was filled with, as the canvas reads it back, and the
+   * same as 0xRRGGBB, or undefined when it is translucent. (webtty)
+   */
+  private lineBackground = '';
+  private lineBackgroundRgb: number | undefined;
   /** The four font strings (plain, italic, bold, bold italic) for `fontsFor`. */
   private fonts: { fontSize: number; fontFamily: string; list: string[] } | null = null;
 
@@ -146,6 +167,7 @@ export class CellPainter implements RowPainter, CellTextPainter {
     ctx.clearRect(0, lineY, lineWidth, metrics.height);
     ctx.fillStyle = theme.background;
     ctx.fillRect(0, lineY, lineWidth, metrics.height);
+    this.followLineBackground(ctx.fillStyle);
 
     // PASS 1: Draw all cell backgrounds first
     // This ensures all backgrounds are painted before any text, allowing text
@@ -170,6 +192,16 @@ export class CellPainter implements RowPainter, CellTextPainter {
   }
 
   /**
+   * Remembers what a line was filled with. The canvas gives an opaque colour back as
+   * `#rrggbb`, however the theme writes it, and a translucent one in another form.
+   */
+  private followLineBackground(style: CanvasRenderingContext2D['fillStyle']): void {
+    if (style === this.lineBackground || typeof style !== 'string') return;
+    this.lineBackground = style;
+    this.lineBackgroundRgb = OPAQUE_COLOR.test(style) ? Number.parseInt(style.slice(1), 16) : undefined;
+  }
+
+  /**
    * Render a cell's background only (Pass 1 of two-pass rendering)
    * Selection highlighting is integrated here to avoid z-order issues with
    * complex glyphs (like Devanagari) that extend outside their cell bounds.
@@ -178,7 +210,8 @@ export class CellPainter implements RowPainter, CellTextPainter {
     const { metrics, theme, unfilledBackground } = this.settings;
     const selected = cellInRange(this.frame.selection, x, y);
     const match = highlightAt(this.frame.searchSpans[y], x);
-    const fill = cellBackground(cell, selected, match, theme, unfilledBackground);
+    const filled = this.lineBackgroundRgb;
+    const fill = cellBackground(cell, selected, match, theme, unfilledBackground, filled);
     if (fill === null) return;
     ctx.fillStyle = fill;
     ctx.fillRect(x * metrics.width, y * metrics.height, metrics.width * cell.width, metrics.height);
