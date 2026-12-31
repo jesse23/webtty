@@ -13,6 +13,9 @@ import { ROW_CUT, ROW_INVALID, ROW_JOINED, repaintRunEnd, wantedRowState } from 
  */
 export const REPAINT_CHUNK_ROWS = 8;
 
+/** The share of the view to repaint from which all of it is. */
+const WIDEN_SHARE = 0.75;
+
 /** Reads what canvas row `k` shows, for the frame being drawn. */
 export type RowAt = (k: number) => RowContent;
 
@@ -48,6 +51,7 @@ export class RowRepainter {
     rowAt: RowAt
   ): Uint8Array {
     const repainted = new Uint8Array(state.length);
+    this.widenRepaint(state, first, top, last);
     for (let k = first; k <= last; k++) {
       if (state[k] === wantedRowState(k, top, last)) continue;
       const end = repaintRunEnd(state, k, top, last);
@@ -56,6 +60,18 @@ export class RowRepainter {
       k = end;
     }
     return repainted;
+  }
+
+  /**
+   * Invalidates the whole view when most of it must be repainted and the rows around it are
+   * invalid: drawn on the canvas at once, it costs less than the runs around a few kept
+   * rows, which go through the scratch canvas. (webtty)
+   */
+  private widenRepaint(state: Uint8Array, first: number, top: number, last: number): void {
+    if (first !== top || state[top - 1] || state[last + 1]) return;
+    let stale = 0;
+    for (let k = top; k <= last; k++) if (state[k] !== wantedRowState(k, top, last)) stale++;
+    if (stale >= (last - top + 1) * WIDEN_SHARE) state.fill(ROW_INVALID, top, last + 1);
   }
 
   /**

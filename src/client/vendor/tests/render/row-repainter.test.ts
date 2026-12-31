@@ -117,6 +117,19 @@ describe('RowRepainter', () => {
     expect(t.painted).toEqual([]);
   });
 
+  test('repaintView draws the whole view on the canvas when most of it changed', () => {
+    const J = ROW_JOINED;
+    const view = (above: number) => Uint8Array.from([above, 0, 0, J, 0, 0]);
+    const t = repainter();
+    // Rows 1-4 in view, row 3 kept: the rows around the view are invalid
+    expect([...t.r.repaintView(view(0), 1, 1, 4, COLS, t.rowAt)]).toEqual([0, 1, 1, 1, 1, 0]);
+    expect(t.painted).toEqual(['canvas 1', 'canvas 2', 'canvas 3', 'canvas 4']);
+    // The row above is kept, so row 1 may not draw into it: nothing more is repainted
+    t.painted.length = 0;
+    expect([...t.r.repaintView(view(J), 1, 1, 4, COLS, t.rowAt)]).toEqual([0, 1, 1, 0, 1, 0]);
+    expect(t.painted.slice(0, 3)).toEqual(['scratch 1', 'scratch 2', 'scratch 3']);
+  });
+
   test('shiftRows copies the canvas onto itself with the copy operator', () => {
     const t = repainter(2);
     const canvas = { width: 480, height: 300 } as HTMLCanvasElement;
