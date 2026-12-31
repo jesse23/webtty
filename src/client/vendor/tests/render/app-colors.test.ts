@@ -189,6 +189,41 @@ describe('the canvas follows the app colours', () => {
     expect(t.r.appColors.current.background).toBeUndefined();
   });
 
+  test('a new theme repaints every row as a new renderer would, the app colours over it (ADR 078)', () => {
+    const t = live();
+    t.frame();
+    const light = { background: '#f3f3f4', foreground: '#2a2a2c', cursor: '#ca437e' };
+    const engine = { bgColor: 0xf3f3f4, fgColor: 0x2a2a2c, cursorColor: 0xca437e };
+    let padding: (string | undefined)[] = [];
+    t.r.appColors.onChange(({ background }) => padding.push(background));
+    t.r.appColors.setTheme(light, 0xf3f3f4);
+    t.term.setColors(engine);
+    expect(padding).toEqual([]);
+    expect(hex(t.frame())).toEqual(hex(t.fresh(light)));
+    expect(hex(t.frame(5))).toEqual(hex(t.fresh(light, 5)));
+    expect(padding).toEqual([undefined]);
+    t.frame();
+    t.frame();
+    expect(t.drawn).toEqual([]);
+    padding = [];
+    t.term.write('\x1b]11;#112233\x07');
+    t.frame();
+    t.r.appColors.setTheme(THEME);
+    t.term.setColors(CONFIG);
+    expect(hex(t.frame())).toEqual(
+      hex(t.fresh({ background: '#112233', cursorAccent: '#112233' })),
+    );
+    expect(padding).toEqual(['#112233', '#112233']);
+  });
+
+  test('a black cell is black on a theme whose background is left unfilled instead (ADR 078)', () => {
+    const t = live({ theme: THEME, unfilledBackground: 0x1f2021 });
+    t.term.write('\x1b[H\x1b[48;2;0;0;0m \x1b[0m\x1b[5;1H');
+    expect(t.frame()[0]).toBe('rgb(0, 0, 0)');
+    t.term.write('\x1b]11;#112233\x07\x1b]111\x07');
+    expect(t.frame()[0]).toBe('rgb(0, 0, 0)');
+  });
+
   test('selection and find colours stay the theme colours', () => {
     const t = live();
     t.frame();

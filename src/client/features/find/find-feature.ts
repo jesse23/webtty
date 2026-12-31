@@ -26,12 +26,12 @@ export interface FindFeature extends Feature {
 
 /** Builds the find bar in the body and subscribes it to `onFindChange`. */
 export function installFind(ctx: ClientContext, deps: FindDeps): FindFeature {
-  const { term, doc, terminalTheme } = ctx;
+  const { term, doc, theme } = ctx;
   const store = new DisposableStore();
   const bar = store.add(
     new FindBar(
       doc.body,
-      terminalTheme,
+      theme.terminal,
       deps.shortcutActionOf,
       {
         find: (needle) => term.find(needle),
@@ -51,6 +51,7 @@ export function installFind(ctx: ClientContext, deps: FindDeps): FindFeature {
     ),
   );
   store.add(term.onFindChange((state) => bar.update(state)));
+  store.add(theme.onChange(() => bar.setTheme(theme.terminal)));
   return {
     get isOpen() {
       return bar.isOpen;

@@ -65,7 +65,6 @@ type TerminalParts = OpenedParts<CanvasRenderer, InputHandler, SelectionManager,
 
 /** The xterm.js-compatible terminal: webtty's one terminal per page. */
 export class Terminal implements ITerminalCore {
-  // Public properties (xterm.js compatibility)
   public cols: number;
   public rows: number;
   public readonly buffer: IBufferNamespace;
@@ -128,6 +127,7 @@ export class Terminal implements ITerminalCore {
     options: () => this.options,
     engine: () => this.wasmTerm,
     renderer: () => this.renderer,
+    drainReplies: () => this.core.writes.drainReplies(),
     fontChanged: () => this.handleFontChange(),
     resize: (cols, rows) => this.resize(cols, rows),
   };

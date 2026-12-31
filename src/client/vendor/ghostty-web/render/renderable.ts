@@ -91,7 +91,7 @@ export interface PaintSettings {
   theme: Required<ITheme>;
   /**
    * The cell background (0xRRGGBB) left unfilled, so the row's background shows: the app's
-   * own default background while it set one, else black. (webtty, ADR 073)
+   * own default background while it set one, else the option, else black. (webtty, ADR 073)
    */
   unfilledBackground?: number;
   /** The whole ratio the canvas backing store is drawn at. */
@@ -147,6 +147,8 @@ export interface RendererOptions {
   cursorStyle?: CursorStyle; // Default: 'block'
   cursorBlink?: boolean; // Default: false
   theme?: ITheme;
+  /** PaintSettings' `unfilledBackground` while the app set no background (webtty, ADR 078) */
+  unfilledBackground?: number;
   devicePixelRatio?: number; // Default: window.devicePixelRatio, rounded up and followed
   // Rows drawn above and below the viewport. Default: DEFAULT_OVERSCAN (webtty, ADR 043)
   overscan?: number;

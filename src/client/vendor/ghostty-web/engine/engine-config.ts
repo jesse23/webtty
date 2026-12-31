@@ -1,4 +1,4 @@
-// webtty (ADR 042, ADR 046, ADR 049, ADR 061, ADR 073, ADR 077), not from upstream.
+// webtty (ADR 042, ADR 046, ADR 049, ADR 061, ADR 073, ADR 077, ADR 078), not from upstream.
 // The terminal's configuration (object): the scrollback limits, default modes, cursor
 // and colours applied at creation, and the cursor blink that DECSCUSR sets, kept in
 // Ghostty's mode 12 bit after every write.
@@ -6,7 +6,12 @@
 import type { RenderStateCursor } from './cell-types';
 import { scanCursorBlink } from './cursor-blink';
 import type { EngineContext } from './engine-context';
-import type { ColorOverrides, EngineColors, GhosttyTerminalConfig } from './engine-types';
+import type {
+  ColorOverrides,
+  ConfigColors,
+  EngineColors,
+  GhosttyTerminalConfig,
+} from './engine-types';
 import type { OfficialLayout } from './official-layout';
 
 /** The scrollback byte ceiling under the line limit (ADR 046). */
@@ -58,6 +63,8 @@ export class EngineConfig {
   };
   // The colours `overrides` was last worked out from
   private colors?: EngineColors;
+  // Ghostty's own palette, read before the first change of it (ADR 078)
+  private builtInPalette?: Uint8Array;
   private overrides: ColorOverrides = { foreground: null, background: null, cursor: null };
 
   constructor(ctx: EngineContext<ConfigSlot>) {
@@ -105,6 +112,15 @@ export class EngineConfig {
     this.ctx.generation++;
   }
 
+  /** Replaces the configured colours; the ones the app set stay over them (ADR 078). */
+  setColors(colors: ConfigColors): void {
+    this.applyColors(colors);
+    // The overrides were worked out against the colours before
+    this.colors = undefined;
+    // Decoded cells carry the default colours and the palette
+    this.ctx.generation++;
+  }
+
   /** Follows DECSCUSR in output that was just written, then puts mode 12 back. */
   afterWrite(text: string): void {
     const scan = scanCursorBlink(text, this.blinkCarry);
@@ -138,7 +154,7 @@ export class EngineConfig {
    * white on black and ignores the given colour, OSC 10/11 and DECSCNM. An unset one
    * falls back to webtty's default.
    */
-  private applyColors(config: GhosttyTerminalConfig | undefined): void {
+  private applyColors(config: ConfigColors | undefined): void {
     const { L, at } = this.ctx;
     const setColor = (option: number, value: number, what: string) => {
       writeRgb(this.ctx, at.u32, value);
@@ -157,21 +173,25 @@ export class EngineConfig {
     if (!config) return;
     if (config.cursorColor !== undefined) {
       setColor(L.opt.COLOR_CURSOR, config.cursorColor, 'COLOR_CURSOR');
-    }
+    } else this.ctx.setOption(L.opt.COLOR_CURSOR, 0, 'COLOR_CURSOR');
     const palette = config.palette ?? [];
     const entries = palette
       .map((value, i) => ({ value, i }))
       .filter((e): e is { value: number; i: number } => e.i < 16 && e.value !== undefined);
-    if (entries.length === 0) return;
+    if (entries.length === 0 && !this.builtInPalette) return;
     // Unset entries and 16-255 keep Ghostty's default palette.
-    const rc = this.ctx.ex.ghostty_terminal_get(
-      this.ctx.term,
-      L.tdata.COLOR_PALETTE_DEFAULT,
-      at.palette
-    );
-    if (rc !== 0) throw new Error(`libghostty-vt COLOR_PALETTE_DEFAULT failed: ${rc}`);
+    this.builtInPalette ??= this.readPalette();
+    this.ctx.u8().set(this.builtInPalette, at.palette);
     for (const { value, i } of entries) writeRgb(this.ctx, at.palette + i * L.colors.rgbSize, value);
     this.ctx.setOption(L.opt.COLOR_PALETTE, at.palette, 'COLOR_PALETTE');
+  }
+
+  /** A copy of the default palette the terminal has now. */
+  private readPalette(): Uint8Array {
+    const { L, at, ex, term } = this.ctx;
+    const rc = ex.ghostty_terminal_get(term, L.tdata.COLOR_PALETTE_DEFAULT, at.palette);
+    if (rc !== 0) throw new Error(`libghostty-vt COLOR_PALETTE_DEFAULT failed: ${rc}`);
+    return this.ctx.u8().slice(at.palette, at.palette + 256 * L.colors.rgbSize);
   }
 
   /**

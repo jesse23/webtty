@@ -244,10 +244,10 @@ describe('official engine: desktop notifications (ADR 056)', () => {
 });
 
 describe('EngineEffects', () => {
-  test('installs the five callbacks plus the two the config can turn off', () => {
+  test('installs the six callbacks plus the two the config can turn off', () => {
     for (const [on, count] of [
-      [false, 5],
-      [true, 7],
+      [false, 6],
+      [true, 8],
     ] as const) {
       const { host, installs } = trackedHost(vt);
       const ctx = bindingContext(host, 10, 3, effectsSlots(host.L));

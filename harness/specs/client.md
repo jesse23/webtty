@@ -1,6 +1,6 @@
 # SPEC: Client
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2026-12-30
 
 ---
 
@@ -88,7 +88,8 @@ The vendored TS is excluded from Biome so Coder's lines are not reformatted and 
   cols, rows, fontSize, fontFamily, cursorStyle, cursorStyleBlink,
   scrollback,             // the server's replay buffer; the client does not read it (ADR 047)
   scrollbackLines,        // history in lines, 0 = no line limit, 32 MiB ceiling (ADR 046)
-  theme, copyOnSelect, rightClickBehavior,
+  theme, lightTheme, darkTheme, colorScheme,
+  copyOnSelect, rightClickBehavior,
   clipboardWrite,         // Terminal option: report OSC 52 clipboard writes (ADR 052)
   bellTitle,              // TabTitle: 🔔 in the tab title after a bell (ADR 053)
   desktopNotifications,   // Terminal option: report OSC 9 / OSC 777 notifications (ADR 056)
@@ -352,6 +353,8 @@ A program can change the default foreground (OSC 10), background (OSC 11) and cu
 | IME overlay | the program's foreground and background |
 | Selection, find highlights, find bar | the theme's, always |
 
+"The theme" is the one in use: `theme`, or `lightTheme` or `darkTheme` by `colorScheme` ([ADR 078](../adrs/078.client.light-and-dark-themes.md)). In auto it changes while the page lives, with the browser's `prefers-color-scheme`: `ClientTheme` (`app/client-theme.ts`) sets the terminal's `theme` and `colorScheme` options, and the next frame repaints everything. The colours a program set stay.
+
 The configured colours come back with OSC 110, 111 and 112, reverse screen off, RIS (`ESC c`, the `reset` command), a terminal reset, and a reconnect, whose replay then sets again what is still in it. The colours are kept when a program leaves the alternate screen, as in Ghostty. Colour queries (`OSC 10;?`, `11;?`, `12;?`) are answered by libghostty-vt with the colour now set.
 
 ## Behavior Notes
@@ -415,6 +418,7 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Edge extension | The leftover strip at the right and bottom takes the edge cells' own background, by repainting the canvas' last pixel row and column across it; always on, no setting | [ADR 035](../adrs/035.client.edge-extend.md) | ✅ |
 | Theme key mapping | The config's `purple`, `brightPurple` and `selection` are translated to the terminal's `magenta`, `brightMagenta` and `selectionBackground`, which were previously ignored; `selectionForeground` is new and defaults to `background` when `selection` is set | [ADR 036](../adrs/036.client.theme-key-mapping.md) | ✅ |
 | Program colours | The canvas, cursor, padding and IME overlay follow the default colours a program sets (OSC 10/11/12, reverse screen), not only the cells; a configured `theme.padding` stays. RIS, a terminal reset and a reconnect bring the configured colours back | [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
+| Light and dark themes | The theme follows the browser's colour scheme live, or a fixed one, without a reload; `CSI ? 996 n` is answered and mode 2031 reports a change | [ADR 078](../adrs/078.client.light-and-dark-themes.md) | ✅ |
 | Output keeps a scrolled view | On the normal screen, output no longer pulls a scrolled-back view to the bottom (coder/ghostty-web's rule): before each write Ghostty's viewport is pinned on the view's top row, and after it the view goes where the pin went, so the same text stays in view through new lines, through the pages Ghostty prunes at the scrollback limit and through a cleared scrollback; the smooth-scroll glide moves with it for every input device. A key or a paste still scrolls to the bottom, as Ghostty's `scroll-to-bottom = keystroke, no-output`. A view less than a line back (a smooth scroll's sub-line offset) is a scrolled view too and stays on its text. A redraw in place repaints only the rows it changed in view. Ends the flicker when scrolling back through an app that redraws while it works | [ADR 066](../adrs/066.client.output-keeps-scrolled-view.md) | ✅ |
 | Synchronized output | While the app sends a synchronized update (DEC mode 2026), the terminal, the echo of typed input and the kitty overlay do not paint, so an app that redraws the whole screen across several WebSocket messages is never shown half drawn. As in Ghostty, every `CSI ? 2026 h` restarts a one-second timer, and when it runs out the mode is turned off, so an app that never ends an update cannot freeze the view. After a held frame, an update is painted as it ends, before the next one begins, so an app sending updates back to back (Claude Code scrolled hard) is not starved of paints | [ADR 067](../adrs/067.client.synchronized-output.md) | ✅ |
 | Stable libghostty-vt | The terminal engine is libghostty-vt's stable release 1.1.0, with its fixes for memory errors, resizing and wrapped lines, instead of a development build; on Windows a resize no longer loses lines; a weekly check opens an issue when a newer one is out | [ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md) | ✅ |

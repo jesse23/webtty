@@ -133,7 +133,8 @@ export class CanvasRenderer {
     }
     this.settings.metrics = this.measureFont();
 
-    this.appColors = this.disposables.add(new AppColors(this.settings, options.theme));
+    const { theme, unfilledBackground } = options;
+    this.appColors = this.disposables.add(new AppColors(this.settings, theme, unfilledBackground));
     this.cells = new CellPainter(this.settings, this.decorations.frame, this.counter);
     const { settings, counter } = this;
     this.repainter = new RowRepainter(this.canvas, ctx, scratch, this.cells, settings, counter);
@@ -150,7 +151,6 @@ export class CanvasRenderer {
   }
 
   private measureFont(): FontMetrics {
-    // Use an offscreen canvas for measurement
     const ctx = this.document.createElement('canvas').getContext('2d')!;
     return measureFont(ctx, this.settings.fontSize, this.settings.fontFamily);
   }

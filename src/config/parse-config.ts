@@ -1,7 +1,7 @@
 // Turns the parsed JSON of a config file into a full Config. A pure util module: no file
 // access, so every key's rule is tested with a table (ADR 062). Unknown keys and keys of the
 // wrong type are ignored and fall back to DEFAULT_CONFIG; nothing here throws on bad values.
-import type { Config, KeyboardBinding, RightClickBehavior } from './config-schema';
+import type { Config, KeyboardBinding, RightClickBehavior, Theme } from './config-schema';
 import { DEFAULT_CONFIG, DEFAULT_KEYBOARD_BINDINGS, DEFAULT_THEME } from './defaults';
 import { isValidBinding, mergeKeyboardBindings, normalizeBinding } from './keyboard-bindings';
 import { parseAllowedOrigins } from './origins';
@@ -24,6 +24,19 @@ function isCursorStyle(value: unknown): value is Config['cursorStyle'] {
 
 function isShellIntegration(value: unknown): value is Config['shellIntegration'] {
   return value === 'detect' || value === 'none';
+}
+
+function isColorScheme(value: unknown): value is Config['colorScheme'] {
+  return value === 'auto' || value === 'light' || value === 'dark';
+}
+
+/** `key` with its theme over the default palette, or nothing when it is not an object. */
+function parseTheme<K extends 'theme' | 'lightTheme' | 'darkTheme'>(
+  key: K,
+  theme: unknown,
+): { [P in K]?: Theme } {
+  if (!theme || typeof theme !== 'object') return {};
+  return { [key]: { ...DEFAULT_THEME, ...theme } } as { [P in K]?: Theme };
 }
 
 /** The valid user bindings, normalised and merged over the defaults. */
@@ -84,7 +97,10 @@ export function parseConfig(parsed: unknown): Config {
       p.mouseScrollSpeed > 0 && { mouseScrollSpeed: p.mouseScrollSpeed }),
     ...(isNonNegativeFinite(p.padding) && { padding: Math.floor(p.padding) }),
     ...(typeof p.logs === 'boolean' && { logs: p.logs }),
-    ...(p.theme && typeof p.theme === 'object' && { theme: { ...DEFAULT_THEME, ...p.theme } }),
+    ...parseTheme('theme', p.theme),
+    ...parseTheme('lightTheme', p.lightTheme),
+    ...parseTheme('darkTheme', p.darkTheme),
+    ...(isColorScheme(p.colorScheme) && { colorScheme: p.colorScheme }),
     ...(Array.isArray(p.keyboardBindings) && {
       keyboardBindings: parseKeyboardBindings(p.keyboardBindings),
     }),

@@ -13,6 +13,7 @@ const config: ClientConfig = {
   scrollback: 256 * 1024,
   scrollbackLines: 5000,
   theme: { background: '#000000', padding: '#111111' },
+  colorScheme: 'auto',
   copyOnSelect: false,
   rightClickBehavior: 'paste',
   clipboardWrite: false,
@@ -28,11 +29,11 @@ describe('toTerminalOptions', () => {
   test('maps the config onto the Terminal options (snapshot)', () => {
     // The engine is passed through untouched; a tagged object stands in for it.
     const ghostty = { engine: 'test' } as unknown as Ghostty;
-    const theme = { background: '#000000' };
+    const theme = { terminal: { background: '#000000' }, scheme: 'light' as const };
     const options = toTerminalOptions(config, theme, ghostty);
     const { ghostty: engine, theme: terminalTheme, ...rest } = options;
     expect(engine).toBe(ghostty);
-    expect(terminalTheme).toBe(theme);
+    expect(terminalTheme).toBe(theme.terminal);
     expect(rest).toEqual({
       cols: 100,
       rows: 30,
@@ -47,6 +48,7 @@ describe('toTerminalOptions', () => {
       clipboardWrite: false,
       desktopNotifications: false,
       resizePullScrollback: false,
+      colorScheme: 'light',
     });
     const elsewhere = toTerminalOptions({ ...config, conpty: false }, theme, ghostty);
     expect(elsewhere.resizePullScrollback).toBe(true);

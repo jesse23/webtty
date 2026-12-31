@@ -46,7 +46,7 @@ export class Composer {
   constructor(
     private readonly term: ComposerTerminal,
     private readonly container: HTMLElement,
-    private readonly theme: { foreground?: string; background?: string },
+    private readonly theme: () => { foreground?: string; background?: string },
     private readonly deps: ComposerDeps = { document: container.ownerDocument, window },
   ) {
     const o = deps.document.createElement('div');
@@ -131,8 +131,9 @@ export class Composer {
     o.style.fontFamily = this.term.options.fontFamily;
     o.style.fontSize = `${this.term.options.fontSize}px`;
     const app = this.term.renderer?.appColors?.current;
-    o.style.color = app?.foreground ?? this.theme.foreground ?? DEFAULT_FOREGROUND;
-    o.style.background = app?.background ?? this.theme.background ?? DEFAULT_BACKGROUND;
+    const theme = this.theme();
+    o.style.color = app?.foreground ?? theme.foreground ?? DEFAULT_FOREGROUND;
+    o.style.background = app?.background ?? theme.background ?? DEFAULT_BACKGROUND;
   }
 
   private cell(): { width: number; height: number } {

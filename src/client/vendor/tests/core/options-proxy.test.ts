@@ -56,6 +56,7 @@ describe('withDefaults', () => {
       'cursorBlink',
       'cursorStyle',
       'theme',
+      'colorScheme',
       'scrollbackLines',
       'fontSize',
       'fontFamily',
