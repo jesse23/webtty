@@ -5,6 +5,7 @@
 
 import type { ClientConfig } from '../app/client-config';
 import type { ClientContext } from '../app/client-context';
+import { ClientTheme } from '../app/client-theme';
 import { createDomWindow, type DomWindow } from './dom-window';
 import { FakeTerminal } from './fake-terminal';
 import { FakeWindow } from './fake-window';
@@ -34,6 +35,7 @@ export const FAKE_CONFIG: ClientConfig = {
   scrollback: 256 * 1024,
   scrollbackLines: 1000,
   theme: {},
+  colorScheme: 'auto',
   copyOnSelect: false,
   rightClickBehavior: 'contextMenu',
   clipboardWrite: true,
@@ -63,11 +65,12 @@ export function fakeContext(config: Partial<ClientConfig> = {}): FakeContext {
   });
   const term = new FakeTerminal();
   const win = new FakeWindow();
+  const full = { ...FAKE_CONFIG, ...config };
   const ctx: ClientContext = {
     term: term.asTerminal(),
     container,
-    config: { ...FAKE_CONFIG, ...config },
-    terminalTheme: {},
+    config: full,
+    theme: new ClientTheme(full, win.asWindow()),
     mac: false,
     doc: document,
     win: win.asWindow(),

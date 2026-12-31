@@ -63,7 +63,7 @@ export class FindBar {
     this.root.className = 'find-bar';
     this.root.setAttribute('role', 'search');
     this.root.hidden = true;
-    applyTheme(this.root.style, theme);
+    this.setTheme(theme);
 
     const label = doc.createElement('label');
     label.className = 'find-bar-hidden';
@@ -186,6 +186,14 @@ export class FindBar {
     this.timer = null;
   }
 
+  /** Colours the bar from the theme through the CSS variables index.css reads. */
+  setTheme(theme: FindBarTheme): void {
+    const { style } = this.root;
+    style.setProperty('--find-bg', theme.background ?? '');
+    style.setProperty('--find-fg', theme.foreground ?? '');
+    style.setProperty('--find-border', theme.brightBlack ?? theme.foreground ?? '');
+  }
+
   /** Searches the field's text now, if the terminal is not already searching it. */
   private flush(): void {
     this.cancel();
@@ -194,12 +202,4 @@ export class FindBar {
     this.searched = text;
     this.actions.find(text);
   }
-}
-
-/** Colours the bar from the theme through the CSS variables index.css reads. */
-function applyTheme(style: CSSStyleDeclaration, theme: FindBarTheme): void {
-  if (theme.background) style.setProperty('--find-bg', theme.background);
-  if (theme.foreground) style.setProperty('--find-fg', theme.foreground);
-  const border = theme.brightBlack ?? theme.foreground;
-  if (border) style.setProperty('--find-border', border);
 }

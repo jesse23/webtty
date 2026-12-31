@@ -59,6 +59,7 @@ describe('DEFAULT_CONFIG', () => {
       desktopNotifications: true,
       mouseScrollSpeed: 1,
       padding: 0,
+      colorScheme: 'auto',
       logs: false,
       env: {},
     });

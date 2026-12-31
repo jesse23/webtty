@@ -5,6 +5,7 @@
 import type { Disposable, Terminal } from '../vendor/ghostty-web';
 import type { ClientWindow } from './browser-env';
 import type { ClientConfig } from './client-config';
+import type { ThemeSource } from './client-theme';
 
 export type { Disposable } from '../vendor/ghostty-web';
 
@@ -14,8 +15,8 @@ export interface ClientContext {
   /** `#terminal`, the element the terminal is opened in. */
   container: HTMLElement;
   config: ClientConfig;
-  /** The config theme in ghostty-web's names (ADR 036). */
-  terminalTheme: Record<string, string>;
+  /** The theme in use, which can change while the page lives (ADR 078). */
+  theme: ThemeSource;
   /** Whether Ghostty's macOS key defaults apply (ADR 054). */
   mac: boolean;
   doc: Document;

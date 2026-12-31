@@ -11,8 +11,9 @@ type _KeysAreConfigKeys = Assert<ClientConfigKey extends keyof Config ? true : f
 type _NotEveryKey = Assert<keyof Config extends ClientConfigKey ? false : true>;
 
 describe('CLIENT_CONFIG_KEYS', () => {
-  test('names only keys that DEFAULT_CONFIG has', () => {
-    for (const key of CLIENT_CONFIG_KEYS) expect(key in DEFAULT_CONFIG).toBe(true);
+  test('names only keys that DEFAULT_CONFIG has, but for the two themes unset by default', () => {
+    const unset = CLIENT_CONFIG_KEYS.filter((key) => !(key in DEFAULT_CONFIG));
+    expect(unset).toEqual(['lightTheme', 'darkTheme']);
   });
 
   test('has no duplicates', () => {

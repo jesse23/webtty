@@ -65,6 +65,7 @@ export const DEFAULT_CONFIG: Config = {
   padding: 0,
   logs: false,
   theme: DEFAULT_THEME,
+  colorScheme: 'auto',
   keyboardBindings: DEFAULT_KEYBOARD_BINDINGS,
   env: {},
 };

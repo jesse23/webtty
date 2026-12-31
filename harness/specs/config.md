@@ -1,6 +1,6 @@
 # SPEC: Config
 
-**Last Updated:** 2026-12-28
+**Last Updated:** 2026-12-30
 
 ---
 
@@ -88,7 +88,7 @@ spawn PTY with fresh: shell, shellIntegration, term, colorTerm, scrollback
 - **Hot config reload**:
   - `port` / `host` — locked at startup (server socket already bound; restart required).
   - `allowedOrigins` — re-read by each request that needs it; an edit applies at once.
-  - `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollbackLines`, `theme`, `copyOnSelect`, `rightClickBehavior`, `clipboardWrite`, `bellTitle`, `desktopNotifications`, `mouseScrollSpeed`, `padding`, `keyboardBindings` — re-read on every tab reload. `cursorStyle` and `cursorStyleBlink` set the terminal's default cursor; apps override it at runtime via DECSCUSR (mode 12 is ignored, as in Ghostty with `cursor-style-blink` set), and DECSCUSR 0 or a reset restores it.
+  - `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollbackLines`, `theme`, `lightTheme`, `darkTheme`, `colorScheme`, `copyOnSelect`, `rightClickBehavior`, `clipboardWrite`, `bellTitle`, `desktopNotifications`, `mouseScrollSpeed`, `padding`, `keyboardBindings` — re-read on every tab reload. `cursorStyle` and `cursorStyleBlink` set the terminal's default cursor; apps override it at runtime via DECSCUSR (mode 12 is ignored, as in Ghostty with `cursor-style-blink` set), and DECSCUSR 0 or a reset restores it.
   - `shell`, `shellIntegration`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
   - An already-running session is never affected mid-flight.
 
@@ -121,7 +121,10 @@ All keys are optional — omit any key to use the default value.
 | `logs` | boolean | `false` | Write server stdout/stderr to `~/.config/webtty/server.log`. Appends on each start. Default `false` — server runs silently. |
 | `fontSize` | number | `13` | Font size in px |
 | `fontFamily` | string | `"Menlo, Consolas, 'DejaVu Sans Mono', monospace, 'STIX Two Text'"` | CSS font-family stack. See [Default font stack](#default-font-stack). |
-| `theme` | object | Campbell | Terminal color palette — see theme keys below |
+| `theme` | object | Campbell | Terminal color palette — see theme keys below. With `lightTheme` or `darkTheme` set, the palette of the scheme that has none of its own |
+| `lightTheme` | object | *(`theme`)* | Palette in the light scheme, with the same keys as `theme`. See [Light and dark](#light-and-dark). |
+| `darkTheme` | object | *(`theme`)* | Palette in the dark scheme, with the same keys as `theme` |
+| `colorScheme` | string | `"auto"` | Which scheme applies: `"auto"` follows the system through the browser and switches live; `"light"` and `"dark"` are fixed. Other values are ignored. Does nothing without `lightTheme` or `darkTheme`. See [ADR 078](../adrs/078.client.light-and-dark-themes.md). |
 | `keyboardBindings` | array | `[]` | Custom key-to-sequence bindings sent to the PTY. See [key-bindings spec](key-bindings.md) for schema and examples. |
 
 
@@ -163,6 +166,21 @@ All theme keys are optional; omitted keys fall back to the Campbell (Windows Ter
 | `brightPurple` | `#B4009E` | ANSI 13 |
 | `brightCyan` | `#61D6D6` | ANSI 14 |
 | `brightWhite` | `#F2F2F2` | ANSI 15 |
+
+### Light and dark
+
+To follow the system, keep a dark `theme` and add a light one:
+
+```json
+{
+  "theme": { "background": "#1F2021", "foreground": "#E0E0E0" },
+  "lightTheme": { "background": "#F3F3F4", "foreground": "#2A2A2C", "cursor": "#CA437E" }
+}
+```
+
+Omitted keys of `lightTheme` and `darkTheme` also fall back to Campbell, which is made for a dark background, so a light theme should set at least `background`, `foreground`, `cursor`, `selection` and the ANSI colours that must be readable on it.
+
+A switch keeps the page, the session and the scrollback. Programs that ask for the background (OSC 11) or the scheme (`CSI ? 996 n`) get the current one, and those that turn on mode 2031 are told of a change ([ADR 078](../adrs/078.client.light-and-dark-themes.md)).
 
 ### Example
 
@@ -230,6 +248,7 @@ All theme keys are optional; omitted keys fall back to the Campbell (Windows Ter
 | Server settings | `port`, `host` — locked at startup; `shell`, `shellIntegration`, `term`, `colorTerm` — applied per new PTY. `term` defaults to `xterm-256color` (not inherited from parent process) | [ADR 008](../adrs/008.webtty.config.md), [ADR 016](../adrs/016.config.term-default.md) | ✅ |
 | Shell integration | `shellIntegration` (default `"detect"`) adds OSC 133 prompt marks to a session's zsh or bash after the user's startup files; `"none"` starts the shell untouched | [ADR 074](../adrs/074.server.shell-integration.md) | ✅ |
 | Terminal appearance | `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `theme` — re-read on tab reload | [ADR 008](../adrs/008.webtty.config.md) | ✅ |
+| Light and dark themes | `lightTheme`, `darkTheme` and `colorScheme` (default `"auto"`) pick the palette by the system's scheme, live, or by a fixed one; with `theme` alone nothing changes | [ADR 078](../adrs/078.client.light-and-dark-themes.md) | ✅ |
 | Hot config reload | Appearance re-read on tab reload; shell/PTY settings re-read on new PTY spawn; `port`/`host` locked for server lifetime | [ADR 009](../adrs/009.webtty.config-hot-reload.md) | ✅ |
 | Copy behavior | `copyOnSelect` + `rightClickBehavior` — configurable clipboard copy matching VS Code / kitty conventions | [ADR 011](../adrs/011.cli.config-and-help.md) | ✅ |
 | Mouse follows app tracking | While the app tracks the mouse, drags, double clicks and right-clicks go only to the app (no selection, copy or menu), Shift to bypass; `rightClickBehavior` gains `"contextMenu"` (default, was `"default"`), `"paste"` and `"none"` | [ADR 051](../adrs/051.client.mouse-tracking-selection-and-right-click.md) | ✅ |

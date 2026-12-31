@@ -26,7 +26,7 @@ function setup(theme: { foreground?: string; background?: string } = {}) {
     renderer: { getMetrics: () => ({ width: 9, height: 20 }) },
   };
   const clock = new ManualClock();
-  const composer = new Composer(term, container, theme, {
+  const composer = new Composer(term, container, () => theme, {
     document,
     window: {
       requestAnimationFrame: clock.requestAnimationFrame,
@@ -133,15 +133,10 @@ describe('Composer', () => {
       getCursorCellOffset: () => ({ left: 10, top: 0 }),
       options: { fontFamily: 'Menlo', fontSize: 14 },
     };
-    const composer = new Composer(
-      term,
-      container,
-      {},
-      {
-        document: dom.document,
-        window: { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} },
-      },
-    );
+    const composer = new Composer(term, container, () => ({}), {
+      document: dom.document,
+      window: { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} },
+    });
     composer.update();
     const overlay = container.querySelector('[data-compose]') as HTMLElement;
     expect([overlay.style.height, overlay.style.maxWidth]).toEqual(['0px', '0px']);

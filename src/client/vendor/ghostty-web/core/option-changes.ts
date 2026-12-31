@@ -1,19 +1,27 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
 // What an option set after open() changes (util): the engine's default cursor, the
-// renderer's font, or the grid size; xterm.js lets options change at runtime (ADR 061).
+// renderer's font, the theme, or the grid size; xterm.js lets options change at runtime (ADR 061).
 
 import type { GhosttyTerminal } from '../engine/engine-types';
-import type { TerminalOptionValues } from './options-proxy';
+import type { ITheme } from '../interfaces';
+import { type TerminalOptionValues, toEngineConfig, unfilledBackground } from './options-proxy';
 
 /** What an option change reaches: the open terminal's engine and renderer, and its steps. */
 export interface OptionChangeHost {
   /** The options, the changed one already set. */
-  options(): Pick<
-    TerminalOptionValues,
-    'cursorStyle' | 'cursorBlink' | 'fontSize' | 'fontFamily' | 'cols' | 'rows'
-  >;
-  engine(): Pick<GhosttyTerminal, 'setDefaultCursor'> | undefined;
-  renderer(): { setFontSize(size: number): void; setFontFamily(family: string): void } | undefined;
+  options(): TerminalOptionValues;
+  engine():
+    | Pick<GhosttyTerminal, 'setDefaultCursor' | 'setColors' | 'setColorScheme'>
+    | undefined;
+  renderer():
+    | {
+        setFontSize(size: number): void;
+        setFontFamily(family: string): void;
+        appColors: { setTheme(theme: ITheme, unfilledBackground?: number): void };
+      }
+    | undefined;
+  /** Sends the program what the change made the engine reply. */
+  drainReplies(): void;
   /** The cell size changed: the canvas follows it and every row is drawn again. */
   fontChanged(): void;
   resize(cols: number, rows: number): void;
@@ -39,9 +47,13 @@ export function applyOptionChange(
       host.engine()?.setDefaultCursor(options.cursorStyle, options.cursorBlink);
       break;
     case 'theme':
-      if (renderer) {
-        console.warn('ghostty-web: theme changes after open() are not yet fully supported');
-      }
+    case 'colorScheme':
+      // The next frame paints it. A program told of a new scheme may ask for the colours at
+      // once, so set the theme before the scheme (webtty, ADR 078)
+      renderer?.appColors.setTheme(options.theme, unfilledBackground(options));
+      host.engine()?.setColors(toEngineConfig(options));
+      host.engine()?.setColorScheme(options.colorScheme);
+      host.drainReplies();
       break;
     case 'fontSize':
       if (renderer) {

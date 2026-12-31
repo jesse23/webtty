@@ -69,7 +69,7 @@ src/
                                 shell-session.ts (a real zsh or bash in a temporary HOME)
   config/                       node; server + cli; the client imports types only
     index.ts                    service: loadConfig, initConfig, re-exports the types (keeps `../config` imports working)
-    config-schema.ts            types: Config, Theme, KeyboardBinding, RightClickBehavior, ClientConfig, CLIENT_CONFIG_KEYS
+    config-schema.ts            types: Config, Theme, ColorScheme, KeyboardBinding, RightClickBehavior, ClientConfig, CLIENT_CONFIG_KEYS
     config-paths.ts             util: configDir, getConfigPath
     defaults.ts                 constants: DEFAULT_THEME, DEFAULT_KEYBOARD_BINDINGS, DEFAULT_CONFIG
     parse-config.ts             util (pure): parseConfig(raw), parseRightClickBehavior
@@ -139,6 +139,7 @@ src/
       client-config.ts          service + type: ClientConfig (from src/config types), loadClientConfig(fetch)
       terminal-options.ts       util (pure): toTerminalOptions(config, theme, ghostty)
       terminal-theme.ts         util (pure): toTerminalTheme (was theme.ts)
+      client-theme.ts           object: ClientTheme, the light or dark theme in use and its changes (ADR 078)
       platform.ts               util: detectMac(navigator), isTerminalFocused(doc, container)
     connection/
       pty-connection.ts         service: PtyConnection (URL, connect, reconnect, send, sendResize, isOpen; WebSocket ctor and timers injected)
@@ -302,7 +303,7 @@ Everything between these steps runs synchronously after the awaits of step 1, so
 
 `ClientEnv` (`app/browser-env.ts`) carries every global the root touches, each with the browser's own as the production value, so the root runs on fakes: `window` (`location`, `devicePixelRatio`, `matchMedia`, `close`, `focus`, and its `addEventListener`/`removeEventListener` for the window listeners), `document` (including `fonts.ready`), `navigator`, `fetch`, `WebSocket`, `ResizeObserver`, `Notification`, `performance.now`, `setTimeout`/`clearTimeout`, `requestAnimationFrame`/`cancelAnimationFrame`, and two factories, `loadEngine(url)` (`Ghostty.load`) and `createTerminal(options)` (`new Terminal`).
 
-Features get what they need from `ClientContext` (`term`, `container`, `config`, `terminalTheme`, `mac`, `doc`, `win`) and from handles the root passes explicitly (the connection, the fitter, the find bar, `clearScreen`). There is no service locator and no event bus.
+Features get what they need from `ClientContext` (`term`, `container`, `config`, `theme`, `mac`, `doc`, `win`) and from handles the root passes explicitly (the connection, the fitter, the find bar, `clearScreen`). There is no service locator and no event bus.
 
 **The per-message pipeline** is a direct call sequence, with no allocation: `replay.output(len, now)` → `sizes.write(data, feed)` (which calls `graphics.feed(data)`, which writes to the terminal) → `replay.parsed(now)` → `ack.parsed(len)` (after the parse, ADR 048) → `smoothScroll.onOutput()`. A message `sizes.holds()` keeps for the replay is only acknowledged (ADR 077).
 
