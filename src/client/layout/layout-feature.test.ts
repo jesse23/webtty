@@ -134,11 +134,10 @@ describe('installLayout', () => {
 
 describe('the padding follows the background the app set (ADR 073)', () => {
   const change = (theme: Record<string, string>) => {
-    fake = fakeContext();
-    fake.ctx.config.theme = theme as typeof fake.ctx.config.theme;
+    fake = fakeContext({ theme });
     fake.term.attachRenderer();
     const { layout } = setup({}, fake);
-    applyPaddingColor(fake.container, fake.ctx.config);
+    applyPaddingColor(fake.container, fake.ctx.theme.config);
     const { style } = fake.container;
     const colors = (background?: string) => {
       fake.term.appColorsChange.fire({ background });
@@ -172,14 +171,11 @@ describe('applyPaddingColor', () => {
   test('colours the container with theme.padding, else theme.background, else nothing', () => {
     fake = fakeContext();
     const { container } = fake;
-    applyPaddingColor(container, { ...fake.ctx.config, theme: {} });
+    applyPaddingColor(container, {});
     expect(container.style.background).toBe('');
-    applyPaddingColor(container, { ...fake.ctx.config, theme: { background: '#102030' } });
+    applyPaddingColor(container, { background: '#102030' });
     expect(container.style.background).toBe('#102030');
-    applyPaddingColor(container, {
-      ...fake.ctx.config,
-      theme: { background: '#102030', padding: '#405060' },
-    });
+    applyPaddingColor(container, { background: '#102030', padding: '#405060' });
     expect(container.style.background).toBe('#405060');
   });
 });

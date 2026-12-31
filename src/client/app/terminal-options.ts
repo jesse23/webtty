@@ -1,13 +1,14 @@
 // The vendored Terminal's options from the client config (util, pure; ADR 011, ADR 046,
-// ADR 051, ADR 052, ADR 056). The engine and the translated theme come in as arguments.
+// ADR 051, ADR 052, ADR 056, ADR 078). The engine and the theme in use come in as arguments.
 
 import type { Ghostty, ITerminalOptions } from '../vendor/ghostty-web';
 import type { ClientConfig } from './client-config';
+import type { ThemeSource } from './client-theme';
 
 /** The options `new Terminal()` gets, one place mapping webtty's config names to its own. */
 export function toTerminalOptions(
   config: ClientConfig,
-  terminalTheme: Record<string, string>,
+  theme: Pick<ThemeSource, 'terminal' | 'scheme'>,
   ghostty: Ghostty,
 ): ITerminalOptions {
   return {
@@ -32,6 +33,7 @@ export function toTerminalOptions(
     desktopNotifications: config.desktopNotifications,
     // ConPTY keeps its screen on a resize, so the terminal must as well (ADR 077)
     resizePullScrollback: !config.conpty,
-    theme: terminalTheme,
+    theme: theme.terminal,
+    colorScheme: theme.scheme,
   };
 }

@@ -75,6 +75,7 @@ describe('routes golden — /api/config', () => {
       scrollback: 256 * 1024,
       scrollbackLines: 10000,
       theme: DEFAULT_THEME,
+      colorScheme: 'auto',
       copyOnSelect: true,
       rightClickBehavior: 'contextMenu',
       clipboardWrite: true,

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
 import type { ListenerRecord } from '../test-support/recording-target';
 import { type Disposable, FitAddon } from '../vendor/ghostty-web';
+import { DARK_QUERY } from './client-theme';
 import { startClient } from './start-client';
 
 let fake: FakeClientEnv;
@@ -80,6 +81,31 @@ describe('startClient', () => {
     expect(fake.sockets.last().url).toBe(
       'ws://localhost/ws/work/pty?cols=80&rows=24&flow=1&sizes=1',
     );
+  });
+
+  test('auto changes the theme, then the scheme, on the terminal it has (ADR 078)', async () => {
+    const light = { background: '#fafafa', purple: '#700070', padding: '#eeeeee' };
+    await start({ config: { theme: { background: '#101010' }, lightTheme: light } });
+    expect(fake.terminalOptions[0]).toMatchObject({
+      theme: { background: '#101010' },
+      colorScheme: 'dark',
+    });
+    fake.term.attachRenderer();
+    const set: unknown[] = [];
+    fake.term.options = new Proxy(fake.term.options, {
+      set: (_target, key, value) => set.push([key, value]) > 0,
+    });
+    const query = fake.win.queries.find((q) => q.media === DARK_QUERY);
+    if (query) query.matches = false;
+    query?.dispatch({ type: 'change' });
+    expect(set).toEqual([
+      ['theme', { background: '#fafafa', magenta: '#700070' }],
+      ['colorScheme', 'light'],
+    ]);
+    expect(fake.sockets.sockets).toHaveLength(1);
+    expect(fake.terminalOptions).toHaveLength(1);
+    client?.dispose();
+    expect(query?.active).toEqual([]);
   });
 
   test('a page outside /s/ is the main session', async () => {

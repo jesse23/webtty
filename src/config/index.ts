@@ -14,6 +14,7 @@ export {
   CLIENT_CONFIG_KEYS,
   type ClientConfig,
   type ClientConfigKey,
+  type ColorScheme,
   type Config,
   type KeyboardBinding,
   type RightClickBehavior,

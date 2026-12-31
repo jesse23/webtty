@@ -1,9 +1,9 @@
 // Keeps the grid fitted to `#terminal` (feature, ADR 031, ADR 033, ADR 039, ADR 060): the
 // fit addon and the Fitter, the first fit, and the signals that refit: ResizeObserver,
 // window `resize`, the web font loading and device pixel ratio changes. It also keeps the
-// padding in the background the app set (ADR 073).
+// padding in the background the app set (ADR 073) or the theme now in use has (ADR 078).
 
-import type { ClientConfig } from '../app/client-config';
+import type { Theme } from '../app/client-config';
 import type { ClientContext, Feature } from '../app/client-context';
 import {
   DisposableStore,
@@ -52,10 +52,10 @@ export interface LayoutFeature extends Feature {
  */
 export function applyPaddingColor(
   container: HTMLElement,
-  config: ClientConfig,
+  theme: Theme,
   appBackground?: string,
 ): void {
-  const { padding, background } = config.theme ?? {};
+  const { padding, background } = theme;
   container.style.background = padding ?? appBackground ?? background ?? '';
 }
 
@@ -78,7 +78,9 @@ export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeatu
   const appColors = term.renderer?.appColors;
   if (appColors) {
     store.add(
-      appColors.onChange(({ background }) => applyPaddingColor(container, config, background)),
+      appColors.onChange(({ background }) =>
+        applyPaddingColor(container, ctx.theme.config, background),
+      ),
     );
   }
 

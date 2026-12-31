@@ -17,6 +17,7 @@ import { EngineContext } from './engine-context';
 import { type EffectsSlot, EngineEffects, effectsSlots } from './engine-effects';
 import type {
   ColorOverrides,
+  ConfigColors,
   EngineHost,
   GhosttyTerminal,
   GhosttyTerminalConfig,
@@ -142,6 +143,7 @@ export class OfficialTerminal implements GhosttyTerminal {
     });
     this.config = new EngineConfig(ctx);
     this.config.apply(config);
+    this.effects.setColorScheme(config?.colorScheme);
   }
 
   get cols(): number {
@@ -210,6 +212,14 @@ export class OfficialTerminal implements GhosttyTerminal {
 
   setDefaultCursor(style: RenderStateCursor['style'], blink: boolean): void {
     this.config.setDefaultCursor(style, blink);
+  }
+
+  setColors(colors: ConfigColors): void {
+    this.config.setColors(colors);
+  }
+
+  setColorScheme(scheme: GhosttyTerminalConfig['colorScheme']): void {
+    this.effects.setColorScheme(scheme);
   }
 
   /**

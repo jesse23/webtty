@@ -8,8 +8,8 @@ let fake: FakeContext;
 afterEach(() => fake.dom.close());
 
 /** The find feature on fakes, its search delay on a manual clock. */
-function setup() {
-  fake = fakeContext();
+function setup(config: Parameters<typeof fakeContext>[0] = {}) {
+  fake = fakeContext(config);
   const clock = new ManualClock();
   const looked: string[] = [];
   const feature = installFind(fake.ctx, {
@@ -32,6 +32,21 @@ describe('installFind', () => {
     expect(bar()?.parentElement).toBe(fake.ctx.doc.body);
     expect(fake.term.subscriptions).toEqual(['onFindChange']);
     expect(fake.win.added).toEqual([]);
+  });
+
+  test('takes the colours of the theme in use, also after a change (ADR 078)', () => {
+    const { bar } = setup({
+      theme: { background: '#101010', foreground: '#eeeeee' },
+      lightTheme: { background: '#fafafa', brightBlack: '#777777' },
+    });
+    const colors = () =>
+      ['--find-bg', '--find-fg', '--find-border'].map((name) =>
+        bar()?.style.getPropertyValue(name),
+      );
+    expect(colors()).toEqual(['#101010', '#eeeeee', '#eeeeee']);
+    fake.win.queries[0].matches = false;
+    fake.win.queries[0].dispatch({ type: 'change' });
+    expect(colors()).toEqual(['#fafafa', '', '#777777']);
   });
 
   test('opens, searches after the delay and moves through the terminal', () => {

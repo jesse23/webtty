@@ -13,6 +13,7 @@ export interface ITerminalOptions {
   cursorBlink?: boolean; // Default: false
   cursorStyle?: 'block' | 'underline' | 'bar';
   theme?: ITheme;
+  colorScheme?: 'light' | 'dark'; // The theme's scheme, told to programs that ask; unset, none is (webtty, ADR 078)
   scrollbackLines?: number; // History in lines, 0 = no line limit; default 10000 (webtty, ADR 046)
   fontSize?: number; // Default: 15
   fontFamily?: string; // Default: 'monospace'

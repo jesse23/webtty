@@ -29,6 +29,7 @@ export function resolveOfficialLayout(layout: VtLayout) {
       BELL: opt('BELL'),
       TITLE_CHANGED: opt('TITLE_CHANGED'),
       SIZE: opt('SIZE'),
+      COLOR_SCHEME: opt('COLOR_SCHEME'),
       DEVICE_ATTRIBUTES: opt('DEVICE_ATTRIBUTES'),
       COLOR_FOREGROUND: opt('COLOR_FOREGROUND'),
       COLOR_BACKGROUND: opt('COLOR_BACKGROUND'),
@@ -43,6 +44,10 @@ export function resolveOfficialLayout(layout: VtLayout) {
       DEFAULT_CURSOR_BLINK: opt('DEFAULT_CURSOR_BLINK'),
       CLIPBOARD_WRITE: opt('CLIPBOARD_WRITE'),
       DESKTOP_NOTIFICATION: opt('DESKTOP_NOTIFICATION'),
+    },
+    colorScheme: {
+      light: layout.value('GhosttyColorScheme', 'LIGHT'),
+      dark: layout.value('GhosttyColorScheme', 'DARK'),
     },
     defaultCursorStyle: {
       bar: layout.value('GhosttyCursorStyle', 'BAR'),

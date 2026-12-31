@@ -48,7 +48,18 @@ export interface GhosttyTerminalConfig {
    * rows, over the ones brought back. Default true. (webtty, ADR 077)
    */
   resizePullScrollback?: boolean;
+  /**
+   * What `CSI ? 996 n` is answered with. Unset, as in a terminal with one theme, it is not
+   * answered. (webtty, ADR 078)
+   */
+  colorScheme?: 'light' | 'dark';
 }
+
+/** The colours of a config, which `setColors` can change later. (webtty, ADR 078) */
+export type ConfigColors = Pick<
+  GhosttyTerminalConfig,
+  'fgColor' | 'bgColor' | 'cursorColor' | 'palette'
+>;
 
 /**
  * The terminal's default colours now, as 0xRRGGBB: OSC 10/11/12 over the configured ones,
@@ -176,6 +187,13 @@ export interface GhosttyTerminal {
    * while the app has not set a shape. (ADR 049)
    */
   setDefaultCursor(style: RenderStateCursor['style'], blink: boolean): void;
+  /** Replaces the configured colours; the ones the app set stay over them. (ADR 078) */
+  setColors(colors: ConfigColors): void;
+  /**
+   * Sets the colour scheme queries are answered with; a change is reported to an app that
+   * asked for it (mode 2031), as a response to read. Set the colours first. (ADR 078)
+   */
+  setColorScheme(scheme: GhosttyTerminalConfig['colorScheme']): void;
   /**
    * The view's `viewportY` (lines scrolled up from the bottom). The renderer calls
    * it first in every render.

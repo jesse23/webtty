@@ -83,6 +83,12 @@ export type RightClickBehavior = 'contextMenu' | 'copyPaste' | 'paste' | 'none';
  */
 export type ShellIntegration = 'detect' | 'none';
 
+/**
+ * Which of the light and dark themes is used: `"auto"` follows the browser's
+ * `prefers-color-scheme`, which follows the system. See ADR 078.
+ */
+export type ColorScheme = 'auto' | 'light' | 'dark';
+
 /** Full webtty configuration. All keys are optional in the config file; missing keys fall back to {@link DEFAULT_CONFIG}. */
 export interface Config {
   /** HTTP listen port. The CLI hands it to the server as `PORT`. */
@@ -131,8 +137,14 @@ export interface Config {
   padding: number;
   /** Write server stdout/stderr to `~/.config/webtty/server.log`. Appends on each start. */
   logs: boolean;
-  /** Terminal color palette. */
+  /** Terminal color palette. With `lightTheme` or `darkTheme`, the one for a scheme that has none of its own. */
   theme: Theme;
+  /** The palette in the light scheme; `theme` if unset. */
+  lightTheme?: Theme;
+  /** The palette in the dark scheme; `theme` if unset. */
+  darkTheme?: Theme;
+  /** Which scheme applies; it does nothing without `lightTheme` or `darkTheme`. See {@link ColorScheme}. */
+  colorScheme: ColorScheme;
   /** Custom key-to-sequence bindings. Merged with built-in defaults by `(key, mods)` identity. */
   keyboardBindings: KeyboardBinding[];
   /** Additional environment variables injected into PTY shells and execute commands. Merges over `process.env`; `TERM` and `COLORTERM` always take precedence for PTY spawns. */
@@ -155,6 +167,9 @@ export const CLIENT_CONFIG_KEYS = [
   'scrollback',
   'scrollbackLines',
   'theme',
+  'lightTheme',
+  'darkTheme',
+  'colorScheme',
   'copyOnSelect',
   'rightClickBehavior',
   'clipboardWrite',

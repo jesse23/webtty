@@ -9,13 +9,13 @@ import type { RendererOptions } from '../render/renderable';
 
 /** The options a Terminal keeps: every option but the engine, defaults filled in. */
 export type TerminalOptionValues = Required<
-  Omit<ITerminalOptions, 'ghostty' | 'scrollbackLines'>
+  Omit<ITerminalOptions, 'ghostty' | 'scrollbackLines' | 'colorScheme'>
 > &
-  Pick<ITerminalOptions, 'scrollbackLines'>;
+  Pick<ITerminalOptions, 'scrollbackLines' | 'colorScheme'>;
 
 /**
  * The value of each option that is not given. `theme` is `{}` and `scrollbackLines`
- * stays unset (the engine's own default), so neither is listed.
+ * and `colorScheme` stay unset (the engine's own default, and none), so none is listed.
  */
 export const TERMINAL_DEFAULTS = {
   cols: 80,
@@ -33,7 +33,7 @@ export const TERMINAL_DEFAULTS = {
   clipboardWrite: true,
   desktopNotifications: true,
   resizePullScrollback: true,
-} as const satisfies Omit<TerminalOptionValues, 'theme' | 'scrollbackLines'>;
+} as const satisfies Omit<TerminalOptionValues, 'theme' | 'scrollbackLines' | 'colorScheme'>;
 
 /** The options with every unset one at its default, in the order Terminal has always kept them. */
 export function withDefaults(options: ITerminalOptions): TerminalOptionValues {
@@ -44,6 +44,7 @@ export function withDefaults(options: ITerminalOptions): TerminalOptionValues {
     cursorBlink: options.cursorBlink ?? d.cursorBlink,
     cursorStyle: options.cursorStyle ?? d.cursorStyle,
     theme: options.theme ?? {},
+    colorScheme: options.colorScheme,
     scrollbackLines: options.scrollbackLines,
     fontSize: options.fontSize ?? d.fontSize,
     fontFamily: options.fontFamily ?? d.fontFamily,
@@ -110,6 +111,7 @@ export function parseThemeColor(color?: string): number | undefined {
 export type EngineOptions = Pick<
   TerminalOptionValues,
   | 'theme'
+  | 'colorScheme'
   | 'scrollbackLines'
   | 'cursorStyle'
   | 'cursorBlink'
@@ -147,6 +149,7 @@ export function toEngineConfig(options: EngineOptions): GhosttyTerminalConfig {
     bgColor: parseThemeColor(theme?.background),
     cursorColor: parseThemeColor(theme?.cursor),
     palette,
+    colorScheme: options.colorScheme,
     cursorStyle: options.cursorStyle,
     cursorBlink: options.cursorBlink,
     clipboardWrite: options.clipboardWrite,
@@ -155,9 +158,22 @@ export function toEngineConfig(options: EngineOptions): GhosttyTerminalConfig {
   };
 }
 
+/**
+ * The cell background the renderer leaves unfilled: the theme's own in the light scheme, so
+ * a black cell is black there; else unset, which is black. (webtty, ADR 073, ADR 078)
+ */
+export function unfilledBackground(
+  options: Pick<TerminalOptionValues, 'theme' | 'colorScheme'>
+): number | undefined {
+  return options.colorScheme === 'light' ? parseThemeColor(options.theme.background) : undefined;
+}
+
 /** The renderer's options at open(): the font, the cursor and the theme. */
 export function rendererOptions(
-  options: Pick<TerminalOptionValues, 'fontSize' | 'fontFamily' | 'cursorStyle' | 'cursorBlink' | 'theme'>
+  options: Pick<
+    TerminalOptionValues,
+    'fontSize' | 'fontFamily' | 'cursorStyle' | 'cursorBlink' | 'theme' | 'colorScheme'
+  >
 ): RendererOptions {
   return {
     fontSize: options.fontSize,
@@ -165,5 +181,6 @@ export function rendererOptions(
     cursorStyle: options.cursorStyle,
     cursorBlink: options.cursorBlink,
     theme: options.theme,
+    unfilledBackground: unfilledBackground(options),
   };
 }

@@ -1,11 +1,11 @@
-// webtty (ADR 042, ADR 052, ADR 056, ADR 061), not from upstream.
+// webtty (ADR 042, ADR 052, ADR 056, ADR 061, ADR 078), not from upstream.
 // The terminal's effects (object): the libghostty-vt callbacks installed through
-// `FnTable` (replies, bell, title, size and device-attribute reports, clipboard writes,
-// desktop notifications) and the queue of what they reported, read after each write.
+// `FnTable` (replies, bell, title, size, colour scheme and device-attribute reports,
+// clipboard writes, desktop notifications) and the queue of what they reported, read after each write.
 
 import { type InstalledFn, WasmValType } from '../fn-table';
 import type { EngineContext } from './engine-context';
-import type { DesktopNotification, TerminalEffects } from './engine-types';
+import type { DesktopNotification, GhosttyTerminalConfig, TerminalEffects } from './engine-types';
 import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 import type { OfficialLayout } from './official-layout';
 import { isTextMime } from './text-mime';
@@ -27,6 +27,8 @@ export interface EffectsOptions {
 }
 
 const I32 = WasmValType.I32;
+/** The mode an app sets to be told when the colour scheme changes (ADR 078). */
+const MODE_COLOR_SCHEME_REPORT = 2031;
 
 /** A callback body; it returns a value only for the callbacks that return a bool. */
 type Callback = (...args: number[]) => number | undefined;
@@ -40,6 +42,7 @@ export class EngineEffects {
   private readonly ctx: EngineContext<EffectsSlot>;
   private readonly callbacks: InstalledFn[] = [];
   private readonly responses: Uint8Array[] = [];
+  private colorScheme: GhosttyTerminalConfig['colorScheme'];
   private bell = false;
   private titleChanged = false;
   private pendingTitle: string | null = null;
@@ -64,6 +67,14 @@ export class EngineEffects {
   /** Reads what a write flagged but left for after it: the title. */
   afterWrite(): void {
     if (this.titleChanged) this.readTitle();
+  }
+
+  /** Sets the scheme queries get, and reports a change of it to an app with mode 2031 on (ADR 078). */
+  setColorScheme(scheme: GhosttyTerminalConfig['colorScheme']): void {
+    if (scheme === this.colorScheme) return;
+    this.colorScheme = scheme;
+    if (!scheme || !this.ctx.getMode(MODE_COLOR_SCHEME_REPORT)) return;
+    this.responses.push(new TextEncoder().encode(`\x1b[?997;${scheme === 'dark' ? 1 : 2}n`));
   }
 
   /** Whether a reply to the app is waiting. */
@@ -151,7 +162,7 @@ export class EngineEffects {
     });
   }
 
-  /** SIZE and DEVICE_ATTRIBUTES: the answers to size and DA queries. */
+  /** SIZE, COLOR_SCHEME and DEVICE_ATTRIBUTES: the answers to size, scheme and DA queries. */
   private installReports(): void {
     const L = this.ctx.L;
     // SIZE(terminal, userdata, out): XTWINOPS 14/16/18/19 t and mode 2048 reports.
@@ -162,6 +173,12 @@ export class EngineEffects {
       dv.setUint16(out + Z.columns, this.ctx.cols, true);
       dv.setUint32(out + Z.cellWidth, this.ctx.cellWidthPx, true);
       dv.setUint32(out + Z.cellHeight, this.ctx.cellHeightPx, true);
+      return 1;
+    });
+    // COLOR_SCHEME(terminal, userdata, out): CSI ? 996 n. False leaves it unanswered (ADR 078).
+    this.install(L.opt.COLOR_SCHEME, 'COLOR_SCHEME', 3, true, (_t, _u, out) => {
+      if (!this.colorScheme) return 0;
+      this.ctx.dv().setInt32(out, L.colorScheme[this.colorScheme], true);
       return 1;
     });
     // DEVICE_ATTRIBUTES: ESC[?62;22c and ESC[>1;10;0c, the replies webtty gave on

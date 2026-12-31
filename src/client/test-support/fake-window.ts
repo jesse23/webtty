@@ -7,7 +7,8 @@ import { RecordingTarget } from './recording-target';
 
 /** A media query list the test can fire `change` on; it records its own listeners. */
 export class FakeMediaQuery extends RecordingTarget {
-  readonly matches = true;
+  /** Set it, then dispatch `change`, to play a change. */
+  matches = true;
 
   constructor(readonly media: string) {
     super(`media ${media}`);

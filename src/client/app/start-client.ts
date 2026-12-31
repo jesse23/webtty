@@ -31,10 +31,10 @@ import { type Disposable, DisposableStore } from '../vendor/ghostty-web';
 import { type ClientEnv, frameWindow } from './browser-env';
 import { loadClientConfig } from './client-config';
 import type { ClientContext } from './client-context';
+import { ClientTheme } from './client-theme';
 import { connectPty } from './connect-pty';
 import { detectMac } from './platform';
 import { toTerminalOptions } from './terminal-options';
-import { toTerminalTheme } from './terminal-theme';
 
 /** What step 1 leaves for the rest: the context, the session and the objects built before the wasm. */
 interface Bootstrap {
@@ -138,15 +138,22 @@ async function bootstrap(env: ClientEnv, store: DisposableStore): Promise<Bootst
   // the wasm from the path the server serves it at instead (ADR 041). It is Ghostty's
   // official libghostty-vt wasm, the only engine (ADR 042, ADR 047).
   const ghostty = await env.loadEngine('/ghostty-vt-small.wasm');
-  // webtty's theme keys in ghostty-web's names, without `padding`, which is a webtty
-  // setting and not a terminal colour (ADR 036)
-  const terminalTheme = toTerminalTheme(config.theme ?? {});
-  const term = store.add(env.createTerminal(toTerminalOptions(config, terminalTheme, ghostty)));
+  // The config's theme, or its light or dark one as the scheme says (ADR 078)
+  const theme = store.add(new ClientTheme(config, env.window));
+  const term = store.add(env.createTerminal(toTerminalOptions(config, theme, ghostty)));
+  // The first to hear of a change: the terminal's next frame paints it, padding included.
+  // The scheme comes last, as a program told of it may ask for the colours
+  store.add(
+    theme.onChange(() => {
+      term.options.theme = theme.terminal;
+      term.options.colorScheme = theme.scheme;
+    }),
+  );
   const container = doc.getElementById('terminal') as HTMLElement;
-  applyPaddingColor(container, config);
+  applyPaddingColor(container, theme.config);
   await term.open(container);
   const mac = detectMac(env.navigator);
-  const ctx: ClientContext = { term, container, config, terminalTheme, mac, doc, win: env.window };
+  const ctx: ClientContext = { term, container, config, theme, mac, doc, win: env.window };
   return { ctx, sessionId, replay, tabTitle };
 }
 
@@ -157,7 +164,7 @@ function installSurface(
   store: DisposableStore,
   host: ConptyResize | undefined,
 ): Surface {
-  const { term, container, config, terminalTheme, doc } = ctx;
+  const { term, container, config, theme, doc } = ctx;
   const frames = frameWindow(env);
   // The strips copy the edges of the part of the canvas in view (ADR 043)
   const edges = store.add(
@@ -167,7 +174,7 @@ function installSurface(
     }),
   );
   // IME and dictation composition shows at the cursor in the theme's colours (ADR 038)
-  store.add(new Composer(term, container, terminalTheme, { document: doc, window: frames }));
+  store.add(new Composer(term, container, () => theme.terminal, { document: doc, window: frames }));
   // Pixel-smooth scrollback scrolling for trackpads (ADR 040, ADR 043)
   const wheelStream = new WheelStream(env.window);
   const smoothScroll = store.add(
