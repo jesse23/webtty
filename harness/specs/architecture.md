@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2027-01-01
 
 ---
 
@@ -65,7 +65,7 @@ src/
   ndjson.ts                     object: LineSplitter (server /publish and CLI run)
   test-support/                 server, CLI and version test support: server-harness.ts (getFreePort, waitForServer*,
                                 makeTmpHome; was src/utils.test.ts), live-server.ts and route-harness.ts (the server
-                                in-process), fake-pty.ts, fake-socket.ts, response-recorder.ts,
+                                in-process), fake-pty.ts, fake-socket.ts, program.ts (which webtty the end-to-end tests run), response-recorder.ts,
                                 shell-session.ts (a real zsh or bash in a temporary HOME)
   config/                       node; server + cli; the client imports types only
     index.ts                    service: loadConfig, initConfig, re-exports the types (keeps `../config` imports working)
@@ -311,6 +311,27 @@ Features get what they need from `ClientContext` (`term`, `container`, `config`,
 
 `createServer(deps)` builds the HTTP server and the WebSocket server around one `SessionStore`, an injected `loadConfig` (still called per request and per spawn, so editing the config file takes effect on the next tab reload, ADR 009) and an injected `spawnPty`. Routes are an ordered table evaluated in the old if-chain's order; CORS headers are on every reply to an allowed origin, 404s included. The request gate runs before the route table and before the WebSocket handshake ([ADR 071](../adrs/071.server.request-origin-checks.md)).
 
+### The native program
+
+`native/webtty/` is webtty as one Blood program, server and CLI ([ADR 080](../adrs/080.architecture.native-program.md)). `bun run build:native` builds it from a built `dist/`; `BLOOD` names the compiler.
+
+```
+native/webtty/
+  main.blood                    entry: `serve` is the server, the rest the CLI
+  cli.blood  key.blood          the commands; `webtty key`
+  client.blood                  the CLI's HTTP and WebSocket client
+  server.blood                  the event loop: connections, frames, timeouts
+  routes.blood  commands.blood  the HTTP routes; `/s/:id/execute`
+  sessions.blood  shells.blood  sessions, pacing and replay; PTYs, from start to end
+  text.blood  images.blood      queries and input modes in the output; kitty graphics kept out of the scrollback
+  policy.blood  origins.blood   the Host and Origin rules, IDs and paths
+  config.blood  json.blood      the config file; JSON as JavaScript reads and writes it
+  native.blood  process.c  assets.c   what Blood cannot do: child processes, SIGCHLD, built-in files
+  tests/                        both servers and CLIs side by side
+```
+
+`WEBTTY_NATIVE=<program> bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts` runs webtty's own end-to-end tests on it. The TypeScript import and size rules do not cover `native/`.
+
 ## Size limits
 
 Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines included. Checked by `scripts/check-architecture.ts` under `bun test`. During the refactor it ran on both branches: the checker landed first on the client branch and the server branch started from that commit, so every server step ran it too.
@@ -370,3 +391,4 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 | Server composition | `createServer`, SessionStore, route table, `ws/` and `sessions/`, config split | [ADR 062](../adrs/062.server.composition.md) | ✅ |
 | CLI command modules | `main.ts`, WebttyClient, one file per command with injected deps | [ADR 063](../adrs/063.cli.command-modules.md) | ✅ |
 | Test strategy | test-support fakes, injected happy-dom, in-process server tests, vendor test mirror, listener snapshots, close-code contract test, per-layer coverage check (`scripts/check-coverage.ts`) | [ADR 064](../adrs/064.architecture.test-strategy.md) | ✅ |
+| Native program | `native/webtty/`: server and CLI as one Blood program beside the TypeScript ones, with tests that compare the two | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |

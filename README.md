@@ -34,3 +34,5 @@ bun --inspect run dist/server/index.js
 # or
 node --inspect dist/server/index.js
 ```
+
+`bun run build:native` also builds `native/webtty/webtty`, an experimental native version of the server and CLI for macOS and Linux. It needs the [Blood](https://blood-lang.org) compiler 0.0.30.
