@@ -6,16 +6,26 @@ on:
       - main
       # Where version 3 is made.
       - next
+  # A release runs all of this on its version, and then publishes the packages made here (ADR 083).
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    outputs:
+      checksum:
+        description: The checksum of the packages' SHA256SUMS
+        value: ${{ jobs.packages.outputs.checksum }}
 
-# A new push ends the checks of the one before.
+# A new push ends the checks of the one before, but never those of a release.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # What the native program says and its npm packages have (ADR 082). It is known before the
   # build, as it is in the program.
-  WEBTTY_VERSION: 3.0.0-ci.${{ github.run_number }}
+  WEBTTY_VERSION: ${{ inputs.version || format('3.0.0-ci.{0}', github.run_number) }}
 
 jobs:
   lint:
@@ -187,6 +197,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      checksum: ${{ steps.pack.outputs.checksum }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -205,14 +217,19 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       # Some of them need the licences that the build has written
-      - run: bun test scripts/npm-packages
-      - run: bun run pack:npm "$WEBTTY_VERSION" programs packages
+      - run: bun test scripts/npm-packages scripts/release
+      # Only those of a release are told a commit, and can be published
+      - id: pack
+        run: bun run pack:npm "$WEBTTY_VERSION" programs packages "$RELEASE_COMMIT"
+        env:
+          RELEASE_COMMIT: ${{ inputs.version && github.sha }}
       - uses: actions/upload-artifact@v7
         with:
           name: npm-packages
           path: packages
           if-no-files-found: error
-          retention-days: 7
+          # As long as a run can be started again
+          retention-days: ${{ inputs.version && 30 || 7 }}
 
   # Installs these packages from a registry on the runner with npm, npx, bunx and Bun, and uses
   # them. On Windows, which has no program yet, npm and Bun have to refuse
@@ -248,6 +265,8 @@ jobs:
           name: npm-packages
           path: packages
       - run: bun run try:npm packages
+        env:
+          WEBTTY_CHECKSUM: ${{ needs.packages.outputs.checksum }}
 
   install-alpine:
     name: install (Alpine)
@@ -267,3 +286,5 @@ jobs:
           name: npm-packages
           path: packages
       - run: bun run try:npm packages
+        env:
+          WEBTTY_CHECKSUM: ${{ needs.packages.outputs.checksum }}

@@ -58,7 +58,8 @@ describe.skipIf(!fs.existsSync(DIST_LICENSES))('the folders', () => {
   let folders: Folder[];
   beforeAll(() => {
     folders = writeFolders(VERSION, programs(VERSION), path.join(root, 'out'));
-  });
+    // macOS looks at each new program before its first start, which takes long on a busy machine
+  }, 30_000);
 
   test('the packages of the systems come first, and webtty last', () => {
     expect(folders.map(({ name }) => name)).toEqual([...SYSTEMS.map(packageOf), 'webtty']);
@@ -100,6 +101,14 @@ describe.skipIf(!fs.existsSync(DIST_LICENSES))('the folders', () => {
       const url = 'git+https://github.com/jesse23/webtty.git';
       expect(read(folder)).toMatchObject({ name, version: VERSION, license: 'MIT', private: true });
       expect(read(folder).repository.url).toBe(url);
+    }
+  });
+
+  test('only those of a release have no lock, and they name their commit', () => {
+    const made = writeFolders(VERSION, programs(VERSION), path.join(root, 'release'), 'a-commit');
+    for (const { folder } of made) {
+      expect(read(folder).private).toBeUndefined();
+      expect(read(folder).gitHead).toBe('a-commit');
     }
   });
 });

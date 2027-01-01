@@ -1,13 +1,14 @@
 // Makes the npm packages of webtty 3 from programs that are built and tested (entry, ADR 082):
 //
-//   bun run pack:npm <version> <folder with webtty-<system>> <folder for the .tgz files>
+//   bun run pack:npm <version> <folder with webtty-<system>> <folder for the .tgz files> [commit]
 //
-// It builds no program, and `"private": true` is in each package, so none can be published.
+// It builds no program. `"private": true` is in each package, so none can be published, unless
+// it is told the commit of a release (ADR 083). `SHA256SUMS` goes with them.
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeSums } from './checksums';
 import { writeFolders } from './folders';
 import { MAIN_FILES, MAIN_PACKAGE, SYSTEM_FILES } from './packages';
 
@@ -19,19 +20,24 @@ interface Packed {
   files: { path: string }[];
 }
 
-/** Packs `folder` into `out`, or with `dryRun` only says what would be in it. */
-function npmPack(folder: string, out: string, dryRun = false): Packed {
-  const args = ['pack', '--json', '--pack-destination', out, ...(dryRun ? ['--dry-run'] : [])];
-  const done = spawnSync('npm', args, { cwd: folder, encoding: 'utf8' });
-  if (done.status !== 0) throw new Error(`npm pack: ${done.error ?? done.stderr}`);
-  const told = JSON.parse(done.stdout);
+/** Packs `folder` into `out`. */
+async function npmPack(folder: string, out: string): Promise<Packed> {
+  const args = ['pack', '--json', '--pack-destination', out];
+  const child = Bun.spawn(['npm', ...args], { cwd: folder, stdout: 'pipe', stderr: 'pipe' });
+  const [text, errors, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (code !== 0) throw new Error(`npm pack: ${errors}`);
+  const told = JSON.parse(text);
   return (Array.isArray(told) ? told : Object.values(told))[0] as Packed;
 }
 
-const [version, programs, given] = process.argv.slice(2);
+const [version, programs, given, commit] = process.argv.slice(2);
 if (!version || !programs || !given) {
   console.error(
-    'usage: bun run pack:npm <version> <folder of the programs> <folder for the packages>',
+    'usage: bun run pack:npm <version> <folder of the programs> <folder for the packages> [commit]',
   );
   process.exit(1);
 }
@@ -39,14 +45,23 @@ const out = path.resolve(given);
 fs.mkdirSync(out, { recursive: true });
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'webtty-pack-'));
 try {
-  for (const { name, folder } of writeFolders(version, programs, work)) {
+  const folders = writeFolders(version, programs, work, commit || undefined);
+  const packed = await Promise.all(folders.map(({ folder }) => npmPack(folder, work)));
+  for (const [i, { name }] of folders.entries()) {
+    const { filename, size, unpackedSize, files } = packed[i];
     const wanted = [...(name === MAIN_PACKAGE ? MAIN_FILES : SYSTEM_FILES)].sort().join(', ');
-    const found = npmPack(folder, out, true).files.map((file) => file.path);
-    if (found.sort().join(', ') !== wanted)
+    const found = files.map((file) => file.path).sort();
+    if (found.join(', ') !== wanted)
       throw new Error(`${name} would have ${found.join(', ')}, and not ${wanted}`);
-    const { filename, size, unpackedSize } = npmPack(folder, out);
     console.log(`${filename}: ${size} bytes, unpacked ${unpackedSize}: ${wanted}`);
   }
+  // Only now: with one package that is wrong there are none
+  for (const { filename } of packed)
+    fs.copyFileSync(path.join(work, filename), path.join(out, filename));
+  const checksum = writeSums(out);
+  console.log(`checksum=${checksum}`);
+  if (process.env.GITHUB_OUTPUT)
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `checksum=${checksum}\n`);
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }

@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { checkSums } from './checksums';
 import { packageOf, SYSTEMS, type System } from './packages';
 import { startRegistry } from './registry';
 import { Sandbox, same } from './sandbox';
@@ -24,6 +25,7 @@ if (!packages) {
   console.error('usage: bun run try:npm <folder of the packages>');
   process.exit(1);
 }
+checkSums(packages, process.env.WEBTTY_CHECKSUM);
 const main = fs.readdirSync(packages).find((name) => /^webtty-\d/.test(name));
 if (!main) throw new Error(`no webtty-<version>.tgz in ${packages}`);
 const NEW = main.slice('webtty-'.length, -'.tgz'.length);

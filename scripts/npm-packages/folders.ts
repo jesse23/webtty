@@ -47,9 +47,15 @@ export function checkProgram(program: string, system: System, version: string): 
 
 /**
  * Writes one folder per package into `out`, the system packages first and `webtty` last, in the
- * order they have to be published in. `programs` has `webtty-<system>` for each system.
+ * order they have to be published in. `programs` has `webtty-<system>` for each system. Only with
+ * `commit`, the one they are made from, can they be published.
  */
-export function writeFolders(version: string, programs: string, out: string): Folder[] {
+export function writeFolders(
+  version: string,
+  programs: string,
+  out: string,
+  commit?: string,
+): Folder[] {
   if (!isVersion(version)) throw new Error(`not a version: ${version}`);
   const fileOf = (system: System) => path.join(programs, `webtty-${system}`);
   for (const system of SYSTEMS) checkProgram(fileOf(system), system, version);
@@ -68,7 +74,7 @@ export function writeFolders(version: string, programs: string, out: string): Fo
   const licenses = thirdPartyLicenses();
   const folders = SYSTEMS.map((system) => {
     const made = write(packageOf(system), {
-      'package.json': json(systemPackage(about, version, system)),
+      'package.json': json(systemPackage(about, version, system, commit)),
       'README.md': systemReadme(system),
       THIRD_PARTY_LICENSES: licenses,
     });
@@ -78,7 +84,7 @@ export function writeFolders(version: string, programs: string, out: string): Fo
   });
   const launcher = fs.readFileSync(path.join(import.meta.dirname, 'launcher.sh'), 'utf8');
   const main = write(MAIN_PACKAGE, {
-    'package.json': json(mainPackage(about, version)),
+    'package.json': json(mainPackage(about, version, commit)),
     'README.md': fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'),
     [LAUNCHER]: launcher.replaceAll('SYSTEM_PACKAGE', SYSTEM_PACKAGE),
   });
