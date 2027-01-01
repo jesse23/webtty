@@ -51,7 +51,7 @@ describe.skipIf(!BUILT)('a release', () => {
 
     await here.sh('git checkout -q main && git merge -q --squash next');
     await here.commit('main', 'build(native): webtty 3');
-    expect((await here.release('main')).story).toBe(DONE);
+    expect((await here.release('main', { major: '3.0.0' })).story).toBe(DONE);
     expect(await here.tags()).toEqual({ latest: '3.0.0', next: '3.0.0-beta.2' });
     expect(here.releaseOf('v3.0.0')?.prerelease).toBe(false);
 
@@ -72,6 +72,36 @@ describe.skipIf(!BUILT)('a release', () => {
     await here.sh('git merge -q -m merge main && git push -q origin next');
     expect((await here.release('next')).story).toBe(DONE);
     expect((await here.tags()).next).toBe('3.0.2-beta.1');
+  });
+
+  release('a push to main gives nobody a new major version', async (here) => {
+    await here.release('next');
+    here.npm.uploads.length = 0;
+    await here.sh('git checkout -q main && git merge -q --squash next');
+    await here.commit('main', 'feat: a pull request with the wrong base');
+    const nothing = async (inputs?: Parameters<typeof here.release>[1]) => {
+      const run = await here.release('main', inputs);
+      expect([run.story, here.npm.uploads, await here.tag('v3.0.0')]).toEqual([REFUSED, [], '']);
+      return run.jobs.plan.log;
+    };
+    const command = 'gh workflow run release.yml --ref main';
+    expect(await nothing()).toContain(`${command} -f major=3.0.0\n`);
+    expect(await nothing({ major: '3.0.1' })).toContain('the next version is 3.0.0');
+    expect(await nothing({ skip: '3.0.0' })).toContain(`${command} -f major=3.0.1 -f skip=3.0.0\n`);
+    expect(await here.tags()).toEqual({ latest: '2.3.2', next: BETA });
+    expect((await here.release('next', { major: '3.0.0' })).story).toBe(REFUSED);
+
+    // Begun on purpose, and stopped before webtty: a push does not finish it either
+    here.npm.faults.set('webtty', 'refused');
+    await here.release('main', { major: '3.0.0' });
+    await here.commit('main', 'fix: later');
+    const push = await here.release('main');
+    expect([push.story, (await here.tags()).latest]).toEqual([REFUSED, '2.3.2']);
+    expect(push.jobs.plan.log).toContain(`${command} -f tag=v3.0.0\n`);
+    expect((await here.release('main', { tag: 'v3.0.0' })).story).toBe(FINISHED);
+    // After that, a fix goes out by itself
+    expect((await here.release('main')).story).toBe(DONE);
+    expect((await here.tags()).latest).toBe('3.0.1');
   });
 
   release('after a fault with a system package, the same run finishes it', async (here) => {

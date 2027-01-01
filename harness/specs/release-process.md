@@ -31,12 +31,13 @@ From the version to the packages:
 | Branch | Started by | Version | npm tag |
 |---|---|---|---|
 | `next` | By hand only | A beta of what `main` would release next: `3.0.0-beta.1`, `3.0.0-beta.2` … | `next` |
-| `main` | Each push | The first is 3.0.0. Then by the commits since the last release: breaking change → major, `feat` → minor, `fix`, `perf`, `revert` → patch, else no release | `latest` |
+| `main` | Each push; a new major version by hand only | The first is 3.0.0. Then by the commits since the last release: breaking change → major, `feat` → minor, `fix`, `perf`, `revert` → patch, else no release | `latest` |
 | `2.x` | Each push, with the workflow of version 2 | 2.3.3, 2.4.0 … | `release-2.x` |
 
 - A breaking change is `!` after the type, as in `feat!:`, or a line `BREAKING CHANGE: …` in the text of the commit.
 - A beta never changes `latest`; the release fails if it did.
 - No version is released that is older than npm's `latest`, or a beta of one that is out. After a release on `main`, `main` has to be merged into `next`.
+- A version with a higher major than npm's `latest` needs the input `major` with just that version: `-f major=3.0.0`, or `-f tag=v3.0.0` to finish it. Else `plan` stops, says so, and nothing is published.
 - Other branches release nothing.
 
 ## The order of a release
@@ -58,7 +59,7 @@ Until the last job is done, `npx webtty` gives the version before.
 - **`plan` finishes first what is open.** If the last tag of the branch has no `webtty` on npm, the run publishes that one, with the files of its GitHub release, and nothing else. If there are packages of a version without a tag, it stops and names the run to start again.
 - **Never back.** If npm's tag is on a newer version, as when an old run is started again, nothing is published.
 - **One release at a time,** and none is ended by a newer one.
-- **No dependency is installed** in the jobs that may publish or write.
+- **No dependency is installed** in the jobs that may publish or write. They share no machine with `ci`, and take from it only the packages and their checksum. Bun comes from its own release each time, never from the cache, also in `ci.yml`: a dependency could have changed it there. The actions of `release.yml` are named by commit.
 
 ## Rehearsal
 

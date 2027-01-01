@@ -38,6 +38,19 @@ test('no other workflow may log in to npm, and nothing that may is installed fir
     );
 });
 
+test('no Bun comes from a cache, and the actions of a release cannot change', () => {
+  const folder = path.resolve(import.meta.dir, '../../.github/workflows');
+  for (const file of fs.readdirSync(folder)) {
+    const text = fs.readFileSync(path.join(folder, file), 'utf8');
+    const { jobs } = Bun.YAML.parse(text) as Workflow;
+    const steps = Object.values(jobs).flatMap((job) => job.steps ?? []);
+    for (const step of steps.filter(({ uses }) => uses?.startsWith('oven-sh/setup-bun')))
+      expect(step.with?.['no-cache']).toBe(true);
+    if (file !== 'release.yml') continue;
+    for (const { uses } of steps) if (uses) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+  }
+});
+
 test('a release goes on only if every job of ci.yml ran', () => {
   const file = path.resolve(import.meta.dir, '../../.github/workflows/ci.yml');
   const ci = Bun.YAML.parse(fs.readFileSync(file, 'utf8')) as Workflow & {

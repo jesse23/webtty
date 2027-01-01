@@ -1,11 +1,12 @@
 // The first step of a release: what there is to do (entry, ADR 083).
 //
-//   bun scripts/release/plan.ts main|next [--tag v3.0.0] [--skip 3.0.0-beta.1]
+//   bun scripts/release/plan.ts main|next [--tag v3.0.0] [--skip 3.0.0-beta.1] [--major 3.0.0]
 //
 // It changes nothing. It prints `action=release|finish|none`, and for the first two the version,
 // its tag, its commit and npm's tag for it. `finish` is for a version that has its git tag, but
 // whose `webtty` is not on npm: its files are at the GitHub release, and nothing is built.
-// `--tag` asks for that; `--skip` gives up a version that was begun.
+// `--tag` asks for that; `--skip` gives up a version that was begun. `--major` has to name a
+// version that takes everybody from one major to the next; without it, nothing is released.
 
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -39,14 +40,36 @@ function planFor(action: 'release' | 'finish', version: Version, commit: string)
   return { action, version: text, tag: `v${text}`, commit, npm_tag: npmTagOf(version) };
 }
 
+async function latestVersion(): Promise<Version> {
+  const { latest } = await distTags(MAIN_PACKAGE);
+  const version = parseVersion(latest ?? '');
+  if (!version) throw new Error(`npm does not say what the latest ${MAIN_PACKAGE} is: ${latest}`);
+  return version;
+}
+
 /** A version that is for all must not take npm's `latest` back to an older one. */
 async function checkLatest(version: Version): Promise<void> {
   if (version.beta !== undefined) return;
-  const latest = parseVersion((await distTags(MAIN_PACKAGE)).latest ?? '');
-  if (latest && compareVersions(version, latest) < 0)
+  const latest = await latestVersion();
+  if (compareVersions(version, latest) < 0)
     throw new Error(
       `npm's latest is ${formatVersion(latest)}, newer than ${formatVersion(version)}`,
     );
+}
+
+/**
+ * Stops if the version would take everybody to a new major and nobody asked for just that: a pull
+ * request that is merged into `main` by mistake must not do it. `input` is what to ask with.
+ */
+async function checkMajor(version: Version, input: string): Promise<void> {
+  if (version.beta !== undefined) return;
+  const latest = await latestVersion();
+  if (version.major <= latest.major) return;
+  throw new Error(
+    `${formatVersion(version)} is a new major version, and npm's latest is ${formatVersion(latest)}.\n` +
+      'Nothing is published. To release it to everybody:\n' +
+      `  gh workflow run release.yml --ref main ${input}`,
+  );
 }
 
 /**
@@ -88,8 +111,15 @@ async function finish(version: Version): Promise<Plan> {
   return planFor('finish', version, commit);
 }
 
-async function makePlan(branch: string, tag?: string, skip?: string): Promise<Plan> {
+interface Inputs {
+  tag?: string;
+  skip?: string;
+  major?: string;
+}
+
+async function makePlan(branch: string, { tag, skip, major }: Inputs): Promise<Plan> {
   if (!Object.hasOwn(CHANNELS, branch)) throw new Error(`no releases from the branch ${branch}`);
+  if (major && branch !== 'main') throw new Error('a new major version comes from main only');
   if (tag) {
     const version = parseVersion(tag);
     if (!version || version.major < MAJOR) throw new Error(`not a tag of version ${MAJOR}: ${tag}`);
@@ -106,6 +136,7 @@ async function makePlan(branch: string, tag?: string, skip?: string): Promise<Pl
     const text = formatVersion(last);
     if (!(await published(MAIN_PACKAGE, text))) {
       console.error(`${text} comes first, as it is not finished. Then start the release again.`);
+      await checkMajor(last, `-f tag=v${text}`);
       return finish(last);
     }
     if (commitOf(`v${text}`) === head) {
@@ -129,22 +160,25 @@ async function makePlan(branch: string, tag?: string, skip?: string): Promise<Pl
     throw new Error(
       `${formatVersion(newer)} is out, and ${formatVersion(version)} would be older. Merge main into ${branch} first.`,
     );
+  const text = formatVersion(version);
   await checkLatest(version);
-  await checkNotBegun(formatVersion(version));
+  await checkNotBegun(text);
+  if (!major) await checkMajor(version, `-f major=${text}${skip ? ` -f skip=${skip}` : ''}`);
+  else if (major !== text) throw new Error(`the next version is ${text}, and not ${major}`);
   return planFor('release', version, head);
 }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { tag: { type: 'string' }, skip: { type: 'string' } },
+  options: { tag: { type: 'string' }, skip: { type: 'string' }, major: { type: 'string' } },
 });
 try {
   // Left empty in the form, an input is an empty text
-  const plan = await makePlan(
-    positionals[0] ?? '',
-    values.tag || undefined,
-    values.skip || undefined,
-  );
+  const plan = await makePlan(positionals[0] ?? '', {
+    tag: values.tag || undefined,
+    skip: values.skip || undefined,
+    major: values.major || undefined,
+  });
   const lines = Object.entries(plan).map(([key, value]) => `${key}=${value}\n`);
   process.stdout.write(lines.join(''));
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join(''));
