@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { startTestServer, type TestServer } from '../../src/test-support/live-server';
-import { type TmpHome, useTmpHome, waitForServerDown } from '../../src/test-support/server-harness';
+import { type TmpHome, useTmpHome } from '../../src/test-support/server-harness';
 import { benchSessionId, createSession, deleteSession } from './session-api';
 
 /** What the server takes as a session ID. */
@@ -21,7 +21,7 @@ describe('benchSessionId', () => {
 });
 
 // Against a whole server, the native program when WEBTTY_NATIVE names it (ADR 064, ADR 080).
-// The tests share one server and run in order; deleting its last session stops it, so that comes last.
+// The tests share one server and run in order.
 describe('createSession and deleteSession', () => {
   let live: TestServer;
   let home: TmpHome;
@@ -54,7 +54,6 @@ describe('createSession and deleteSession', () => {
 
   test('deletes the session', async () => {
     await deleteSession({ base: live.base, id, url: `${live.base}/s/${id}` });
-    // It was the last one, so the server stops
-    await waitForServerDown(live.base);
+    expect((await fetch(`${live.base}/api/sessions/${id}`)).status).toBe(404);
   });
 });
