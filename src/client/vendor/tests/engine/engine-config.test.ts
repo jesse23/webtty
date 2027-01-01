@@ -1,13 +1,15 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import {
   configSlots,
-  DEFAULT_SCROLLBACK_LINES,
   EngineConfig,
-  FALLBACK_BACKGROUND,
-  FALLBACK_FOREGROUND,
   SCROLLBACK_CEILING_BYTES,
   writeRgb,
 } from '../../ghostty-web/engine/engine-config';
+import {
+  DEFAULT_SCROLLBACK_LINES,
+  FALLBACK_BACKGROUND,
+  FALLBACK_FOREGROUND,
+} from '../../ghostty-web/engine/engine-defaults';
 import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext } from '../support/engine-harness';
 import { bgRgb, FG, RED, rgb, THEME } from '../support/terminal-text';

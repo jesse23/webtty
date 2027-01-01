@@ -15,10 +15,10 @@ import {
 import { type ConfigSlot, configSlots, EngineConfig } from './engine-config';
 import { EngineContext } from './engine-context';
 import { type EffectsSlot, EngineEffects, effectsSlots } from './engine-effects';
+import type { EngineHost } from './engine-host';
 import type {
   ColorOverrides,
   ConfigColors,
-  EngineHost,
   GhosttyTerminal,
   GhosttyTerminalConfig,
   MouseGeometry,

@@ -5,7 +5,8 @@
 // call is in engine/.
 
 import { CellFlags, DirtyState, type GhosttyCell, type RenderStateCursor } from './engine/cell-types';
-import type { EngineHost, GhosttyTerminalConfig, KeyEncoder, TerminalEngine } from './engine/engine-types';
+import type { EngineHost } from './engine/engine-host';
+import type { GhosttyTerminalConfig, KeyEncoder, TerminalEngine } from './engine/engine-types';
 import { OfficialKeyEncoder } from './engine/key-encoder-binding';
 import {
   OFFICIAL_ENCODER_OPTION_NAMES,

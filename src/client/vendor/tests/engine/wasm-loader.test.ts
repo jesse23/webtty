@@ -3,11 +3,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   DEFAULT_WASM_LOADER_DEPS,
+  readWasm,
+  type WasmLoaderDeps,
+} from '../../ghostty-web/engine/read-wasm';
+import {
   DEFAULT_WASM_URL,
   defaultWasmPaths,
   loadWasmExports,
-  readWasm,
-  type WasmLoaderDeps,
 } from '../../ghostty-web/engine/wasm-loader';
 import { WASM_PATH } from '../support/wasm';
 

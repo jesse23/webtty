@@ -7,7 +7,7 @@ import { type BloodExports, instantiateBlood } from './engine/blood/blood-contex
 import { BloodKeyEncoder } from './engine/blood/blood-key-encoder';
 import { BloodTerminal } from './engine/blood/blood-terminal';
 import type { GhosttyTerminalConfig, TerminalEngine } from './engine/engine-types';
-import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from './engine/wasm-loader';
+import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from './engine/read-wasm';
 
 /** A loaded instance of Blood's pkg/vt. */
 export class Blood implements TerminalEngine {

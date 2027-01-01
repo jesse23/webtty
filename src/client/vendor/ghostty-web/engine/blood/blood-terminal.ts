@@ -4,7 +4,7 @@
 // class of its own in this folder.
 
 import { DirtyState, type GhosttyCell, type PlaceholderCell, type RenderStateCursor } from '../cell-types';
-import { DEFAULT_SCROLLBACK_LINES, FALLBACK_BACKGROUND, FALLBACK_FOREGROUND } from '../engine-config';
+import { DEFAULT_SCROLLBACK_LINES, FALLBACK_BACKGROUND, FALLBACK_FOREGROUND } from '../engine-defaults';
 import type {
   ColorOverrides,
   ConfigColors,

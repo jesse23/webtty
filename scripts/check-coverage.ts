@@ -105,6 +105,7 @@ export const NOT_LOADED: readonly string[] = [
   'src/client/app/client-context.ts',
   'src/client/index.ts',
   'src/client/vendor/ghostty-web/core/host-types.ts',
+  'src/client/vendor/ghostty-web/engine/engine-host.ts',
   'src/client/vendor/ghostty-web/engine/engine-types.ts',
   'src/client/vendor/ghostty-web/engine/wasm-exports.ts',
   'src/client/vendor/ghostty-web/interfaces.ts',
