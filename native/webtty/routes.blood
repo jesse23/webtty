@@ -80,8 +80,14 @@ priv fn not_found(mut c: Conn) needs { std.sys.Clock } { plain(mut c, 404, "Not 
 
 pub fn failed(mut c: Conn) needs { std.sys.Clock } { plain(mut c, 500, "Internal Server Error") }
 
-priv fn file(mut c: Conn, id: u32, kind: str) needs { std.sys.Clock, Native } {
-    respond(mut c, 200, "Content-Type: $kind\r\n", asset(id))
+/// Sends a page file: the one in the program, or for work on the page the one in the folder that
+/// `WEBTTY_DIST` names, read anew each time.
+priv fn file(mut c: Conn, id: u32, kind: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, Native } {
+    let dir = std.sys.Env.var("WEBTTY_DIST") ?? ""
+    let line = "Content-Type: $kind\r\n"
+    if dir == "" { return respond(mut c, 200, line, asset(id)) }
+    let found = try { std.sys.Fs.read(std.path.join(dir, name))? } catch { std.sys.IoError { .. } => return not_found(mut c) }
+    respond(mut c, 200, line, found)
 }
 
 priv fn redirect(mut c: Conn, name: str, query: str) needs { std.sys.Clock } {
@@ -170,7 +176,7 @@ pub fn route(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, pat
         redirect(mut c, to, url_query(std.text.from_utf8_lossy(rx[from..from + head.target.len.to_u64()])))
     } else if get && segment(path, "/s/", "") is .Some(_) {
         let id = decode_id(path[3..path.len()].clone()) ?? ""
-        if find_named(srv.sessions, id) is .None { not_found(mut c) } else { file(mut c, HTML, "text/html") }
+        if find_named(srv.sessions, id) is .None { not_found(mut c) } else { file(mut c, HTML, "text/html", "client.html") }
     } else if post && segment(path, "/s/", "/publish") is .Some(_) {
         let raw = segment(path, "/s/", "/publish") ?? ""
         if running_session(srv, mut c, raw, is_json(rx, head)) is .Some(key) { c.body = .Publish(key) }
@@ -183,7 +189,7 @@ pub fn route(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, pat
         for s in srv.sessions { if s.running && pid != 0 && s.pid == pid && name == "" { name = s.name.clone() } }
         if name == "" { not_found(mut c) } else { redirect(mut c, name, "") }
     } else if path.starts_with("/dist/") {
-        if dist_file(path[6..path.len()].clone()) is .Some(f) { file(mut c, f.0, f.1) } else { not_found(mut c) }
+        if dist_file(path[6..path.len()].clone()) is .Some(f) { file(mut c, f.0, f.1, f.2) } else { not_found(mut c) }
     } else {
         not_found(mut c)
     }
