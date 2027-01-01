@@ -1,11 +1,12 @@
 // Builds dist/: the server and CLI bundles for Node, the minified browser bundle, the page
-// and stylesheet, the verified libghostty-vt wasm, the shell integration scripts and
-// THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074). The output names are fixed;
+// and stylesheet, the verified libghostty-vt and Blood wasm, the shell integration scripts and
+// THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074, ADR 079). The output names are fixed;
 // package.json and the server serve them by name.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LICENSE_FILES, verifiedWasm } from './blood-vt/pin';
 
 const serverResult = await Bun.build({
   entrypoints: ['./src/server/index.ts', './src/cli/index.ts'],
@@ -61,6 +62,11 @@ if (officialWasm.byteLength !== officialSidecar.size || officialSha256 !== offic
 }
 fs.writeFileSync(path.resolve('./dist', officialSidecar.file), officialWasm);
 
+// The other engine's wasm, which a page loads only when its address asks for it (ADR 079).
+const bloodDir = path.resolve('./src/client/vendor/blood-vt');
+const blood = verifiedWasm(bloodDir);
+fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
+
 // The zsh and bash prompt mark scripts, which the shells read from dist/ (ADR 074). Removed
 // first, so that no file of an older build stays.
 const shellIntegrationDir = path.resolve('./dist/shell-integration');
@@ -92,8 +98,17 @@ fs.writeFileSync(
     '',
     fs.readFileSync(path.resolve(vendorDir, 'LICENSE.ghostty-vt-js'), 'utf8').trim(),
     '',
+    '---',
+    '',
+    `Blood pkg/vt (${blood.pin.file}, built with webtty's patch)`,
+    blood.pin.repo,
+    '',
+    ...LICENSE_FILES.flatMap((file) => [
+      fs.readFileSync(path.join(bloodDir, file), 'utf8').trim(),
+      '',
+    ]),
   ].join('\n'),
 );
 
-const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 6;
+const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 7;
 console.log(`✓ Build complete (${totalFiles} files)`);
