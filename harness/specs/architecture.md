@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2027-01-01
 
 ---
 
@@ -182,6 +182,7 @@ src/
     test-support.test.ts        the fakes' self-tests (a test-support/ folder holds no *.test.ts)
     vendor/
       ghostty-vt/               untouched: official wasm, sidecar, signature, LICENSE, PROVENANCE.md
+      blood-vt/                 Blood's pkg/vt as wasm, its sidecar, wrapper/, patches/, licences, PROVENANCE.md (ADR 079)
       tests/                    vendor tests, Biome-linted, mirroring ghostty-web/ (engine/, core/, render/, input/, selection/, lifecycle/, links/, addons/)
         support/                wasm.ts (the one WASM path, a cached loadGhostty(), countedGhostty()), fake-canvas.ts, fake-event-target.ts,
                                 engine-harness.ts (engine parts without the facade), terminal-text.ts (row text, cell colours),
@@ -204,6 +205,10 @@ scripts/
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
+  build-blood-vt.ts             CLI only: builds vendor/blood-vt from a Blood checkout, or --verify (ADR 079)
+  blood-vt/                     pin.ts (sidecar, hashes)
+  vt-compare/                   both engines after the same bytes: behave.ts (what differs), speed.ts (size, speed, memory);
+                                cases.ts, mouse-cases.ts, differences.ts, engines.ts, inputs.ts, speed-run.ts (ADR 079)
   update-ghostty-vt.ts          CLI only (--version, --verify, --check)
   ghostty-vt/                   minisign.ts, sidecar.ts, inspect-wasm.ts, release-fetch.ts, new-release.ts (fetch injected), each with its test
     test-support/               minisign-signer.ts (a throwaway key), tiny-wasm.ts (the required exports), fake-release.ts (fake fetch)
@@ -217,6 +222,7 @@ scripts/
 ghostty-web/
   index.ts              public barrel: the only path app code imports (adds Glide, Pace, watchDevicePixelRatio, DisposableStore, listen)
   ghostty.ts            facade: Ghostty factory class + re-exports of engine types           (≤ 300)
+  blood.ts              facade: Blood factory class, the other TerminalEngine (ADR 079)
   terminal.ts           facade: Terminal (xterm-compatible API, emitters, OpenedParts)      (≤ 600)
   renderer.ts           facade: CanvasRenderer orchestration                                (≤ 500)
   input-handler.ts      facade: InputHandler (options object)                               (≤ 300)
@@ -231,6 +237,9 @@ ghostty-web/
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
+    blood/               the second engine, on vendor/blood-vt (ADR 079): blood-terminal.ts (facade)  blood-context.ts (wasm calls)
+                         blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts  blood-mouse.ts  blood-effects.ts
+                         blood-clipboard.ts  blood-key-codes.ts  blood-key-encoder.ts
     engine-config.ts (EngineConfig: apply, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
@@ -352,7 +361,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 - **Teardown:** every `dispose()` has a test that it removes each listener, timer and frame it added, and that a second `dispose()` does nothing.
 - **Order:** the client root has an install-order test; the per-message pipeline and the on-open sequence have call-order tests; the key dispatcher has a case-by-case equivalence test against the old two-listener behaviour.
 - **Server:** routes, WebSocket channels and sessions run in-process through `createServer()` on port 0 with a temporary `HOME`, so they count in coverage. These whole-server tests sit at `src/server/` beside `app.ts` (`routes.test.ts`, `websocket.test.ts`, the `routes-*golden.test.ts` files). A few subprocess tests remain as end-to-end checks of the entries (`server/entry.test.ts`, `cli/index.test.ts`, `version.test.ts`). No test may fall back to the configured port.
-- **Vendor:** one cached `loadGhostty()` (`vendor/tests/support/wasm.ts`) so new test files do not each compile the wasm. New tests do not reach private members through `as unknown as {…}` casts; they test the collaborator that now owns the state.
+- **Vendor:** one cached `loadGhostty()` (`vendor/tests/support/wasm.ts`) so new test files do not each compile the wasm. Tests of what a terminal does use `loadEngine()`, and `bun run test:blood` runs them on Blood's engine; tests of one engine's binding load that one (ADR 079). New tests do not reach private members through `as unknown as {…}` casts; they test the collaborator that now owns the state.
 - **Listener snapshots.** Before the vendored facades are split, a test (`vendor/tests/core/listener-snapshot.test.ts`) opens a `Terminal` on recording targets and snapshots every listener it adds (target, type, capture, order) and which of them `dispose()` removes. Every vendor split step leaves that snapshot unchanged; only the ADR 065 commit changes its "removed" column (and drops the empty `compositionupdate` listener). Until then a `DisposableStore` holds only the listeners that are removed today; the ones that leak stay as they are. Since that commit every row is removed, and `vendor/tests/core/dispose.test.ts` checks that `dispose()` also clears every timeout, interval and animation frame, including after a failed `open()`.
 - **Coverage targets** (`bun run test:coverage`): app, server, CLI, config, pty and the shared `src/*.ts` files ≥ 95% lines and ≥ 90% functions; vendored layer ≥ 85% lines and ≥ 80% functions; the pure modules listed in `PURE_MODULES` at 100% lines, each loaded by a test. Bun's `coverageThreshold` is one global setting, so `bunfig.toml` sets the common floor (85% lines, 80% functions) and `scripts/check-coverage.ts`, run by `test:coverage` after `bun test --coverage --coverage-reporter=lcov --coverage-reporter=text`, enforces the per-layer targets from `coverage/lcov.info`. Test code (`*.test.ts`, `test-support/`, `vendor/tests/`) and `scripts/` are not counted toward a layer. Bun writes an lcov record only for a file some test loads, so the check also fails on any `src/` source file with no record, except the type-only modules and thin entries listed in `NOT_LOADED`. A new pure module joins the list with its table-driven test.
 
@@ -370,3 +379,4 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 | Server composition | `createServer`, SessionStore, route table, `ws/` and `sessions/`, config split | [ADR 062](../adrs/062.server.composition.md) | ✅ |
 | CLI command modules | `main.ts`, WebttyClient, one file per command with injected deps | [ADR 063](../adrs/063.cli.command-modules.md) | ✅ |
 | Test strategy | test-support fakes, injected happy-dom, in-process server tests, vendor test mirror, listener snapshots, close-code contract test, per-layer coverage check (`scripts/check-coverage.ts`) | [ADR 064](../adrs/064.architecture.test-strategy.md) | ✅ |
+| Second engine | `TerminalEngine`, `engine/blood/` beside the official binding, tests that run on either | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
