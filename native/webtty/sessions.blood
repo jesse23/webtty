@@ -5,6 +5,8 @@ namespace webtty
 pub const SECOND: u64 = 1000000000
 priv const HIGH_WATER: u64 = 2097152
 priv const LOW_WATER: u64 = 524288
+/// Length of the pieces a replay is sent in. The page takes a shorter one for the last
+/// (`REPLAY_PIECE` in its replay-window.ts).
 priv const CHUNK: u64 = 65536
 priv const MAX_PENDING: u64 = 16777216
 /// Bytes waiting in a socket past which a client that sends no acknowledgements is closed.
@@ -188,6 +190,12 @@ priv fn write_out(mut c: Conn, text: [u8], chars: u64, bounded: bool, now: u64) 
     if bounded && c.pending_chars > c.max_pending { close_ws(mut c, 4003, "fell behind", now) }
 }
 
+/// Where a piece of `text` from `at` ends: CHUNK units on, or one less if that is inside a character.
+priv fn piece_end(text: [u8], at: u64) -> u64 {
+    let end = at + bytes_of_chars(text[at..text.len()], CHUNK)
+    if utf16_len(text[at..end]) > CHUNK { end - 4 } else { end }
+}
+
 /// Sends a replay or a banner: in pieces, allowed past the queue's limit, or whole to a client
 /// that sends no acknowledgements.
 pub fn send(mut c: Conn, text: [u8], now: u64) {
@@ -198,8 +206,7 @@ pub fn send(mut c: Conn, text: [u8], now: u64) {
     let before = c.pending_chars
     let at: u64 = 0
     while at < text.len() {
-        let end = std.num.min(at + CHUNK, text.len())
-        if end < text.len() { end = std.bytes.utf8_rewind_incomplete(text, end) }
+        let end = piece_end(text, at)
         write_out(mut c, text[at..end], utf16_len(text[at..end]), false, now)
         at = end
     }
@@ -208,10 +215,8 @@ pub fn send(mut c: Conn, text: [u8], now: u64) {
 
 priv fn flush_pending(mut c: Conn) {
     while !c.blocked && !c.closed && c.pending_at < c.pending.len() {
-        let n = c.pending.len()
-        let end = std.num.min(c.pending_at + CHUNK, n)
-        if end < n { end = std.bytes.utf8_rewind_incomplete(c.pending, end) }
         let text = std.mem.take(mut c.pending)
+        let end = piece_end(text, c.pending_at)
         let chars = utf16_len(text.view_range(c.pending_at, end))
         transmit(mut c, text.view_range(c.pending_at, end), chars)
         c.pending = move text
@@ -239,12 +244,50 @@ pub fn ack(mut c: Conn, total: f64, now: u64) {
     if c.end_code != 0 && !c.closed { c.end_at = now + END_WAIT }
 }
 
+/// Ends a tab whose shell has ended, once it has been sent all or has not acknowledged for long.
+pub fn end_when_sent(mut c: Conn, now: u64) {
+    if c.end_code != 0 && !c.closed && (c.pending.is_empty() || now >= c.end_at) { close_ws(mut c, c.end_code, c.end_reason, now) }
+}
+
+/// Whether every tab of a session is behind, and there is one: its shell then has to wait.
+pub fn all_behind(conns: Vec<Conn>, key: u64) -> bool {
+    let any = false
+    for c in conns {
+        if c.role is .Terminal && c.session == key && !c.closed {
+            if !c.blocked { return false }
+            any = true
+        }
+    }
+    any
+}
+
 // ---- Scrollback
+
+/// A window can change its size in the middle of an escape sequence, which two parts then share.
+/// If the cut falls into it, its start moves to the part it ends in, to be dropped whole.
+priv fn join_shared(mut s: Session, over: u64) -> bool {
+    if s.parts.len() < 2 { return false }
+    let text = s.parts[0].text.view_of()
+    let esc = bytes_of_chars(text, over)
+    while esc > 0 && text[esc - 1] != ESC { esc -= 1 }
+    if esc == 0 || sequence_end(text, esc - 1) != esc - 1 { return false }
+    let joined = std.bytes.Bytes.new()
+    joined.push_bytes(text[esc - 1..text.len()])
+    let moved = utf16_len(joined)
+    joined.push_bytes(s.parts[1].text)
+    if sequence_end(joined, 0) == 0 { return false }
+    s.parts[1].text = move joined
+    s.parts[1].chars += moved
+    s.stored = s.stored + moved - s.parts[0].chars
+    let _ = s.parts.remove(0) ?? return true
+    true
+}
 
 /// Cuts the scrollback to its limit, not inside an escape sequence or a character.
 priv fn trim(mut s: Session) {
     while s.stored > s.limit && s.parts.len() > 0 {
         let over = s.stored - s.limit
+        if join_shared(mut s, over) { continue }
         let have = s.parts[0].chars
         if have <= over && s.parts.len() > 1 {
             let _ = s.parts.remove(0) ?? return
@@ -337,15 +380,7 @@ priv fn broadcast(s: Session, mut conns: Vec<Conn>, text: [u8], now: u64) {
             write_out(mut c, text, chars, true, now)
             continue
         }
-        let joined = std.mem.take(mut c.held)
-        joined.push_bytes(text)
-        let out = std.bytes.Bytes.with_capacity(joined.len())
-        let rest = drop_queries(joined, mut out)
-        if joined.len() - rest <= 4096 {
-            c.held.push_bytes(joined.view_range(rest, joined.len()))
-        } else {
-            out.push_bytes(joined.view_range(rest, joined.len()))
-        }
+        let out = filter_queries(mut c.held, text)
         write_out(mut c, out, utf16_len(out), true, now)
     }
 }

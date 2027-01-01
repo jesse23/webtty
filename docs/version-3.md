@@ -14,6 +14,7 @@ The two engines were compared with the same output: over a thousand written case
 | You made the window wider after clearing the screen in the middle of a long line | What is left of that line is on the screen | Its first part is one row further up, in the scrollback. Nothing is lost |
 | You made the window narrower while a program had put the cursor far to the right | The next line of output could be joined to the line above | It stays a line of its own |
 | You paste text with Windows line ends into a program that takes a paste as typed keys | Each line end counts as two Enters, with an empty line between | One Enter |
+| You start webtty with `bunx` | The welcome box of a new session says `bunx webtty help` | It says `npx webtty help`. Both work |
 | You scroll back a long way | The scrollback could hold fewer lines than `scrollbackLines`, for example 9,700 of 10,000 | It holds all of them, and up to 128 more |
 
 ## Only programs notice

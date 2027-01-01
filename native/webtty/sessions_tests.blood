@@ -1,0 +1,432 @@
+/// Trimming, sizes and pacing of the output, case by case (ADR 048, ADR 072, ADR 077).
+namespace webtty
+
+// ---- Scrollback
+
+/// Each must be kept or dropped whole.
+priv fn pieces() -> Vec<str> {
+    let v: Vec<str> = []
+    for s in [
+        "p", "l", "a", "i", "n",
+        "\u{1b}[31m", "r", "\u{1b}[38;2;1;2;3m", "\u{1b}[?2004h", "\u{1b}[2 q", "\u{1b}[@", "\u{1b}]0;a title\u{7}", "\u{1b}]8;;http://x\u{1b}\\",
+        "l", "i", "n", "k", "\u{1b}P1$$r0m\u{1b}\\", "\u{1b}_note\u{1b}\\", "\u{1b}]cancelled\u{18}", "\u{1b}^ended by the next", "\u{1b}7", "\u{1b}(B",
+        "\u{1b}\\", "\u{1f600}", "\r", "\n", "\u{e9}", "\u{1b}Pcancelled\u{1a}", "e", "n", "d",
+    ] { v.push(s.clone()) }
+    v
+}
+
+/// The longest run of whole pieces at the end that fits in `limit` units.
+priv fn whole_pieces(v: Vec<str>, limit: u64) -> str {
+    let from = v.len()
+    let size: u64 = 0
+    while from > 0 {
+        size += utf16_len(std.bytes.of_str(v[from - 1]))
+        if size > limit { break }
+        from -= 1
+    }
+    let out = ""
+    for i in from..v.len() { out.push(v[i]) }
+    out
+}
+
+priv fn empty_session(limit: u64) -> Session {
+    let s = Session.new(1, "a", "/", 0)
+    s.limit = limit
+    resized(mut s, 80, 24)
+    s
+}
+
+/// All that is stored, and the sizes of its parts as `units:cols`.
+priv fn stored_text(s: Session) -> str {
+    let out = ""
+    for p in s.parts { out.push(std.text.from_utf8_lossy(p.text)) }
+    out
+}
+
+priv fn parts_text(s: Session) -> str {
+    let out = ""
+    for p in s.parts { out.push("${p.chars}:${p.cols} ") }
+    out
+}
+
+priv fn trimmed(text: str, limit: u64) -> str {
+    let s = empty_session(limit)
+    store(mut s, std.bytes.of_str(text))
+    trim(mut s)
+    stored_text(s)
+}
+
+test "plain text keeps exactly its last characters" {
+    assert trimmed("abc", 3) == "abc" && trimmed("", 3) == ""
+    assert trimmed("0123456789", 4) == "6789" && trimmed("0123456789", 0) == ""
+}
+
+test "a sequence or a character is dropped whole wherever the cut falls in it" {
+    let v = pieces()
+    let text = whole_pieces(v, 100000)
+    for limit in 0..utf16_len(std.bytes.of_str(text)) + 1 { assert trimmed(text, limit) == whole_pieces(v, limit) }
+}
+
+test "the same is kept when the output arrives a character at a time" {
+    let v = pieces()
+    let text = whole_pieces(v, 100000)
+    for limit in [30u64, 60, 90] {
+        let s = empty_session(limit)
+        let at: u64 = 0
+        while at < text.len() {
+            let end = at + 1
+            while !text.is_char_boundary(end) { end += 1 }
+            store(mut s, std.bytes.of_str(text[at..end].clone()))
+            trim(mut s)
+            at = end
+        }
+        assert stored_text(s) == whole_pieces(v, limit)
+    }
+}
+
+test "a sequence that has not ended, or is none, is cut where the limit is" {
+    assert trimmed("\u{1b}]52;c;AAAAAAAA", 4) == "AAAA" && trimmed("ab\u{1b}[3\u{1}1m", 2) == "1m"
+}
+
+test "a sequence that a new size falls into is dropped whole too" {
+    for c in [
+        ("12345\u{1b}]0;lo", "ng title\u{7}text", 8u64, "text", "4:100 "), ("12345\u{1b}]0;lo", "ng title\u{7}text", 17, "text", "4:100 "),
+        ("12345\u{1b}", "[31mtext", 6, "text", "4:100 "), ("abc\u{1b}[3", "\u{1}1m", 3, "\u{1}1m", "3:100 "),
+        ("12\u{1b}]0;lo", "\u{1b}[mtext", 9, "\u{1b}[mtext", "7:100 "), ("12\u{1b}]0;lo", "ng\u{7}text", 13, "\u{1b}]0;long\u{7}text", "6:80 7:100 "),
+    ] {
+        let s = empty_session(c.2)
+        store(mut s, std.bytes.of_str(c.0))
+        resized(mut s, 100, 30)
+        store(mut s, std.bytes.of_str(c.1))
+        trim(mut s)
+        assert stored_text(s) == c.3 && parts_text(s) == c.4
+        assert s.stored == utf16_len(std.bytes.of_str(c.3))
+    }
+}
+
+test "each part has the size it was written at, and a size nothing was written at adds none" {
+    let s = empty_session(1000)
+    store(mut s, b"abc")
+    store(mut s, b"de")
+    resized(mut s, 100, 30)
+    store(mut s, b"fghi")
+    assert parts_text(s) == "5:80 4:100 "
+    let t = empty_session(1000)
+    store(mut t, b"abc")
+    resized(mut t, 80, 24)
+    resized(mut t, 100, 30)
+    resized(mut t, 80, 24)
+    store(mut t, b"d")
+    assert parts_text(t) == "4:80 "
+    // Another height is another size.
+    resized(mut t, 80, 25)
+    store(mut t, b"e")
+    assert parts_text(t) == "4:80 1:80 "
+}
+
+test "a cut shortens the oldest part and drops those that are gone" {
+    let s = empty_session(6)
+    store(mut s, b"abc")
+    resized(mut s, 100, 30)
+    store(mut s, b"defg")
+    trim(mut s)
+    assert parts_text(s) == "2:80 4:100 " && stored_text(s) == "bcdefg"
+    s.limit = 4
+    trim(mut s)
+    assert parts_text(s) == "4:100 "
+    s.limit = 0
+    trim(mut s)
+    assert parts_text(s) == "0:100 " && s.stored == 0
+}
+
+test "of too many sizes the oldest text goes to the next one, and none is lost" {
+    let s = Session.new(1, "a", "/", 0)
+    for i in 1..MAX_PARTS + 6 {
+        resized(mut s, i, 24)
+        store(mut s, b"x")
+    }
+    assert s.parts.len() == MAX_PARTS && s.parts[0].chars == 6 && s.parts[0].cols == 6 && s.stored == MAX_PARTS + 5
+}
+
+test "a replay leaves out answered queries, and its sizes count what is left" {
+    let s = empty_session(1000)
+    s.tabs.push(9)
+    store(mut s, b"a\x1b[6nbc")
+    resized(mut s, 100, 30)
+    store(mut s, b"d\x1b[cef")
+    let c = tab(1)
+    replay(mut s, mut c, true, 0)
+    assert received(c).text == "{\"type\":\"replay\",\"parts\":[[3,80,24],[3,100,30]]}abcdef"
+}
+
+// ---- Pacing
+
+priv fn tab(id: u64) -> Conn {
+    let c = Conn.new(id, -1, 0)
+    c.role = .Terminal
+    c.session = 1
+    c.acks = true
+    c
+}
+
+/// What a client was sent: its text, how many messages, the longest in UTF-16 units, whether one
+/// before the last is shorter than a piece of a replay, and a close code.
+priv struct Received { text: str, bytes: u64 = 0, messages: u64 = 0, longest: u64 = 0, short: bool = false, code: u64 = 0, whole: bool = true }
+
+priv fn received(c: Conn) -> Received {
+    let r = Received { text: "" }
+    let all = std.bytes.Bytes.new()
+    let b = c.outbox.view_of()
+    let at = c.out_at
+    let last = CHUNK
+    while at < b.len() {
+        let len = b[at + 1].to_u64()
+        let skip: u64 = if len == 126 { 2 } else if len == 127 { 8 } else { 0 }
+        if skip > 0 {
+            len = 0
+            for i in 0..skip { len = len << 8 | b[at + 2 + i].to_u64() }
+        }
+        let from = at + 2 + skip
+        if b[at] & 15 == 8 {
+            r.code = b[from].to_u64() << 8 | b[from + 1].to_u64()
+        } else {
+            r.messages += 1
+            let units = utf16_len(b[from..from + len])
+            if last < CHUNK - 1 { r.short = true }
+            last = units
+            r.longest = std.num.max(r.longest, units)
+            if !std.bytes.is_valid_utf8(b[from..from + len]) { r.whole = false }
+            all.push_bytes(b[from..from + len])
+        }
+        at = from + len
+    }
+    r.bytes = all.len()
+    r.text = std.text.from_utf8_lossy(all)
+    r
+}
+
+priv fn filled(n: u64, c: u8) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.with_capacity(n)
+    for _ in 0..n { b.push_byte(c) }
+    b
+}
+
+/// Live output, as `broadcast` sends it.
+priv fn live(mut c: Conn, text: [u8]) { write_out(mut c, text, utf16_len(text), true, 0) }
+
+/// Acknowledges all that was sent, again and again, until nothing more comes.
+priv fn catch_up(mut c: Conn) {
+    let before = c.sent + 1
+    while before != c.sent {
+        before = c.sent
+        ack(mut c, c.sent.to_f64(), 0)
+    }
+}
+
+test "output goes straight through below the high mark and waits from it on" {
+    let c = tab(1)
+    live(mut c, filled(HIGH_WATER - 1, 'a'))
+    assert !c.blocked
+    live(mut c, b"b")
+    assert c.blocked && c.pending.is_empty()
+    live(mut c, b"c")
+    live(mut c, b"d")
+    assert c.sent == HIGH_WATER && c.pending_chars == 2 && received(c).messages == 2
+}
+
+test "a tab goes on from the low mark, in order, with its queue in few messages" {
+    let c = tab(1)
+    live(mut c, filled(HIGH_WATER, 'a'))
+    for k in b"bcdefgh" { live(mut c, filled(1000, k)) }
+    ack(mut c, (HIGH_WATER - LOW_WATER - 1).to_f64(), 0)
+    assert c.blocked && received(c).messages == 1
+    c.outbox.clear()
+    ack(mut c, (HIGH_WATER - LOW_WATER).to_f64(), 0)
+    let want = std.bytes.Bytes.new()
+    for k in b"bcdefgh" { want.push_bytes(filled(1000, k)) }
+    let r = received(c)
+    assert !c.blocked && r.messages == 1 && std.bytes.eq(std.bytes.of_str(r.text), want)
+}
+
+test "a tab that is behind again gets no more than the high mark" {
+    let c = tab(1)
+    live(mut c, filled(HIGH_WATER, 'a'))
+    for _ in 0..50 { live(mut c, filled(100000, 'x')) }
+    ack(mut c, HIGH_WATER.to_f64(), 0)
+    assert c.blocked && c.sent - c.acked >= HIGH_WATER && c.sent - c.acked < HIGH_WATER + CHUNK && received(c).messages > 2
+    catch_up(mut c)
+    assert c.sent == HIGH_WATER + 5000000 && c.pending_chars == 0 && received(c).bytes == c.sent
+}
+
+test "a replay goes in pieces of one length in UTF-16 units, none cut inside a character" {
+    let text = std.bytes.Bytes.new()
+    text.push_str("a")
+    for _ in 0..100000 { text.push_str("\u{1f600}") }
+    let c = tab(1)
+    send(mut c, text, 0)
+    let r = received(c)
+    assert r.whole && r.longest <= CHUNK && !r.short && r.messages == 4 && r.bytes == text.len() && c.sent == 200001
+    let d = tab(2)
+    live(mut d, filled(HIGH_WATER, 'a'))
+    live(mut d, text)
+    d.outbox.clear()
+    ack(mut d, HIGH_WATER.to_f64(), 0)
+    assert received(d).whole && !received(d).short && received(d).messages == 4 && received(d).bytes == text.len()
+}
+
+test "acknowledgements of more than was sent, of less than before, and of no number" {
+    let c = tab(1)
+    live(mut c, filled(HIGH_WATER, 'a'))
+    for x in [std.f64.NAN, std.f64.INFINITY, 0.0 - 5.0] { ack(mut c, x, 0) }
+    assert c.acked == 0 && c.blocked
+    ack(mut c, 1e300, 0)
+    assert c.acked == HIGH_WATER && !c.blocked
+    live(mut c, filled(HIGH_WATER, 'b'))
+    assert c.blocked
+    ack(mut c, 10.0, 0)
+    assert c.acked == HIGH_WATER && c.blocked
+}
+
+test "a tab with too much waiting is closed, and no other" {
+    let conns: Vec<Conn> = [tab(1), tab(2)]
+    let s = Session.new(1, "a", "/", 0)
+    let piece = filled(1000000, 'q')
+    let sent: u64 = 0
+    while !conns[0].closed && sent < 40 {
+        broadcast(s, mut conns, piece, 0)
+        sent += 1
+        catch_up(mut conns[1])
+    }
+    // Three pieces reach the high mark, and sixteen more fit in the queue.
+    assert sent == 20 && received(conns[0]).code == 4003
+    assert !conns[1].closed && conns[1].sent == 20000000 && received(conns[1]).code == 0
+}
+
+test "a replay may be larger than the queue, which then still holds as much live output" {
+    let c = tab(1)
+    send(mut c, filled(30000000, 'r'), 0)
+    assert !c.closed && c.blocked && received(c).longest <= CHUNK
+    live(mut c, filled(MAX_PENDING, 'x'))
+    assert !c.closed
+    live(mut c, b"x")
+    assert received(c).code == 4003
+}
+
+test "once the replay is sent, the queue has its usual limit" {
+    let c = tab(1)
+    send(mut c, filled(30000000, 'r'), 0)
+    catch_up(mut c)
+    assert c.sent == 30000000
+    live(mut c, filled(HIGH_WATER, 'x'))
+    live(mut c, filled(MAX_PENDING, 'x'))
+    assert !c.closed
+    live(mut c, b"x")
+    assert c.closed
+}
+
+test "a client without acknowledgements gets all at once, until its socket holds too much" {
+    let c = tab(1)
+    c.acks = false
+    send(mut c, filled(20000000, 'r'), 0)
+    assert !c.closed && !c.blocked && received(c).messages == 1
+    c.outbox.clear()
+    live(mut c, filled(MAX_BUFFERED - 100, 'z'))
+    assert !c.closed && !c.blocked
+    live(mut c, filled(100, 'z'))
+    assert received(c).code == 4003
+    let bytes = received(c).bytes
+    live(mut c, b"after")
+    assert received(c).bytes == bytes && bytes == MAX_BUFFERED
+}
+
+test "a shell waits only while every tab of its session is behind" {
+    let conns: Vec<Conn> = []
+    assert !all_behind(conns, 1)
+    conns.push(tab(1))
+    conns.push(tab(2))
+    conns[0].blocked = true
+    assert !all_behind(conns, 1)
+    conns[1].blocked = true
+    assert all_behind(conns, 1) && !all_behind(conns, 2)
+    // Event streams and the tabs of other sessions do not count, one without acknowledgements does.
+    conns.push(tab(3))
+    conns[2].role = .Events
+    conns.push(tab(4))
+    conns[3].session = 2
+    assert all_behind(conns, 1)
+    conns.push(tab(5))
+    conns[4].acks = false
+    assert !all_behind(conns, 1)
+    conns[4].closed = true
+    assert all_behind(conns, 1)
+}
+
+test "after its shell a tab is closed once it has all, and waits as long as it acknowledges" {
+    let c = tab(1)
+    live(mut c, filled(HIGH_WATER, 'a'))
+    for _ in 0..50 { live(mut c, filled(100000, 'b')) }
+    live(mut c, b"END")
+    c.end_code = 4001
+    c.end_reason = "shell exited"
+    c.end_at = END_WAIT
+    end_when_sent(mut c, 1)
+    assert !c.closed
+    // Each time a moment before it would be given up.
+    let t = END_WAIT - 1
+    let rounds: u64 = 0
+    while !c.closed && rounds < 20 {
+        ack(mut c, c.sent.to_f64(), t)
+        end_when_sent(mut c, t)
+        t += END_WAIT - 1
+        rounds += 1
+    }
+    let r = received(c)
+    assert rounds > 2 && rounds < 20 && r.code == 4001 && r.text.ends_with("END") && r.bytes == HIGH_WATER + 5000003
+}
+
+test "after its shell a tab with nothing waiting is closed at once, a silent one after two seconds" {
+    let c = tab(1)
+    live(mut c, b"x")
+    c.end_code = 4001
+    c.end_at = END_WAIT
+    end_when_sent(mut c, 0)
+    assert received(c).code == 4001
+    let d = tab(2)
+    live(mut d, filled(HIGH_WATER, 'a'))
+    live(mut d, b"lost")
+    d.end_code = 4001
+    d.end_at = END_WAIT
+    end_when_sent(mut d, END_WAIT - 1)
+    assert !d.closed
+    end_when_sent(mut d, END_WAIT)
+    assert received(d).code == 4001 && received(d).bytes == HIGH_WATER && END_WAIT == 2 * SECOND
+}
+
+test "a slow tab gets all, in order" {
+    let conns: Vec<Conn> = [tab(1)]
+    let s = Session.new(1, "a", "/", 0)
+    let want = std.bytes.Bytes.new()
+    let parsed: u64 = 0
+    let waited: u64 = 0
+    let made: u64 = 0
+    let step: u64 = 0
+    while (made < 3000 || parsed < conns[0].sent || conns[0].pending_chars > 0) && step < 100000 {
+        step += 1
+        if made < 3000 && !all_behind(conns, 1) {
+            let line = std.bytes.Bytes.new()
+            for i in 0..100 { line.push_str("$made.$i\u{1b}[38;2;1;2;3m\u{2573}\u{1f600}\r\n") }
+            want.push_bytes(line)
+            broadcast(s, mut conns, line, 0)
+            made += 1
+        } else {
+            waited += 1
+        }
+        // It reads a part every few steps.
+        if step % 7 == 0 {
+            parsed = std.num.min(conns[0].sent, parsed + 10000)
+            ack(mut conns[0], parsed.to_f64(), 0)
+        }
+    }
+    let r = received(conns[0])
+    assert made == 3000 && waited > 10 && !conns[0].closed && r.whole && r.bytes == want.len() && std.bytes.eq(std.bytes.of_str(r.text), want)
+}

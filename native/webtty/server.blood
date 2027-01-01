@@ -314,8 +314,7 @@ priv fn on_data(mut srv: Server, mut c: Conn, op: u8, data: [u8], mut ptys: Vec<
 priv fn attach(mut srv: Server, mut c: Conn, i: u64, query: str, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.os.Libc, pty.PtySys, Native }
 {
-    let cols = clamp_size(if param(query, "cols") is .Some(v) { parse_int(v) } else { .Some(80) }, 80, 1000)
-    let rows = clamp_size(if param(query, "rows") is .Some(v) { parse_int(v) } else { .Some(24) }, 24, 500)
+    let (cols, rows) = asked_size(query)
     c.acks = (param(query, "flow") ?? "") == "1"
     let sized = (param(query, "sizes") ?? "") == "1"
     let key = srv.sessions[i].key
@@ -351,10 +350,6 @@ priv fn attach(mut srv: Server, mut c: Conn, i: u64, query: str, mut ptys: Vec<P
     write_shell(mut srv.sessions[i], mut ptys, mut poll)
 }
 
-priv fn param(query: str, key: str) -> Option<str> {
-    try { .Some(std.url.query_param(query, key)?) } catch { _ => .None }
-}
-
 priv fn resize(mut s: Session, cols: u64, rows: u64, mut ptys: Vec<PtySlot>) needs { pty.PtySys } {
     // A joining tab sends its size again once it is open, which must not end a redraw.
     if s.cols == cols && s.rows == rows { return }
@@ -363,31 +358,21 @@ priv fn resize(mut s: Session, cols: u64, rows: u64, mut ptys: Vec<PtySlot>) nee
     resized(mut s, cols, rows)
 }
 
-/// A size in a message: the whole part of any number.
-priv fn whole(v: std.json.Value, key: str) -> Option<i64> {
-    let x = json_to_number(v, key)
-    if x.is_nan() { .None } else { .Some(std.num.clamp(x.trunc(), -1000000.0, 1000000.0).to_i64()) }
-}
-
-/// An acknowledgement, a new size, or anything else, which is input for the shell.
+/// Does what a tab's message asks; what is neither an acknowledgement nor a size is typed.
 priv fn on_message(mut srv: Server, mut c: Conn, text: [u8], mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
     needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys }
 {
     let at = find_session(srv.sessions, c.session)
-    if text.len() > 0 && text[0] == '{' {
-        if json_parse(text) is .Some(v) {
-            let kind = json_str(v, "type") ?? ""
-            if kind == "ack" {
-                ack(mut c, json_to_number(v, "chars"), now())
-                return
-            }
-            if kind == "resize" {
-                let cols = clamp_size(whole(v, "cols"), 80, 1000)
-                let rows = clamp_size(whole(v, "rows"), 24, 500)
-                if at is .Some(i) { resize(mut srv.sessions[i], cols, rows, mut ptys) }
-                return
-            }
-        }
+    match read_message(text) {
+        .Ack(chars) => {
+            ack(mut c, chars, now())
+            return
+        },
+        .Resize { cols, rows } => {
+            if at is .Some(i) { resize(mut srv.sessions[i], cols, rows, mut ptys) }
+            return
+        },
+        .Input => (),
     }
     let .Some(i) = at else { return }
     let n = srv.sessions[i].tabs.len()
@@ -626,16 +611,7 @@ priv fn settle(mut srv: Server, listener: std.os.Fd, mut ptys: Vec<PtySlot>, mut
             resize_pty(mut ptys, key, srv.sessions[i].cols, srv.sessions[i].rows)
         }
         if srv.sessions[i].batch_at != 0 && t >= srv.sessions[i].batch_at { flush_batch(mut srv.sessions[i], mut srv.conns, t) }
-        // The shell is paused while every tab of it is behind.
-        let tabs: u64 = 0
-        let behind: u64 = 0
-        for c in srv.conns {
-            if c.role is .Terminal && c.session == key && !c.closed {
-                tabs += 1
-                if c.blocked { behind += 1 }
-            }
-        }
-        if srv.sessions[i].running { pause_shell(mut srv.sessions[i], tabs > 0 && tabs == behind, mut ptys, mut poll) }
+        if srv.sessions[i].running { pause_shell(mut srv.sessions[i], all_behind(srv.conns, key), mut ptys, mut poll) }
     }
     let k: u64 = 0
     while k < srv.children.len() {
@@ -661,7 +637,7 @@ priv fn settle(mut srv: Server, listener: std.os.Fd, mut ptys: Vec<PtySlot>, mut
 priv fn settle_conn(mut srv: Server, mut c: Conn, t: u64, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.sys.Net, std.os.Libc, pty.PtySys, Native }
 {
-    if c.end_code != 0 && !c.closed && (c.pending.is_empty() || t >= c.end_at) { close_ws(mut c, c.end_code, c.end_reason, t) }
+    end_when_sent(mut c, t)
     if c.closed && t >= c.end_at { return false }
     if c.role is .Http {
         // A request that waited for its turn: after a command, or after a large reply was sent.

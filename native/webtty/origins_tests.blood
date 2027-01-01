@@ -1,0 +1,54 @@
+/// Hosts and origins, case by case, with those that only look like a known one (ADR 071).
+namespace webtty
+
+test "hosts in every way they are written" {
+    for c in [
+        ("localhost", "localhost|"), ("localhost:2346", "localhost|2346"), ("LOCALHOST:2346", "localhost|2346"),
+        ("localhost.:2346", "localhost|2346"), ("127.0.0.1:80", "127.0.0.1|80"), ("127.1", "127.0.0.1|"), ("0x7f.1", "127.0.0.1|"),
+        ("127.0.0.1.", "127.0.0.1|"), ("[::1]:2346", "[::1]|2346"), ("[FE80::1]", "[fe80::1]|"), ("my_box:0080", "my_box|80"),
+        ("127.0.0.1.evil.example", "127.0.0.1.evil.example|"), ("host:65535", "host|65535"), ("host:0", "host|0"),
+    ] { assert host_text(c.0) == c.1 }
+}
+
+test "what is no host, or hides one, is refused" {
+    for s in [
+        ":2346", "localhost:", "localhost:x", "localhost:65536", "localhost:123456", "evil.example, localhost", "user@localhost",
+        "localhost@evil.example", "localhost/x", "localhost?x", "localhost#x", "localhost\\x", "%6cocalhost", "*.example.com", "::1",
+        "[::1]x", "[:::]", "1.2.3.999", "localhost\n", "localhost\t", "[::1%25en0]",
+    ] { assert host_text(s) == "-" }
+}
+
+test "origins are brought to one form" {
+    for c in [
+        ("https://app.example.com", "https://app.example.com"), ("HTTPS://App.Example.COM", "https://app.example.com"),
+        ("https://app.example.com:443", "https://app.example.com"), ("http://app.example.com:80", "http://app.example.com"),
+        ("http://app.example.com:443", "http://app.example.com:443"), ("http://[::1]:3000", "http://[::1]:3000"),
+        ("app-shell://localhost", "app-shell://localhost"), ("app-shell://localhost:80", "app-shell://localhost:80"),
+        ("ws://a.example:80", "ws://a.example"), ("wss://a.example:443", "wss://a.example"),
+    ] {
+        let o = parse_origin(c.0) ?? OriginParts { scheme: "", hostname: "", port: "", origin: "none" }
+        assert o.origin == c.1
+    }
+    let o = parse_origin("HTTPS://A.example:8443") ?? OriginParts { scheme: "", hostname: "", port: "", origin: "" }
+    assert o == OriginParts { scheme: "https", hostname: "a.example", port: "8443", origin: "https://a.example:8443" }
+}
+
+test "what is no origin, or hides its host, is refused" {
+    for s in [
+        "app.example.com", "app.example.com:80", "//app.example.com", "https://", "https:///x", "https://app.example.com/",
+        "https://app.example.com/path", "https://localhost@evil.example", "https://localhost:80@evil.example",
+        "https://a.example https://b.example", "file://", "://a.example", "http:/a.example",
+    ] { assert parse_origin(s) is .None }
+}
+
+test "only the default port of its own scheme is left out" {
+    assert effective_port("https", "443") == "" && effective_port("http", "443") == "443"
+    assert effective_port("app-shell", "80") == "80" && effective_port("http", "") == ""
+}
+
+test "names and addresses of this computer, and those that only look so" {
+    for h in ["localhost", "app.localhost", "a.b.localhost", "127.0.0.1", "127.200.3.4", "[::1]"] { assert is_loopback(h) }
+    for h in ["notlocalhost", "localhost.evil.example", "127.0.0.1.evil.example", "128.0.0.1", "0.0.0.0", "[::2]"] { assert !is_loopback(h) }
+    for h in ["192.168.1.20", "0.0.0.0", "[fe80::1]"] { assert is_address(h) }
+    assert !is_address("localhost") && !is_address("127.0.0.1.evil.example")
+}

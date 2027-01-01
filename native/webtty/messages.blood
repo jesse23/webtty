@@ -1,0 +1,37 @@
+/// What a tab sends the server: the size in its address and the messages on its socket (ADR 048).
+namespace webtty
+
+pub enum Message {
+    /// The tab has parsed this many UTF-16 units since it connected; NaN if it does not say.
+    Ack { chars: f64 }
+    Resize { cols: u64, rows: u64 }
+    /// Typed or pasted: for the shell, as it is.
+    Input
+}
+
+/// Only what starts with `{` is tried as JSON; JSON of another kind is input as well.
+pub fn read_message(text: [u8]) -> Message {
+    if text.len() == 0 || text[0] != '{' { return .Input }
+    let v = json_parse(text) ?? return .Input
+    let kind = json_str(v, "type") ?? ""
+    if kind == "ack" { return .Ack { chars: json_to_number(v, "chars") } }
+    if kind != "resize" { return .Input }
+    .Resize { cols: clamp_size(whole(v, "cols"), 80, 1000), rows: clamp_size(whole(v, "rows"), 24, 500) }
+}
+
+/// A size in a message: the whole part of any number.
+priv fn whole(v: std.json.Value, key: str) -> Option<i64> {
+    let x = json_to_number(v, key)
+    if x.is_nan() { .None } else { .Some(std.num.clamp(x.trunc(), -1000000.0, 1000000.0).to_i64()) }
+}
+
+pub fn param(query: str, key: str) -> Option<str> {
+    try { .Some(std.url.query_param(query, key)?) } catch { _ => .None }
+}
+
+/// The size in the query of a tab's address.
+pub fn asked_size(query: str) -> (u64, u64) {
+    let cols = clamp_size(if param(query, "cols") is .Some(v) { parse_int(v) } else { .Some(80) }, 80, 1000)
+    let rows = clamp_size(if param(query, "rows") is .Some(v) { parse_int(v) } else { .Some(24) }, 24, 500)
+    (cols, rows)
+}

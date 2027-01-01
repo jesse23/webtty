@@ -1,0 +1,135 @@
+/// The rule of every setting, and the environment a shell starts with (ADR 009, ADR 030).
+namespace webtty
+
+priv fn config_of(text: str) -> Config needs { std.sys.Env } { parse_config(json_parse(std.bytes.of_str(text)) ?? .Null) }
+
+/// What the browser is sent for `key` when the file sets it to `value`, or "none".
+priv fn sent_for(key: str, value: str) -> str needs { std.sys.Env } {
+    let out = client_config(config_of("{\"$key\":$value}"))
+    let v = json_parse(std.bytes.of_str(out)) ?? return "no JSON"
+    let x = json_get(v, key) ?? return "none"
+    let text = ""
+    push_json(mut text, x)
+    text
+}
+
+test "settings for the browser: good values pass, others fall back" {
+    provide { std.sys.Env.Test } {
+        for c in [
+            ("cols", "120", "120"), ("cols", "true", "80"), ("rows", "40", "40"), ("rows", "\"40\"", "24"),
+            ("fontSize", "18", "18"), ("fontSize", "\"18\"", "13"), ("fontFamily", "\"Menlo\"", "\"Menlo\""),
+            ("fontFamily", "1", "\"Menlo, Consolas, 'DejaVu Sans Mono', monospace, 'STIX Two Text'\""),
+            ("cursorStyle", "\"block\"", "\"block\""), ("cursorStyle", "\"bar\"", "\"bar\""), ("cursorStyle", "\"underline\"", "\"underline\""),
+            ("cursorStyle", "\"bogus\"", "\"bar\""), ("cursorStyle", "1", "\"bar\""), ("cursorStyle", "\"\"", "\"bar\""),
+            // Two choices in one are none.
+            ("cursorStyle", "\"block bar\"", "\"bar\""), ("colorScheme", "\"auto light\"", "\"auto\""), ("colorScheme", "\"light dark\"", "\"auto\""),
+            ("colorScheme", "\"light\"", "\"light\""), ("colorScheme", "\"dark\"", "\"dark\""), ("colorScheme", "\"system\"", "\"auto\""),
+            ("colorScheme", "true", "\"auto\""),
+            ("cursorStyleBlink", "false", "false"), ("cursorStyleBlink", "\"false\"", "true"),
+            ("copyOnSelect", "false", "false"), ("copyOnSelect", "0", "true"),
+            ("scrollback", "1024", "1024"), ("scrollback", "\"1024\"", "262144"),
+            ("scrollbackLines", "0", "0"), ("scrollbackLines", "2500.7", "2500"), ("scrollbackLines", "-1", "10000"),
+            ("scrollbackLines", "1e999", "10000"), ("scrollbackLines", "\"5000\"", "10000"), ("scrollbackLines", "null", "10000"),
+            ("mouseScrollSpeed", "2.5", "2.5"), ("mouseScrollSpeed", "0", "1"), ("mouseScrollSpeed", "-1", "1"), ("mouseScrollSpeed", "\"2\"", "1"),
+            ("padding", "8", "8"), ("padding", "6.9", "6"), ("padding", "0", "0"), ("padding", "-4", "0"), ("padding", "1e999", "0"), ("padding", "\"8\"", "0"),
+        ] { assert sent_for(c.0, c.1) == c.2 }
+        for key in ["clipboardWrite", "bellTitle", "desktopNotifications"] {
+            assert sent_for(key, "false") == "false"
+            for other in ["\"false\"", "0", "null"] { assert sent_for(key, other) == "true" }
+        }
+        for v in ["contextMenu", "copyPaste", "paste", "none"] { assert sent_for("rightClickBehavior", "\"$v\"") == "\"$v\"" }
+        for v in ["\"default\"", "\"webtty\"", "\"Paste\"", "\"\"", "3"] { assert sent_for("rightClickBehavior", v) == "\"contextMenu\"" }
+    }
+}
+
+test "themes: over the default colours, and left out when they are none" {
+    provide { std.sys.Env.Test } {
+        let plain = sent_for("theme", "null")
+        assert plain.starts_with("{\"background\":\"#000000\",") && sent_for("theme", "\"dark\"") == plain
+        for key in ["theme", "lightTheme", "darkTheme"] {
+            assert sent_for(key, "{\"background\":\"#101010\"}") == plain.replace("\"background\":\"#000000\"", "\"background\":\"#101010\"")
+        }
+        assert sent_for("theme", "{\"padding\":\"#0D0D0D\"}") == "${plain[0..plain.len() - 1]},\"padding\":\"#0D0D0D\"}"
+        assert sent_for("lightTheme", "\"light\"") == "none" && sent_for("darkTheme", "null") == "none"
+    }
+}
+
+test "key bindings: the valid ones, normalised, the last of two for the same keys" {
+    provide { std.sys.Env.Test } {
+        for c in [
+            ("\"invalid\"", "[]"), ("[]", "[]"),
+            ("[{\"key\":\"a\",\"chars\":\"x\"}]", "[{\"key\":\"a\",\"chars\":\"x\",\"mods\":[]}]"),
+            ("[{\"key\":\"a\",\"chars\":\"x\",\"mods\":[]}]", "[{\"key\":\"a\",\"chars\":\"x\",\"mods\":[]}]"),
+            ("[null,\"a\",{\"chars\":\"x\"},{\"key\":\"a\"},{\"key\":1,\"chars\":\"x\"},{\"key\":\"a\",\"chars\":\"x\",\"mods\":{}},{\"key\":\"a\",\"chars\":\"x\",\"mods\":\"ctrl\"}]", "[]"),
+            ("[{\"key\":\"A\",\"chars\":\"x\",\"mods\":[\"CTRL\",\"Shift\"]}]", "[{\"key\":\"a\",\"chars\":\"x\",\"mods\":[\"ctrl\",\"shift\"]}]"),
+            ("[{\"key\":\"tab\",\"chars\":\"x\",\"mods\":[\"alt\",\"meta\",\"super\",\"hyper\"]}]", "[{\"key\":\"tab\",\"chars\":\"x\",\"mods\":[\"alt\",\"meta\"]}]"),
+            // Other modifiers make another binding, in the order of the file; their own order does not.
+            ("[{\"key\":\"enter\",\"mods\":[\"shift\"],\"chars\":\"1\"},{\"key\":\"enter\",\"mods\":[\"ctrl\"],\"chars\":\"2\"}]",
+                "[{\"key\":\"enter\",\"mods\":[\"shift\"],\"chars\":\"1\"},{\"key\":\"enter\",\"mods\":[\"ctrl\"],\"chars\":\"2\"}]"),
+            ("[{\"key\":\"Enter\",\"mods\":[\"ctrl\",\"shift\"],\"chars\":\"1\"},{\"key\":\"enter\",\"mods\":[\"shift\",\"ctrl\"],\"chars\":\"2\"}]",
+                "[{\"key\":\"enter\",\"mods\":[\"shift\",\"ctrl\"],\"chars\":\"2\"}]"),
+            ("[{\"key\":\"a\",\"mods\":[],\"chars\":\"1\"},{\"key\":\"a\",\"chars\":\"2\"}]", "[{\"key\":\"a\",\"chars\":\"2\",\"mods\":[]}]"),
+        ] { assert sent_for("keyboardBindings", c.0) == c.1 }
+    }
+}
+
+test "settings for the server: good values pass, others fall back" {
+    provide { std.sys.Env.Test } {
+        let d = config_of("{}")
+        assert d.port == 2346.0 && d.host == "127.0.0.1" && d.term == "xterm-256color" && d.color_term == "truecolor"
+        assert d.scrollback == 262144.0 && d.cols == 80.0 && d.rows == 24.0 && !d.logs && d.detect
+        assert d.origins.is_empty() && d.env.is_empty() && d.shell == "/bin/bash"
+        let c = config_of("{\"port\":9999,\"host\":\"0.0.0.0\",\"shell\":\"/bin/zsh\",\"term\":\"xterm\",\"colorTerm\":\"24bit\",\"scrollback\":1024,\"cols\":120,\"rows\":40,\"logs\":true,\"other\":1}")
+        assert c.port == 9999.0 && c.host == "0.0.0.0" && c.shell == "/bin/zsh" && c.term == "xterm" && c.color_term == "24bit"
+        assert c.scrollback == 1024.0 && c.cols == 120.0 && c.rows == 40.0 && c.logs
+        let w = config_of("{\"port\":\"1\",\"host\":42,\"shell\":1,\"term\":false,\"colorTerm\":1,\"scrollback\":\"1024\",\"cols\":true,\"rows\":\"40\",\"logs\":\"true\"}")
+        assert w.port == d.port && w.host == d.host && w.shell == d.shell && w.term == d.term && w.color_term == d.color_term
+        assert w.scrollback == d.scrollback && w.cols == d.cols && w.rows == d.rows && !w.logs
+        for v in ["\"detect\"", "\"zsh\"", "false"] { assert config_of("{\"shellIntegration\":$v}").detect }
+        assert !config_of("{\"shellIntegration\":\"none\"}").detect
+    }
+}
+
+test "the shell is the one of the environment, if there is one" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.TestControl.set("SHELL", "/bin/zsh")
+        assert config_of("{}").shell == "/bin/zsh" && config_of("{\"shell\":\"/bin/sh\"}").shell == "/bin/sh"
+    }
+}
+
+test "allowed origins: normalised, each once, what is none is dropped" {
+    provide { std.sys.Env.Test } {
+        let c = config_of("{\"allowedOrigins\":[\"https://App.example.com\",\"https://app.example.com:443\",\"*\",\"null\",\"https://app.example.com/\",{\"origin\":\"x\"},7,null,\"app.example.com\",\"http://b.example:81\"]}")
+        assert c.origins.len() == 2 && c.origins[0] == "https://app.example.com" && c.origins[1] == "http://b.example:81"
+        for v in ["\"https://app.example.com\"", "null", "{}"] { assert config_of("{\"allowedOrigins\":$v}").origins.is_empty() }
+    }
+}
+
+test "the environment in the config: only texts count" {
+    provide { std.sys.Env.Test } {
+        let c = config_of("{\"env\":{\"FOO\":\"bar\",\"NUM\":2,\"NIL\":null}}")
+        assert c.env.len() == 1 && (get_var(c.env, "FOO") ?? "") == "bar"
+        for v in ["[\"FOO=bar\"]", "\"FOO=bar\"", "null"] { assert config_of("{\"env\":$v}").env.is_empty() }
+    }
+}
+
+test "the environment of a shell: the config's over the server's, without the server's own" {
+    let own = [("A", "base"), ("B", "base"), ("LANG", "x"), ("PORT", "2346"), (STARTED, "1")]
+    let env = layered_env(own, [("A", "config")])
+    assert env.len() == 3 && (get_var(env, "A") ?? "") == "config" && (get_var(env, "B") ?? "") == "base" && (get_var(env, "LANG") ?? "") == "x"
+    assert (get_var(layered_env(own, [("PORT", "5")]), "PORT") ?? "") == "5"
+}
+
+test "a shell gets a UTF-8 locale when nothing names one" {
+    let fallback = if std.os.target() is .MacOs { "en_US.UTF-8" } else { "C.UTF-8" }
+    assert (get_var(layered_env([], []), "LANG") ?? "") == fallback
+    let empty = layered_env([("LANG", ""), ("LC_ALL", ""), ("LC_CTYPE", "")], [])
+    assert (get_var(empty, "LANG") ?? "") == fallback && empty.len() == 3
+    // The config can also take the server's away.
+    assert (get_var(layered_env([("LANG", "de_DE.UTF-8")], [("LANG", "")]), "LANG") ?? "") == fallback
+    for name in ["LANG", "LC_ALL", "LC_CTYPE"] {
+        for env in [layered_env([(name.clone(), "de_DE.UTF-8")], []), layered_env([], [(name.clone(), "de_DE.UTF-8")])] {
+            assert env.len() == 1 && (get_var(env, name) ?? "") == "de_DE.UTF-8"
+        }
+    }
+}

@@ -7,73 +7,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { type Running, ready, sleep, startServer, until } from './servers';
+import { Client, create, open, SHELL } from './terminals';
 
 // A busy machine can take seconds to start a program.
 setDefaultTimeout(30000);
-
-// The server types a line end first. It is read before echo goes off, so that it is echoed every time.
-const SHELL = `#!/bin/sh
-read -r line
-stty -echo -opost
-printf 'READY'
-while IFS= read -r line; do eval "$line"; done
-`;
-
-class Client {
-  ws: WebSocket;
-  text = '';
-  messages: string[] = [];
-  code = 0;
-  reason = '';
-  acks: boolean;
-
-  constructor(s: Running, pathAndQuery: string, acks = pathAndQuery.includes('flow=1')) {
-    this.acks = acks;
-    this.ws = new WebSocket(`ws://127.0.0.1:${s.port}${pathAndQuery}`);
-    let chars = 0;
-    this.ws.on('message', (d) => {
-      const t = d.toString();
-      this.messages.push(t);
-      this.text += t;
-      chars += t.length;
-      if (this.acks) this.ws.send(JSON.stringify({ type: 'ack', chars }));
-    });
-    this.ws.on('close', (code, reason) => {
-      this.code = code;
-      this.reason = reason.toString();
-    });
-    this.ws.on('error', () => {
-      if (!this.code) this.code = -1;
-    });
-  }
-
-  async has(part: string, ms = 5000) {
-    await until(() => this.text.includes(part) || this.code !== 0, ms);
-    if (!this.text.includes(part))
-      throw new Error(`no ${JSON.stringify(part)} in ${JSON.stringify(this.text.slice(-500))}`);
-  }
-
-  async closed(ms = 5000) {
-    await until(() => this.code !== 0, ms);
-    return [this.code, this.reason];
-  }
-
-  close() {
-    this.ws.close();
-    return this.closed();
-  }
-}
-
-const create = (s: Running, id: string) =>
-  fetch(`${s.base}/api/sessions`, { method: 'POST', body: JSON.stringify({ id }) });
-
-/** A session with its first tab, once the shell is ready. */
-async function open(s: Running, id: string, query = 'cols=80&rows=24&flow=1&sizes=1') {
-  await create(s, id);
-  const tab = new Client(s, `/ws/${id}/pty?${query}`);
-  await tab.has('READY');
-  return tab;
-}
 
 /** A joining tab's first message and what follows it. */
 function replay(tab: Client) {

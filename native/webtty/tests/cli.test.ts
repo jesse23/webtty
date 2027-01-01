@@ -122,6 +122,8 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
       ['go', 'a b'],
       ['a', 'two'],
       ['attach', 'two'],
+      ['a', 'two'],
+      ['open', 'two'],
       ['open', 'ünï'],
       ['go', 'bad/id'],
       ['go', '..'],

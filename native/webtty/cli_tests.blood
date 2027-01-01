@@ -1,0 +1,36 @@
+/// The command line and how `webtty key` shows bytes, case by case (ADR 063).
+namespace webtty
+
+/// The arguments left and the folder, as `go id @/tmp/x`.
+priv fn parsed(args: Vec<str>) -> str {
+    let (rest, dir) = parse_args(args, "/base")
+    let out = ""
+    for a in rest { out.push("$a ") }
+    if dir is .Some(d) { out.push("@$d") }
+    out
+}
+
+test "--dir is taken out wherever it stands, once, and not from a command that is run" {
+    assert parsed([]) == "" && parsed(["mv", "a", "b"]) == "mv a b "
+    assert parsed(["--dir", "/tmp/x", "go", "id"]) == "go id @/tmp/x"
+    assert parsed(["go", "--dir", "/tmp/x", "id"]) == "go id @/tmp/x"
+    assert parsed(["--dir", "/tmp/x"]) == "@/tmp/x" && parsed(["go", "id", "--dir"]) == "go id @/base"
+    assert parsed(["--dir", "sub"]) == "@/base/sub"
+    assert parsed(["run", "id", "cmd", "--dir", "x"]) == "run id cmd --dir x "
+    assert parsed(["run", "--dir", "/tmp/x", "id", "cmd", "--dir", "y"]) == "run id cmd --dir y @/tmp/x"
+    assert parsed(["--dir", "/a", "go", "--dir", "/b"]) == "go --dir /b @/a"
+}
+
+test "bytes by name, as a character or as a number" {
+    for c in [
+        (b"\x1b\r".to_vec(), "ESC CR"), (b"\x1b[13;2u".to_vec(), "ESC [ 1 3 ; 2 u"), (b"\t".to_vec(), "TAB"), (b"\n".to_vec(), "LF"), (b" ".to_vec(), "SPC"),
+        (b"\x7f".to_vec(), "DEL"), (b"A~".to_vec(), "A ~"), (b"\x00".to_vec(), "\\x00"), (b"\xc3".to_vec(), "\\xc3"),
+    ] { assert bytes_to_display(c.0) == c.1 }
+}
+
+test "bytes as the text to put into the config" {
+    for c in [
+        (b"\x1b\r".to_vec(), "\"\\u001b\\r\""), (b"\x1b[13;2u".to_vec(), "\"\\u001b[13;2u\""), (b"hello".to_vec(), "\"hello\""), (b"\t".to_vec(), "\"\\t\""),
+        (b"\n".to_vec(), "\"\\n\""), (b"\"".to_vec(), "\"\\\"\""), (b"\\".to_vec(), "\"\\\\\""), (b"\x00".to_vec(), "\"\\u0000\""), (b"\x7f".to_vec(), "\"\\u007f\""),
+    ] { assert bytes_to_chars(c.0) == c.1 }
+}

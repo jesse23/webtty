@@ -1,0 +1,111 @@
+/// What is stored in place of image data, case by case (ADR 072).
+namespace webtty
+
+priv const ST: str = "\u{1b}\\"
+/// The start of a PNG of 30 x 50 pixels, and of one with no width.
+priv const PNG: str = "iVBORw0KGgoAAAANSUhEUgAAAB4AAAAyAAAAAAAAAAAA"
+priv const PNG_FLAT: str = "iVBORw0KGgoAAAANSUhEUgAAAAAAAAAyAAAAAAAAAAAA"
+
+priv fn of_command(body: str) -> str { stripped(["\u{1b}_${body}$ST"], 1000) }
+
+/// The command that only moves the cursor, with the `|` that `stripped` ends with.
+priv fn move_of(size: str) -> str { "\u{1b}_Ga=T,q=2,f=24,s=1,v=1,$size$ST|" }
+
+test "an image that moves the cursor leaves a command that does the same" {
+    assert of_command("Ga=T,f=24,s=20,v=40;AAAA") == move_of("w=20,h=40")
+    assert of_command("Ga=T,s=20,v=40,i=7,o=z;AAAA") == move_of("w=20,h=40")
+    assert of_command("Ga=T,f=100;$PNG") == move_of("w=30,h=50")
+    assert of_command("Ga=T,s=20,v=40,c=5,r=6;AAAA") == move_of("w=20,h=40,c=5,r=6")
+    assert of_command("Ga=T,s=20,v=40,c=5;AAAA") == move_of("w=20,h=40,c=5")
+    assert of_command("Ga=T,s=20,v=40,r=6;AAAA") == move_of("w=20,h=40,r=6")
+    assert of_command("Ga=T,s=20,v=40,c=0,r=0;AAAA") == move_of("w=20,h=40")
+    assert of_command("Ga=T,s=20,v=40,x=5,y=6,w=7,h=8;AAAA") == move_of("w=7,h=8")
+    assert of_command("Ga=T,s=20,v=40,x=5,y=60;AAAA") == move_of("w=15,h=1")
+    assert of_command("Ga=T,s=20,v=40") == move_of("w=20,h=40")
+}
+
+test "a command that does not move the cursor, or is refused by the page, leaves nothing" {
+    for body in [
+        "Ga=T,C=1,s=20,v=40;AAAA", "Ga=T,U=1,c=4,r=2,s=20,v=40;AAAA", "Ga=t,s=20,v=40;AAAA", "Gs=20,v=40;AAAA",
+        "Ga=p,i=1,c=2,r=2", "Ga=d", "Ga=T,t=f,s=20,v=40;AAAA", "Ga=T,f=7,s=20,v=40;AAAA", "Ga=T,f=100,o=z;$PNG",
+        "Ga=T,f=100;AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "Ga=T,f=100;iVBORw0KGgoAAAANSUhE", "Ga=T,f=100;$PNG_FLAT",
+        "Ga=T;AAAA", "Ga=T,s=1.5,v=-2;AAAA", "Ga=T,s=99999,v=99999;AAAA",
+    ] { assert of_command(body) == "|" }
+}
+
+test "an image in chunks moves the cursor once, at its last chunk" {
+    let first = "\u{1b}_Ga=T,f=100,m=1;$PNG$ST"
+    let more = "\u{1b}_Gm=1;AAAA$ST"
+    let last = "\u{1b}_Gm=0;AAAA$ST"
+    assert stripped([first.clone(), more.clone()], 1000) == "|"
+    assert stripped([first.clone(), more.clone(), last.clone()], 1000) == move_of("w=30,h=50")
+    assert stripped([first, more, last.clone(), last.clone()], 1000) == move_of("w=30,h=50")
+    // One that does not move leaves nothing, and the next one is read for itself.
+    assert stripped(["\u{1b}_Ga=T,C=1,s=20,v=40,m=1;AAAA$ST", last, "\u{1b}_Ga=T,s=20,v=40;AAAA$ST"], 1000) == move_of("w=20,h=40")
+}
+
+test "what is stored is the same wherever the output is cut in three" {
+    let e = "\u{1b}"
+    for c in [
+        ("one\r\ntwo", "one\r\ntwo"), ("a${e}_Gi=1;AAAA${ST}b", "ab"), ("a${e}_Ga=d${ST}b", "ab"),
+        ("${e}_Gm=1;AA$ST${e}_Gm=0;AA${ST}x", "x"), ("a${e}_note${ST}b", "a${e}_note${ST}b"), ("${e}P1$$r0m$ST", "${e}P1$$r0m$ST"),
+        ("${e}]0;_G title\u{7}x", "${e}]0;_G title\u{7}x"), ("${e}[31mred${e}7${e}c", "${e}[31mred${e}7${e}c"),
+        ("$e${e}_Gi=1;AA${ST}x", "${e}x"), ("a\u{9f}Gi=1;AA\u{9c}b", "a\u{9f}Gi=1;AA\u{9c}b"), ("${e}_Gi=1;AA${e}[31mred", "${e}[31mred"),
+        ("${e}_Gi=1;AA${e}_Gi=2;BB${ST}x", "x"), ("a${e}_Gi=1;AA\u{18}b", "ab"), ("a${e}_Gi=1;AA\u{1a}b", "ab"),
+        ("a${e}_Gi=1;AA\u{18}${ST}b", "a${ST}b"), ("${e}_Gi=1;AA\r\nAA\r\n${ST}x", "x"),
+        ("a${e}_Ga=T,s=2,v=3;AAAA${ST}b", "a${e}_Ga=T,q=2,f=24,s=1,v=1,w=2,h=3${ST}b"),
+    ] {
+        let n = c.0.len()
+        for i in 0..n + 1 {
+            for j in i..n + 1 {
+                // The program hands on whole characters only.
+                if !c.0.is_char_boundary(i) || !c.0.is_char_boundary(j) { continue }
+                let got = stripped([c.0[0..i].clone(), c.0[i..j].clone(), c.0[j..n].clone()], 1000)
+                assert got == "${c.1}|"
+            }
+        }
+    }
+}
+
+test "a command that never ends hides the output up to the next escape sequence" {
+    let e = "\u{1b}"
+    assert stripped(["${e}_Gi=1;AA", "more\r\n", "$$ ", "${e}[?2004h$$ ls"], 1000) == "${e}[?2004h$$ ls|"
+}
+
+test "over the limit a command hides no further than the next control character, and moves nothing" {
+    let m = Images.new()
+    m.max = 10
+    let out = std.bytes.Bytes.new()
+    m.strip(b"\x1b_Gi=1;AAAA\r\nAAAA", mut out)
+    assert out.is_empty()
+    m.strip(b"AAAA\r\n$ ls", mut out)
+    assert out.to_str()? == "\r\n$$ ls" && !m.inside
+    m.strip(b"\r\nfile", mut out)
+    assert out.to_str()? == "\r\n$$ ls\r\nfile"
+    assert stripped(["\u{1b}_Ga=T,f=24,s=1,v=1;AAAA${ST}x"], 10) == "x|"
+    assert Images.new().max == MAX_COMMAND
+}
+
+test "much image data in many chunks leaves nothing and is not kept" {
+    let m = Images.new()
+    let out = std.bytes.Bytes.new()
+    let chunk = std.bytes.Bytes.new()
+    for _ in 0..16384 { chunk.push_bytes(b"QUJD") }
+    m.strip(b"\x1b_Ga=T,C=1,i=1;", mut out)
+    for _ in 0..100 { m.strip(chunk, mut out) }
+    assert out.is_empty() && m.head.len() <= HEAD && m.held.is_empty()
+    m.strip(b"\x1b\\done", mut out)
+    assert out.to_str()? == "done"
+}
+
+test "a tab that joins inside a command is told so, step by step" {
+    let m = Images.new()
+    let steps = [("a\u{1b}", "\u{1b}"), ("_", "\u{1b}_"), ("G", "\u{1b}_X"), ("i=1;AA\u{1b}", "\u{1b}_X\u{1b}"), ("\\", "")]
+    for s in steps {
+        let out = std.bytes.Bytes.new()
+        m.strip(std.bytes.of_str(s.0), mut out)
+        let suffix = std.bytes.Bytes.new()
+        m.join_suffix(mut suffix)
+        assert std.text.from_utf8_lossy(suffix) == s.1
+    }
+}
