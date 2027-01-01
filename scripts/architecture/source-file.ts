@@ -22,6 +22,7 @@ export type RuleId =
   | 'vendor-deep'
   | 'feature-feature'
   | 'below-feature'
+  | 'binding-import'
   | 'facade-import'
   | 'cycle'
   | 'kebab-case'

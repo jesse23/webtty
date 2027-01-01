@@ -43,7 +43,7 @@ src/client:
 |---|---|
 | `src/client/**` imports no `node:*` module and nothing from `src/server`, `src/cli` or `src/pty`. It may import **types only** from `src/config` (`import type`, erased from the bundle by `verbatimModuleSyntax`). | `scripts/check-architecture.ts` |
 | `src/server`, `src/cli`, `src/pty`, `src/config` never import `src/client`. `src/cli` never imports `src/server` (it starts it as a process). | same |
-| `src/client/vendor/ghostty-web/**` and `src/client/vendor/blood/**` import nothing outside themselves but `vendor/engine/`, which imports neither: an engine never sees the other one (ADR 079). | same |
+| `src/client/vendor/ghostty-web/**` and `src/client/vendor/blood/**` import nothing outside themselves but `vendor/engine/`, which imports neither: an engine never sees the other one (ADR 079). Only `ghostty.ts` imports the binding to Ghostty's wasm, `ghostty-web/engine/`: the rest of the terminal sees its engine through `vendor/engine/`. | same |
 | App code (`src/client/**` outside `vendor/`) imports vendor code only through `vendor/ghostty-web` (the barrel) and `vendor/blood/load-blood`, never a deep path. Tests may deep-import. | same |
 | `src/client/features/<a>/**` never imports `src/client/features/<b>/**`. Features reach each other only through handles the composition root passes in. | same |
 | `src/client/app/**` (except the composition root `app/start-client.ts`), `connection/**` and `layout/**` never import `src/client/features/**`: they sit below the features, so a feature importing them cannot reach another feature through them. | same |
@@ -190,6 +190,7 @@ src/
                                 engine/ also has those of vendor/engine/, blood/ those of vendor/blood/
         support/                wasm.ts (the one WASM path, a cached loadGhostty(), countedGhostty()), fake-canvas.ts, fake-event-target.ts,
                                 engine-harness.ts (engine parts without the facade), terminal-text.ts (row text, cell colours),
+                                hostile-output.ts (sequences that ask for an answer), random-output.ts (output and resizes by seed),
                                 selection-fixture.ts (a SelectionManager on a recording canvas and document),
                                 raster-canvas.ts and renderer-harness.ts (renderers on canvases that record or rasterise),
                                 recording-context.ts (a 2D context that logs the painters' calls, shared by the painter tests),

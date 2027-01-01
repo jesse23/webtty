@@ -48,6 +48,8 @@ export const VENDOR_FACADES = new Set(
   ),
 );
 
+/** The binding to the wasm, which the terminal sees only through the engine's interface. */
+const VENDOR_BINDING = `${VENDOR_ROOT}engine/`;
 const VENDOR_PART_RE = /^src\/client\/vendor\/ghostty-web\/(engine|core|render|input|selection)\//;
 /** What each vendored tree may import: itself, and for the engines' trees what both use. */
 const VENDOR_MAY_IMPORT: readonly (readonly [root: string, allowed: readonly string[]])[] = [
@@ -150,6 +152,16 @@ export const IMPORT_RULES: ImportRule[] = [
     broken: ({ from, target }) =>
       BELOW_FEATURES_RE.test(from) && from !== COMPOSITION_ROOT && FEATURE_RE.test(target)
         ? `imports ${target}; app/, connection/ and layout/ sit below the features`
+        : null,
+  },
+  {
+    id: 'binding-import',
+    appliesToTests: false,
+    broken: ({ from, target }) =>
+      target.startsWith(VENDOR_BINDING) &&
+      !from.startsWith(VENDOR_BINDING) &&
+      from !== `${VENDOR_ROOT}ghostty.ts`
+        ? `imports ${target}; only ghostty.ts imports the binding, the rest ${ENGINE_ROOT}`
         : null,
   },
   {

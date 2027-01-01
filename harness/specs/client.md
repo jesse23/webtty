@@ -58,6 +58,7 @@ src/client/
                           terminal.ts, renderer.ts, input-handler.ts, selection-manager.ts and ghostty.ts are
                           facades over their parts in core/, render/, input/, selection/ and engine/ (ADR 061);
                           fn-table.ts is the function-table trampoline borrowed from ghostty-vt-js (LICENSE.ghostty-vt-js)
+    engine/            ← the interface between the terminal and its engine: the engine, its cells and keys
     ghostty-vt/        ← official ghostty-vt-small.wasm (stable release 1.1.0, ReleaseSmall) + .minisig + sidecar
                           (version, commit, URL, size, sha256, signature, key, licence), Ghostty LICENSE, PROVENANCE.md;
                           checked offline by vendor/tests/ghostty-vt.test.ts (size, sha256, minisign signature)
