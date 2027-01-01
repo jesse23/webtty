@@ -4,7 +4,8 @@
 
 import type { DesktopNotification, GhosttyTerminalConfig, TerminalEffects } from '../engine-types';
 import { correctModeReply, isKeyProtocolReply } from '../key-protocol-reply';
-import { fromBase64, KittyClipboard, parsePacket } from './blood-clipboard';
+import { fromBase64 } from './blood-base64';
+import { KittyClipboard, parsePacket } from './blood-clipboard';
 import type { BloodContext } from './blood-context';
 
 /** The records of `vtw_events`: a kind, a length of 4 bytes, the bytes. */

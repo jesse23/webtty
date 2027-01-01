@@ -1,9 +1,12 @@
 // webtty (ADR 079), not from upstream.
 // Kitty's clipboard protocol, OSC 5522 (object): a write is announced, sent in pieces and
-// ended, each in a sequence of its own. Only writes of text are taken; the answers are
-// Ghostty's.
+// ended, each in a sequence of its own. Only writes of text are taken, and reads are refused.
+// An answer is typed at the prompt when no program reads it, so it holds fixed words and the
+// sender's id, filtered and cut by Ghostty's rule
+// (`src/terminal/kitty/clipboard_command.zig`), and never other text from the output.
 
-import { isTextMime } from '../text-mime';
+import { textFromBase64 } from './blood-base64';
+import { ClipboardWrite, MAX_MIME } from './blood-clipboard-write';
 
 /** One OSC 5522 sequence as the engine reports it. */
 export interface ClipboardPacket {
@@ -19,21 +22,35 @@ export interface ClipboardOutcome {
   text?: string;
 }
 
-/** The most characters of base64 one write may hold. */
-const MAX_WRITE = 8 * 1024 * 1024;
+/** The most characters of an id. */
+const MAX_ID = 512;
+/** The most bytes of the sender's name for itself, and of a password. */
+const MAX_NAME = 256;
+const MAX_PASSWORD = 128;
 
-/** The bytes of base64, its padding optional; null if it is none. */
-export function fromBase64(text: string): Uint8Array<ArrayBuffer> | null {
-  try {
-    return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
-  } catch {
-    return null;
-  }
+const BEL = '\x07';
+const ST = '\x1b\\';
+
+/** The id with only the characters the protocol allows. */
+function safeId(id = ''): string {
+  return id.replace(/[^a-zA-Z0-9\-_+.]/g, '').slice(0, MAX_ID);
 }
 
-function decodeText(base64: string): string | null {
-  const bytes = fromBase64(base64);
-  return bytes && new TextDecoder().decode(bytes);
+/** Whether base64 decodes to UTF-8 text; null if it decodes to more than `max` bytes. */
+function isText(base64: string, max: number): boolean | null {
+  if (base64.length > Math.ceil(max / 3) * 4) return null;
+  const text = textFromBase64(base64);
+  if (text === null) return false;
+  return new TextEncoder().encode(text).length > max ? null : true;
+}
+
+/** Whether the texts in the metadata are valid. A password that is too long counts as none. */
+function isValid(metadata: Map<string, string>): boolean {
+  return (
+    isText(metadata.get('mime') ?? '', MAX_MIME) === true &&
+    isText(metadata.get('pw') ?? '', MAX_PASSWORD) !== false &&
+    isText(metadata.get('name') ?? '', MAX_NAME) === true
+  );
 }
 
 /** A packet from the engine's record: type, metadata, payload and terminator, each ended by NUL. */
@@ -44,69 +61,45 @@ export function parsePacket(record: string): ClipboardPacket {
     const at = pair.indexOf('=');
     if (at > 0) metadata.set(pair.slice(0, at), pair.slice(at + 1));
   }
-  return { type, metadata, payload, terminator };
+  return { type, metadata, payload, terminator: terminator === BEL ? BEL : ST };
 }
 
-interface Write {
-  id: string | undefined;
-  primary: boolean;
-  /** The base64 received for each MIME type, in order. */
-  data: Map<string, string>;
-  size: number;
-}
-
-/** Gathers the packets of a write. */
+/** Takes the packets of reads and writes. */
 export class KittyClipboard {
-  private write: Write | null = null;
+  private write: ClipboardWrite | null = null;
 
   /** Takes one packet. `allowed` is the `clipboardWrite` option. */
   take(packet: ClipboardPacket, allowed: boolean): ClipboardOutcome {
     const { type, metadata, payload } = packet;
-    const answer = (kind: string, status: string, id = metadata.get('id')) => ({
-      reply: `\x1b]5522;type=${kind}:status=${status}${id ? `:id=${id}` : ''}${packet.terminator}`,
+    const valid = isValid(metadata);
+    const id = safeId(metadata.get('id'));
+    const answer = (kind: 'read' | 'write', status: string, to: string) => ({
+      reply: `\x1b]5522;type=${kind}:status=${status}${to && `:id=${to}`}${packet.terminator}`,
     });
-    if (type === 'read') return answer('read', 'EPERM');
+    if (type === 'read') {
+      return valid && textFromBase64(payload) !== null ? answer('read', 'EPERM', id) : {};
+    }
     if (type === 'write') {
+      if (!valid) return {};
+      this.write = allowed ? new ClipboardWrite(id, metadata.get('loc') === 'primary') : null;
+      return allowed ? {} : answer('write', 'ENOSYS', id);
+    }
+    const { write } = this;
+    if (!write || (type !== 'wdata' && type !== 'walias')) return {};
+    const finish = (status: string) => {
       this.write = null;
-      if (!allowed) return answer('write', 'ENOSYS');
-      const primary = metadata.get('loc') === 'primary';
-      this.write = { id: metadata.get('id'), primary, data: new Map(), size: 0 };
-      return {};
+      return answer('write', status, write.id);
+    };
+    if (!valid) return finish('EINVAL');
+    const mime = textFromBase64(metadata.get('mime') ?? '') ?? '';
+    if (type === 'wdata' && mime === '') {
+      const end = write.end();
+      if (typeof end === 'string') return finish(end);
+      if (write.primary || end.text === null) return finish('ENOSYS');
+      return { ...finish('DONE'), text: end.text };
     }
-    const write = this.write;
-    if (type !== 'wdata' || !write) return {};
-    const mime = metadata.get('mime');
-    if (mime !== undefined) {
-      const name = decodeText(mime);
-      const bytes = fromBase64(payload);
-      write.size += payload.length;
-      if (name === null || bytes === null || write.size > MAX_WRITE) {
-        this.write = null;
-        return answer('write', name === null || bytes === null ? 'EINVAL' : 'EFBIG', write.id);
-      }
-      write.data.set(name, (write.data.get(name) ?? '') + latin1(bytes));
-      return {};
-    }
-    this.write = null;
-    const text = write.primary ? null : textOf(write.data);
-    if (text === null) return answer('write', 'ENOSYS', write.id);
-    return { ...answer('write', 'DONE', write.id), text };
+    if (mime === '') return finish('EINVAL');
+    const error = type === 'wdata' ? write.add(mime, payload) : write.alias(mime, payload);
+    return error ? finish(error) : {};
   }
-}
-
-/** Bytes as a string of one character each, so that pieces may end inside a character. */
-function latin1(bytes: Uint8Array): string {
-  let out = '';
-  for (const byte of bytes) out += String.fromCharCode(byte);
-  return out;
-}
-
-/** The first text in a write; '' for a write of nothing, which clears; null for no text. */
-function textOf(data: Map<string, string>): string | null {
-  if (data.size === 0) return '';
-  for (const [mime, bytes] of data) {
-    if (!isTextMime(mime)) continue;
-    return new TextDecoder().decode(Uint8Array.from(bytes, (char) => char.charCodeAt(0)));
-  }
-  return null;
 }
