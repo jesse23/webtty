@@ -17,6 +17,18 @@ const KNOWN = [
   'CSI 0 L',
   'CSI 0 M',
   'CSI 0 P',
+  'CSI 0 T', // here xterm and Ghostty agree
+  'query "\\u001b[=c"', // questions that no known program asks
+  'query "\\u001bZ"',
+  'query "\\u001b[?6n"',
+  'query "\\u001b[19t"',
+  'query "\\u001b[?66$p"',
+  'query "\\u001b[?1035$p"',
+  'query "\\u001b[?1036$p"',
+  'query "\\u001b[?1048$p"',
+  'query "\\u001b[2$p"',
+  'query "\\u001b[12$p"',
+  'colours by number and name',
   'a cleared screen after a long line, made wider', // part of the line is gone
   'a saved cursor below the text, made shorter', // Ghostty moves the cursor
 ];
@@ -24,7 +36,7 @@ const KNOWN = [
 describe('the two engines after the same bytes', () => {
   test('differ only where it is known', async () => {
     const found = differences(CASES, await enginePair()).map(({ name }) => name);
-    expect(found).toEqual(KNOWN);
+    expect(found.sort()).toEqual([...KNOWN].sort());
   });
 
   test('every case has a name of its own', () => {

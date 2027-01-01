@@ -1,4 +1,4 @@
-// Builds Blood's pkg/vt with webtty's patches and wrapper to the vendored
+// Builds Blood's pkg/vt with webtty's wrapper to the vendored
 // src/client/vendor/blood/blood-vt.wasm and writes its sidecar (CLI entry, ADR 079).
 //
 //   bun scripts/build-blood-vt.ts --source <blood checkout> [--blood <compiler>]
@@ -75,9 +75,6 @@ export function build(options: BuildOptions, dir = VENDOR_DIR): Uint8Array {
     fs.mkdirSync(tree);
     run(['git', 'archive', '-o', tar, RELEASE.commit], options.source);
     run(['tar', '-xf', tar], tree);
-    for (const patch of fs.readdirSync(path.join(dir, 'patches')).sort()) {
-      run(['git', 'apply', path.join(dir, 'patches', patch)], tree);
-    }
     fs.cpSync(path.join(dir, 'wrapper'), path.join(tree, 'pkg/vtwasm'), { recursive: true });
     const out = path.join(tmp, 'out.wasm');
     const target = ['--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--release'];

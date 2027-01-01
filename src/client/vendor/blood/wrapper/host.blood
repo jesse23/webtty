@@ -1,0 +1,283 @@
+/// What `vt` leaves to its host, done from outside so that `pkg/vt` stays as released: long clipboard
+/// writes, the limit of other OSC, the host's own cursor, and rows that go to the scrollback.
+namespace vtwasm
+
+/// Bytes fed at once. So few cannot fill the event queue of `vt`, which drops what is over its limit.
+priv const PIECE: u64 = 512
+/// Events kept for the host from one write.
+priv const MAX_EVENTS: u64 = 65_536
+/// The longest OSC that is no clipboard write, about as in Ghostty: a title or a link cannot grow on.
+priv const MAX_OSC: u64 = 2048
+/// The longest text in base64 that a program can put on the clipboard.
+priv const MAX_CLIP: u64 = 8_388_608
+/// How much of an OSC 52 is left to `vt`, which takes 16 KiB.
+priv const CLIP_PART: u64 = 8192
+
+/// Feeds `data` in pieces and looks after what `vt` leaves to its host.
+priv fn take(mut x: Term, data: [u8]) {
+    let at = 0u64
+    while at < data.len() {
+        let end = if data.len() - at > PIECE { at + PIECE } else { data.len() }
+        if x.clip.len() > 0 {
+            // Up to the byte that ends the OSC, so that the next one is not taken for its end.
+            let to = at
+            while to < end && data[to] >= 0x20 && data[to] < 0x7F { to += 1 }
+            end = if to > at { to } else { at + 1 }
+        } else if x.t.parser.state is .OscString {
+            let left = osc_left(x.t.parser.osc_buf.view_of())
+            if left > 0 && end - at > left { end = at + left }
+        }
+        feed_watched(mut x, data[at..end])
+        collect(mut x)
+        watch_osc(mut x)
+        at = end
+    }
+}
+
+/// Feeds `data`, and stops before the last byte of the sequences that the host has a part in. They all
+/// start with ESC, so that text is not looked at byte by byte.
+priv fn feed_watched(mut x: Term, data: [u8]) {
+    let from = 0u64
+    // What an earlier piece began may end here
+    let i = if at_ground(x.t) { next_mark(data, 0) } else { 0u64 }
+    while i < data.len() {
+        let b = data[i]
+        if b == 0x1B && i + 1 < data.len() {
+            if data[i + 1] == '[' {
+                i += 2
+                continue
+            }
+            if data[i + 1] == 'c' { i += 1 } else if data[i + 1] != 0x5C {
+                i = next_mark(data, i + 1)
+                continue
+            }
+            b = data[i]
+        }
+        // Inside the parameters of a CSI, or before them
+        if b >= 0x20 && b < 0x40 || i == 0 && b == '[' {
+            i += 1
+            continue
+        }
+        if may_end(b) {
+            x.t.feed(data[from..i])
+            from = i
+            before_final(mut x, b)
+        }
+        i = next_mark(data, i + 1)
+    }
+    x.t.feed(data[from..data.len()])
+}
+
+priv fn may_end(b: u8) -> bool {
+    match b { 'q' | 'J' | 'p' | 'c' | 't' | 'h' | 'l' | 0x07 | 0x1B => true, _ => false }
+}
+
+/// The next ESC or BEL from `i` on, or the end.
+priv fn next_mark(data: [u8], i: u64) -> u64 {
+    if i < data.len() { std.bytes.find_byte2(data, i, data.len(), 0x1B, 0x07) } else { data.len() }
+}
+
+/// What the host does at the last byte of a sequence, before `vt` has it: the cursor's look (DECSCUSR,
+/// DECSTR, RIS, and with the cursor to the other screen), ED 2 at a prompt, the size of a cell, and the
+/// padding that an OSC 52 lacks.
+priv fn before_final(mut x: Term, b: u8) {
+    if b == 0x07 || b == 0x1B {
+        if x.t.parser.state is .OscString { pad_clip(mut x.t.parser.osc_buf) }
+        return
+    }
+    if b == 'c' {
+        if x.t.parser.state is .Escape { x.style = (0, 0); x.blinks = 0 }
+        return
+    }
+    let p = x.t.parser.csi
+    if p.overflow { return }
+    let ps = p.primary_val(0, 0)
+    if x.t.parser.state is .CsiIntermediate {
+        if p.private_prefix != 0 || p.inter_len != 1 { return }
+        if b == 'p' && p.intermediates[0] == '!' { set_style(mut x, 0) }
+        if b == 'q' && p.intermediates[0] == ' ' && ps <= 6 { set_style(mut x, ps) }
+        return
+    }
+    if !(x.t.parser.state is .CsiParam) { return }
+    if p.private_prefix == '?' {
+        let alt = x.t.modes.screen is .Alternate
+        if b == 'h' && !alt && (ps == 47 || ps == 1047 || ps == 1049) { x.style = (x.style.0, x.style.0) }
+        if b == 'l' && alt && (ps == 47 || ps == 1047) { x.style = (x.style.1, x.style.1) }
+    } else if p.private_prefix == 0 {
+        if b == 'J' && ps == 2 { keep_at_prompt(mut x.t) }
+        if b == 't' && ps == 16 { tell_cell_size(mut x) }
+    }
+}
+
+priv fn set_style(mut x: Term, ps: u64) {
+    x.blinks = ps
+    x.style = if x.t.modes.screen is .Alternate { (x.style.0, ps) } else { (ps, x.style.1) }
+}
+
+/// XTWINOPS 16, which programs that draw images ask for: `CSI 6 ; height ; width t`.
+priv fn tell_cell_size(mut x: Term) {
+    let Some(px) = x.t.pixel_size else { return }
+    let (height, width) = (px.height.to_u64() / x.t.rows(), px.width.to_u64() / x.t.cols())
+    let b = std.bytes.Bytes.new()
+    b.push_str("\x1b[6;${height};${width}t")
+    x.t.sink.push_event(.Reply(move b))
+}
+
+/// Where the text of an OSC 52 starts, after the selection; 0 for another OSC.
+priv fn clip_start(osc: [u8]) -> u64 {
+    if !std.bytes.starts_with(osc, b"52;") { return 0 }
+    for i in 3..osc.len() { if osc[i] == ';' { return i + 1 } }
+    0
+}
+
+/// Programs that leave the padding out are common, and `vt` takes only text that has it.
+priv fn pad_clip(mut osc: std.bytes.Bytes) {
+    let from = clip_start(osc.view_of())
+    if from == 0 || (osc.len() - from & 3) < 2 { return }
+    while (osc.len() - from & 3) != 0 { osc.push_byte('=') }
+}
+
+/// Takes the events of `vt` over, and puts the parts of a long OSC 52 together.
+priv fn collect(mut x: Term) {
+    if x.t.sink.events.len() > 0 {
+        let evs: Vec<vt.Event> = []
+        x.t.drain_events(mut evs)
+        for ev in move evs {
+            if x.events.len() >= MAX_EVENTS { break }
+            match move ev {
+                .OscExt(.Clipboard { selection, data: .Some(d), term }) if x.clip.len() > 0 => {
+                    let all = std.mem.replace(mut x.clip, std.bytes.Bytes.new())
+                    all.push_bytes(d.view_of())
+                    if all.len() >= MAX_CLIP { continue }
+                    x.events.push(.OscExt(.Clipboard { selection, data: .Some(move all), term }))
+                },
+                other => x.events.push(move other),
+            }
+        }
+    }
+    if x.clip.len() > 0 && !(x.t.parser.state is .OscString) { x.clip = std.bytes.Bytes.new() }
+}
+
+/// How many bytes an OSC may still have before it counts as long.
+priv fn osc_left(osc: [u8]) -> u64 {
+    let head = 0u64
+    while head < osc.len() && head < 8 && osc[head] != ';' { head += 1 }
+    let most = MAX_OSC + head + 1
+    if osc.len() < most { most - osc.len() } else { 0 }
+}
+
+/// Moves the start of a long OSC 52 out of the parser, in whole groups of base64, and gives up an
+/// OSC that is too long.
+priv fn watch_osc(mut x: Term) {
+    if !(x.t.parser.state is .OscString) || osc_left(x.t.parser.osc_buf.view_of()) > 0 { return }
+    let all = x.t.parser.osc_buf.view_of()
+    let head = clip_start(all)
+    if head == 0 {
+        if !may_be_long(all) { give_up(mut x) }
+        return
+    }
+    if all.len() <= CLIP_PART + head { return }
+    let n = (all.len() - head) / 4 * 4
+    if x.clip.len() + all.len() >= MAX_CLIP { give_up(mut x); return }
+    let rest = std.bytes.Bytes.new()
+    rest.push_bytes(all[0..head])
+    rest.push_bytes(all[head + n..all.len()])
+    x.clip.push_bytes(all[head..head + n])
+    x.t.parser.osc_buf = move rest
+}
+
+/// The OSC that carry a payload: text size, drops, notifications, the clipboard of kitty.
+priv fn may_be_long(osc: [u8]) -> bool {
+    std.bytes.starts_with(osc, b"66;") || std.bytes.starts_with(osc, b"72;") || std.bytes.starts_with(osc, b"99;")
+        || std.bytes.starts_with(osc, b"5522;") || std.bytes.starts_with(osc, b"7501;")
+}
+
+priv fn give_up(mut x: Term) {
+    x.clip = std.bytes.Bytes.new()
+    x.t.parser.osc_buf = std.bytes.Bytes.new()
+    x.t.parser.osc_overflow = true
+}
+
+/// Drops the oldest rows of the scrollback so that at most `keep` are left.
+priv fn trim_scrollback(mut t: vt.Terminal, keep: u64) {
+    let before = t.primary.scrollback_len()
+    if before <= keep { return }
+    t.primary.pages.drop_oldest(t.primary.rows + keep)
+    t.primary.evicted_rows += before - keep
+    t.primary.marks.evict_before(before - keep)
+    t.primary.invalidate_row_cache()
+}
+
+/// Scrolls the primary screen up by `n` rows into its scrollback with a `CSI n S` of its own, whatever
+/// the program has set and whatever sequence it is in. The cursor stays where it is.
+priv fn scroll_up(mut t: vt.Terminal, n: u64) {
+    let parser = vt.Parser.new()
+    std.mem.swap(mut parser, mut t.parser)
+    let (on, sides) = (t.modes.screen, t.modes.left_right_margin)
+    let (top, bottom) = (t.primary.scroll_top, t.primary.scroll_bottom)
+    let cursor = t.primary.cursor
+    t.modes.screen = .Primary
+    t.modes.left_right_margin = false
+    t.primary.scroll_top = 0
+    t.primary.scroll_bottom = t.primary.rows - 1
+    t.feed_str("\x1b[${n}S")
+    t.primary.scroll_top = top
+    t.primary.scroll_bottom = bottom
+    t.primary.cursor = cursor
+    t.modes.left_right_margin = sides
+    t.modes.screen = on
+    std.mem.swap(mut parser, mut t.parser)
+    t.primary.invalidate_row_cache()
+    t.primary.mark_all_dirty()
+}
+
+/// After a resize that brought `n` rows back, this undoes it, for a pty that keeps writing at its own
+/// rows: they go to the scrollback again, and the cursors with the text.
+priv fn push_to_scrollback(mut t: vt.Terminal, n: u64) {
+    if n == 0 || n > t.primary.rows { return }
+    scroll_up(mut t, n)
+    let row = t.primary.cursor.row
+    t.primary.cursor.row = if row > n { row - n } else { 0 }
+    if t.primary.saved is .Some(sc) {
+        t.primary.saved = .Some(vt.SavedCursor { row: if sc.row > n { sc.row - n } else { 0 }, ..sc })
+    }
+}
+
+/// Whether what is written now is a prompt or is typed at one (OSC 133).
+priv fn in_prompt(s: vt.Screen) -> bool {
+    match s.semantic { .Prompt | .Input => true, .None | .Output => false }
+}
+
+/// Whether the row has text, and whether a prompt or what was typed at one is in it.
+priv fn row_kind(s: vt.Screen, row: u64) -> (bool, bool) {
+    let loc = s.pages.locate(s.live_abs_row(row))
+    let (text, prompt) = (false, false)
+    for col in 0..s.cols {
+        let cell = vt.Cell.from_raw(std.buf.get<u64>(s.pages.pages[loc.page_id.to_u64()].cells, loc.cell_off + col))
+        if cell.tag_bits() != vt.TAG_CODEPOINT || cell.codepoint() != 0 { text = true }
+        match cell.semantic() { .Prompt | .Input => { prompt = true }, .None | .Output => {} }
+    }
+    (text, prompt)
+}
+
+/// The text on the primary screen goes to the scrollback before a clear at a shell's prompt, as in
+/// Ghostty: Ctrl+L does not lose the output of the last command.
+priv fn keep_at_prompt(mut t: vt.Terminal) {
+    if t.modes.screen is .Alternate { return }
+    if !t.primary.has_scrollback || !in_prompt(t.primary) { return }
+    t.primary.flush_sb0_ring()
+    let n = t.primary.rows
+    let prompt = false
+    while n > 0 {
+        let (text, shown) = row_kind(t.primary, n - 1)
+        prompt = shown
+        if text { break }
+        n -= 1
+    }
+    if n == 0 || !prompt { return }
+    scroll_up(mut t, n)
+    if t.primary.cursor.row >= n { t.primary.cursor.row -= n } else {
+        t.primary.cursor.row = 0
+        t.primary.cursor.col = 0
+    }
+}

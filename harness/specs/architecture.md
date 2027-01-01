@@ -184,7 +184,7 @@ src/
     vendor/
       ghostty-vt/               untouched: official wasm, sidecar, signature, LICENSE, PROVENANCE.md
       engine/                   what both engines use and neither owns; see "The vendored layer"
-      blood/                    the Blood engine, all of it: its TypeScript, its wasm and sidecar, wrapper/, patches/,
+      blood/                    the Blood engine, all of it: its TypeScript, its wasm and sidecar, wrapper/,
                                 licences, PROVENANCE.md (ADR 079)
       tests/                    vendor tests, Biome-linted, mirroring ghostty-web/ (engine/, core/, render/, input/, selection/, lifecycle/, links/, addons/);
                                 engine/ also has those of vendor/engine/, blood/ those of vendor/blood/
@@ -267,7 +267,7 @@ blood/
   blood.ts              facade: Blood factory class, the other TerminalEngine
   blood-terminal.ts (facade)  blood-context.ts (wasm calls)  blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts
   blood-mouse.ts  blood-effects.ts  blood-clipboard.ts  blood-clipboard-write.ts  blood-base64.ts  blood-key-codes.ts  blood-key-encoder.ts
-  blood-vt.wasm  blood-vt.wasm.json  wrapper/  patches/  the licences
+  blood-vt.wasm  blood-vt.wasm.json  wrapper/  the licences
 ```
 
 `terminal.ts`, `core/`, `render/`, `input/`, `selection/` and the links are general terminal code, for either engine. They stay in `ghostty-web/`, where their history is.

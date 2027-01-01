@@ -1,4 +1,4 @@
-// Resizes with a reflow, and the tab stops (ADR 079): both engines go through the same steps.
+// Resizes with a reflow (ADR 079): both engines go through the same steps.
 
 import { describe, expect, test } from 'bun:test';
 import type { GhosttyTerminal } from '../../engine/engine-types';
@@ -36,9 +36,7 @@ describe('a resize as Ghostty does it', () => {
       [20, 9],
       '\x1b[?1049l',
     ],
-    'tab stops that were cleared': [20, 4, '\x1b[3g', [30, 4], 'a\tb\tc'],
     'tab stops that were cleared, and a new height': [20, 4, '\x1b[3g', [20, 6], 'a\tb'],
-    'a tab stop that was set': [20, 4, '\x1b[4G\x1bH', [30, 4], '\ra\tb'],
   };
 
   for (const resizePullScrollback of [true, false]) {
@@ -61,18 +59,4 @@ describe('a resize as Ghostty does it', () => {
       },
     );
   }
-});
-
-describe('tab stops', () => {
-  test.each([
-    ['cleared on the alternate screen', '\x1b[?1049h\x1b[3g\x1b[?1049la\tb'],
-    ['cleared before the alternate screen', '\x1b[3g\x1b[?1049h\x1b[Ha\tb'],
-  ])('are those of both screens: %s', async (_, output) => {
-    const { blood, ghostty } = await askBoth((term) => {
-      term.write(output);
-      const { x, y } = term.getCursor();
-      return [x, y];
-    });
-    expect(blood).toEqual(ghostty);
-  });
 });

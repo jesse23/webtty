@@ -7,17 +7,16 @@ import { bloodExports } from '../support/wasm';
 
 const encoder = new TextEncoder();
 
-/** A search on a real terminal whose clock moves one millisecond at each look. */
+/** A search on a real terminal. */
 async function searchOn(text: string, rows = 3, lines = 100000) {
   const ctx = new BloodContext(await bloodExports(), 20, rows, lines);
-  let time = 0;
-  const search = new BloodSearch(ctx, new BloodScreen(ctx), () => time++);
+  const search = new BloodSearch(ctx, new BloodScreen(ctx));
   const write = (more: string) => {
     ctx.callWith('vtw_write', encoder.encode(more));
     ctx.generation++;
   };
   write(text);
-  return { search, write, finish: () => search.searchStep(1e9) };
+  return { search, write, finish: () => search.searchStep() };
 }
 
 describe('search as Ghostty does it', () => {
@@ -38,28 +37,16 @@ describe('search as Ghostty does it', () => {
 });
 
 describe('BloodSearch', () => {
-  test('works in steps of its budget and then rests until the content changes', async () => {
+  test('rests until the content changes', async () => {
     const { search, write } = await searchOn('hit\r\n'.repeat(5000));
-    expect(search.searchStep(1)).toBe(false);
+    expect(search.searchStep()).toBe(false);
     search.setSearch('hit');
-    let steps = 0;
-    while (search.searchStep(1)) steps++;
-    expect(steps).toBeGreaterThan(2);
+    expect(search.searchStep()).toBe(true);
     expect(search.searchState().total).toBe(5000);
-    expect(search.searchStep(1)).toBe(false);
+    expect(search.searchStep()).toBe(false);
     write('hit');
-    expect(search.searchStep(1e9)).toBe(true);
+    expect(search.searchStep()).toBe(true);
     expect(search.searchState().total).toBe(5001);
-  });
-
-  test('a pass ends although output keeps coming in', async () => {
-    const { search, write } = await searchOn('hit\r\n'.repeat(5000));
-    search.setSearch('hit');
-    for (let i = 0; i < 20; i++) {
-      search.searchStep(1);
-      write('x\r\n');
-    }
-    expect(search.searchState().total).toBe(5000);
   });
 
   test('the selected match stays selected when rows leave the scrollback', async () => {

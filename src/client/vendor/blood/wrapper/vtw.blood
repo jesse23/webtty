@@ -11,7 +11,15 @@ priv struct Term {
     /// The host's own cursor, shown until the program sets one.
     priv shape: u64,
     priv blink: bool,
-    priv find: Option<vt.SearchState>,
+    /// The program's last DECSCUSR on the primary and the alternate screen; 0 for the host's own cursor.
+    /// `vt` keeps no difference between 0 and 2.
+    priv style: (u64, u64),
+    /// The last one on either screen, which says whether the cursor blinks.
+    priv blinks: u64,
+    /// What the output asked for and the host has not taken yet.
+    priv events: Vec<vt.Event>,
+    /// The start of a long OSC 52 that is still coming in.
+    priv clip: std.bytes.Bytes,
     priv hits: Vec<vt.SearchMatch>,
 }
 
@@ -49,7 +57,7 @@ pub fn new(rows: u32, cols: u32, lines: u32) -> u64 {
     t.modes.grapheme_cluster = true
     // The host draws images itself, so none are kept here.
     t.sink.kitty.max_bytes = 0
-    let x = Term { t: move t, out: std.bytes.Bytes.new(), lines: lines.to_u64(), shape: 0, blink: false, find: .None, hits: [] }
+    let x = Term { t: move t, out: std.bytes.Bytes.new(), lines: lines.to_u64(), shape: 0, blink: false, style: (0, 0), blinks: 0, events: [], clip: std.bytes.Bytes.new(), hits: [] }
     match std.hot.try_box_new<Term>(move x) {
         .Ok(h) => h,
         .Err(_) => 0,
@@ -60,20 +68,20 @@ pub fn new(rows: u32, cols: u32, lines: u32) -> u64 {
 pub fn free(h: u64) -> u32 { if std.hot.try_box_drop<Term>(h) { 1 } else { 0 } }
 
 @export("vtw_write")
-pub fn write(h: u64, data: [u8]) -> u32 { with_term(h, { mut x => x.t.feed(data); settle(mut x); 0u32 }) }
+pub fn write(h: u64, data: [u8]) -> u32 { with_term(h, { mut x => take(mut x, data); settle(mut x); 0u32 }) }
 
 /// The cursor the host shows, as shape (0 block, 1 underline, 2 bar) and blink: the program's last
 /// DECSCUSR, or the host's own. Mode 12 does not count.
 priv fn cursor_look(x: Term) -> (u64, bool) {
-    let ps = x.t.cursor().style.to_u64()
-    if ps == 0 { (x.shape, x.blink) } else { ((ps - 1) >> 1, (ps & 1) == 1) }
+    let ps = if x.t.modes.screen is .Alternate { x.style.1 } else { x.style.0 }
+    (if ps == 0 { x.shape } else { (ps - 1) >> 1 }, if x.blinks == 0 { x.blink } else { (x.blinks & 1) == 1 })
 }
 
 /// What holds after every write: the limit of the scrollback, no glyphs that a program defined (the
 /// host does not draw them), and mode 12 as the cursor looks.
 priv fn settle(mut x: Term) {
     if x.t.sink.glyphs.len() > 0 { x.t.sink.glyphs.clear_all() }
-    if x.lines > 0 && x.t.primary.scrollback_len() > x.lines + SLACK { x.t.trim_scrollback(x.lines) }
+    if x.lines > 0 && x.t.primary.scrollback_len() > x.lines + SLACK { trim_scrollback(mut x.t, x.lines) }
     let (_, blink) = cursor_look(x)
     x.t.modes.cursor_blink = blink
 }
@@ -97,7 +105,7 @@ pub fn write_ground(h: u64, data: [u8]) -> u32 {
     with_term(h, { mut x =>
         let i = 0u64
         while !at_ground(x.t) && i < data.len() {
-            x.t.feed(data[i..i + 1])
+            take(mut x, data[i..i + 1])
             i += 1
         }
         settle(mut x)
@@ -118,7 +126,7 @@ pub fn resize(h: u64, rows: u32, cols: u32, width_px: u32, height_px: u32, pull:
         if x.t.primary.selection is .Some(sel) {
             x.t.primary.selection = .None
             let above = x.t.primary.scrollback_len()
-            if sel.anchor.abs_row > above { x.t.push_to_scrollback(sel.anchor.abs_row - above) }
+            if sel.anchor.abs_row > above { push_to_scrollback(mut x.t, sel.anchor.abs_row - above) }
         }
         settle(mut x)
         0u32
@@ -423,8 +431,8 @@ priv fn is_standard(selection: str) -> bool {
 pub fn events(h: u64) -> u32 {
     with_term(h, { mut x =>
         x.out.clear()
-        let evs: Vec<vt.Event> = []
-        x.t.drain_events(mut evs)
+        collect(mut x)
+        let evs = std.mem.replace(mut x.events, Vec.new<vt.Event>())
         for ev in evs {
             match ev {
                 .Reply(b) => record(mut x.out, 1, b.view_of()),
@@ -489,32 +497,12 @@ pub fn select_text(h: u64, r0: u32, c0: u32, r1: u32, c1: u32) -> u32 {
     })
 }
 
-/// Starts a pass over the active screen for `needle`, ASCII letters in either case.
-@export("vtw_search_start")
-pub fn search_start(h: u64, needle: [u8]) -> u32 {
+/// Looks for `needle` on the active screen and its scrollback, ASCII letters in either case.
+@export("vtw_search")
+pub fn search(h: u64, needle: [u8]) -> u32 {
     with_term(h, { mut x =>
-        x.hits.clear()
-        x.find = .Some(vt.search_start_icase(screen(x.t), std.text.from_utf8_lossy(needle)))
-        0u32
-    })
-}
-
-/// Goes on with the pass for `rows` rows. 1 while there is more to do. Output may come in between.
-@export("vtw_search_step")
-pub fn search_step(h: u64, rows: u32) -> u32 {
-    with_term(h, { mut x =>
-        let find: Option<vt.SearchState> = .None
-        std.mem.swap(mut find, mut x.find)
-        match move find {
-            .Some(st) => {
-                let state = move st
-                if vt.search_step(screen(x.t), mut state, rows.to_u64(), mut x.hits) is .Continue {
-                    x.find = .Some(move state)
-                    1u32
-                } else { 0 }
-            },
-            .None => 0,
-        }
+        x.hits = vt.search_find_all_icase(screen(x.t), std.text.from_utf8_lossy(needle))
+        x.hits.len().to_u32()
     })
 }
 
@@ -560,6 +548,17 @@ pub fn marks(h: u64) -> u32 {
             }
         }
         x.out.len().to_u32()
+    })
+}
+
+/// 1 if what is written now is a prompt or is typed at one (OSC 133), 2 if only the cursor's row has
+/// some of one, 0 if not.
+@export("vtw_at_prompt")
+pub fn at_prompt(h: u64) -> u32 {
+    with_term(h, { mut x =>
+        let s = screen(x.t)
+        let (_, shown) = row_kind(s, s.cursor.row)
+        if in_prompt(s) { 1 } else if shown { 2 } else { 0 }
     })
 }
 

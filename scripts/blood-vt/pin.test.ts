@@ -18,7 +18,6 @@ let dir: string;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blood-pin-'));
   for (const [file, text] of [
-    ['patches/a.patch', 'diff'],
     ['wrapper/w.blood', 'fn'],
     ['wrapper/package.blood', 'Package'],
   ]) {
@@ -35,18 +34,14 @@ describe('the blood-vt pin', () => {
     expect(verifiedWasm(dir)).toEqual({ pin: written, wasm: WASM });
   });
 
-  test('covers the patches and the wrapper in a fixed order', () => {
-    expect(sourceFiles(dir)).toEqual([
-      'patches/a.patch',
-      'wrapper/package.blood',
-      'wrapper/w.blood',
-    ]);
+  test('covers the wrapper in a fixed order', () => {
+    expect(sourceFiles(dir)).toEqual(['wrapper/package.blood', 'wrapper/w.blood']);
   });
 
   test.each([
     ['a wasm of another size', WASM_FILE, 'x', 'size 1'],
     ['another wasm of the same size', WASM_FILE, 'abcd', 'sha256'],
-    ['a patch changed after the build', 'patches/a.patch', 'other', 'changed after the build'],
+    ['a wrapper changed after the build', 'wrapper/w.blood', 'other', 'changed after the build'],
     ['a new file in the wrapper', 'wrapper/new.blood', 'fn', 'changed after the build'],
   ])('refuses %s', (_, file, text, message) => {
     writePin(dir, WASM, FROM);

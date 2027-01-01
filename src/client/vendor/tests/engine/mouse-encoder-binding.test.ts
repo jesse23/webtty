@@ -13,7 +13,7 @@ import type {
 } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { countedGhostty, loadEngine, loadGhostty } from '../support/wasm';
+import { countedGhostty, loadEngine, loadGhostty, TEST_ENGINE } from '../support/wasm';
 
 // The wasm mouse encoder (ADR 049, ADR 061): every tracking mode and report format, the
 // modifiers, the padding and the last-cell de-dup, through OfficialTerminal and directly.
@@ -106,8 +106,8 @@ describe('official engine: mouse encoder (ADR 049)', () => {
     const t = tracking('\x1b[?1003h\x1b[?1006h');
     expect(report(t, 'motion', null, at(2, 2))).toBe('\x1b[<35;2;2M');
     expect(report(t, 'motion', null, at(2, 2))).toBe('');
-    // The format last set wins
-    t.write('\x1b[?1015h');
+    // The format last set wins; on Blood the most exact one does
+    t.write(TEST_ENGINE === 'blood' ? '\x1b[?1006l\x1b[?1015h' : '\x1b[?1015h');
     expect(report(t, 'motion', null, at(2, 2))).toBe('\x1b[67;2;2M');
     t.free();
   });

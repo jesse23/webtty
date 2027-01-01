@@ -1,31 +1,24 @@
 // webtty (ADR 079), not from upstream.
-// The Blood engine's search (object): passes over the scrollback and the screen a few
-// milliseconds at a time. A pass goes on while output comes in; when it is done and the
-// content has changed, the next step starts another.
+// The Blood engine's search (object): over the scrollback and the screen in one go, which
+// takes a millisecond or two for 10,000 lines, and again when the content has changed.
 
 import type { ScreenRange, SearchState } from '../engine/engine-types';
 import type { BloodContext } from './blood-context';
 import type { BloodScreen } from './blood-screen';
-
-/** Rows searched between two looks at the clock. */
-const STEP_ROWS = 512;
 
 /** One search at a time, its matches newest first. */
 export class BloodSearch {
   private needle = '';
   private matches: Int32Array = new Int32Array(0);
   private selected: number | null = null;
-  /** The generation the last pass started at, and whether it is still going. */
+  /** The generation the last search was made at. */
   private passGen = 0;
-  private passAlternate = false;
-  private passing = false;
   /** The rows evicted when the matches were read: they moved up by as many as have gone since. */
   private evicted = 0;
 
   constructor(
     private readonly ctx: BloodContext,
     private readonly screen: BloodScreen,
-    private readonly now: () => number = () => performance.now(),
   ) {}
 
   setSearch(needle: string): void {
@@ -33,28 +26,16 @@ export class BloodSearch {
     this.needle = needle;
     this.selected = null;
     this.passGen = 0;
-    this.passing = false;
     this.matches = new Int32Array(0);
   }
 
-  /** Searches for at most about `budgetMs`; true if it did work. */
-  searchStep(budgetMs: number): boolean {
-    const { ctx, screen } = this;
-    if (!this.needle) return false;
-    if (!this.passing && this.passGen === ctx.generation) return false;
-    if (!this.passing || this.passAlternate !== screen.alternate) {
-      this.passGen = ctx.generation;
-      this.passAlternate = screen.alternate;
-      this.passing = true;
-      ctx.callWith('vtw_search_start', new TextEncoder().encode(this.needle));
-    }
-    const end = this.now() + budgetMs;
-    do {
-      if (ctx.call('vtw_search_step', STEP_ROWS) === 1) continue;
-      this.passing = false;
-      this.readMatches();
-      break;
-    } while (this.now() < end);
+  /** Searches if the content has changed since the last time; true if it did. */
+  searchStep(): boolean {
+    const { ctx } = this;
+    if (!this.needle || this.passGen === ctx.generation) return false;
+    this.passGen = ctx.generation;
+    ctx.callWith('vtw_search', new TextEncoder().encode(this.needle));
+    this.readMatches();
     return true;
   }
 
@@ -81,7 +62,7 @@ export class BloodSearch {
     return this.matches;
   }
 
-  /** Takes the matches of a finished pass, with the selected one still selected if it is there. */
+  /** Takes the matches of a search, with the selected one still selected if it is there. */
   private readMatches(): void {
     const { ctx, screen } = this;
     const was = this.searchSelectedMatch()?.start;

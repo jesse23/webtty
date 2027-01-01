@@ -21,7 +21,7 @@ export interface BloodPin {
   /** What the compiler and the linker for wasm call themselves; others may give other bytes. */
   compiler: string;
   linker: string;
-  /** sha256 over the patches and the wrapper, so that a change in them without a build shows. */
+  /** sha256 over the wrapper, so that a change in them without a build shows. */
   sources: string;
   file: string;
   size: number;
@@ -32,14 +32,12 @@ export function sha256(bytes: Uint8Array | string): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** The patches and wrapper files below `dir`, as sorted relative paths. */
+/** The wrapper files below `dir`, as sorted relative paths. */
 export function sourceFiles(dir: string): string[] {
-  return ['patches', 'wrapper'].flatMap((sub) =>
-    fs
-      .readdirSync(path.join(dir, sub))
-      .sort()
-      .map((file) => `${sub}/${file}`),
-  );
+  return fs
+    .readdirSync(path.join(dir, 'wrapper'))
+    .sort()
+    .map((file) => `wrapper/${file}`);
 }
 
 /** The sidecar's `sources` for what is in `dir` now. */
@@ -58,7 +56,7 @@ export function readPin(dir: string): BloodPin {
 /**
  * The vendored wasm in `dir`, checked against its sidecar.
  *
- * @throws When the wasm, the patches or the wrapper are not the ones of the sidecar.
+ * @throws When the wasm or the wrapper is not the ones of the sidecar.
  */
 export function verifiedWasm(dir: string): { pin: BloodPin; wasm: Uint8Array } {
   const pin = readPin(dir);
@@ -71,7 +69,7 @@ export function verifiedWasm(dir: string): { pin: BloodPin; wasm: Uint8Array } {
     throw new Error(`${pin.file}: sha256 ${hash} != sidecar ${pin.sha256}`);
   }
   if (sourcesHash(dir) !== pin.sources) {
-    throw new Error(`${pin.file}: patches/ or wrapper/ changed after the build`);
+    throw new Error(`${pin.file}: wrapper/ changed after the build`);
   }
   return { pin, wasm };
 }

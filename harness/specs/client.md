@@ -24,7 +24,7 @@ dist/
   client.css           ← copied from src/client/index.css
   ghostty-vt-small.wasm ← official libghostty-vt (ReleaseSmall), copied from src/client/vendor/ghostty-vt/
                           only if it matches its sidecar's size and sha256; served at GET /ghostty-vt-small.wasm
-  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper and patch, copied from src/client/vendor/blood/ if it
+  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper, copied from src/client/vendor/blood/ if it
                           matches its sidecar; served at GET /dist/blood-vt.wasm, loaded with ?vt=blood only (ADR 079)
   THIRD_PARTY_LICENSES ← MIT notices for Coder's ghostty-web TS, Ghostty's libghostty-vt and ghostty-vt-js,
                           from src/client/vendor/ghostty-web/ and src/client/vendor/ghostty-vt/
@@ -63,7 +63,7 @@ src/client/
                           checked offline by vendor/tests/ghostty-vt.test.ts (size, sha256, minisign signature)
     engine/            ← what both engines use: the engine interface, the cells and keys it speaks of (ADR 079)
     blood/             ← the Blood engine: its TypeScript, blood-vt.wasm (Blood's pkg/vt, built by
-                          scripts/build-blood-vt.ts) + sidecar, the wrapper/ and patches/ it is built with,
+                          scripts/build-blood-vt.ts) + sidecar, the wrapper/ it is built with,
                           Blood's licences, PROVENANCE.md (ADR 079)
     tests/             ← the vendored layer's tests (Biome-linted); support/wasm.ts is the one wasm path and
                           compiles it once; fixtures/ holds PTY captures replayed in 1-byte and 512-byte writes

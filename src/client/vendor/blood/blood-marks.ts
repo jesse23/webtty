@@ -34,14 +34,17 @@ export class BloodMarks {
 
   cursorAtPrompt(): boolean {
     if (this.screen.alternate) return false;
+    const at = this.ctx.call('vtw_at_prompt');
+    if (at === 1) return true;
     const marks = this.marks();
-    const last = marks.at(-1);
-    if (!last) return false;
-    if (last.phase !== OUTPUT) return true;
+    // Output has begun: a prompt's row is one until the output starts at its first column
+    const own = marks.filter((mark) => mark.row === this.screen.cursorRow);
+    const prompt = own.findIndex((mark) => mark.phase !== OUTPUT);
+    if (at === 2 && prompt >= 0)
+      return !own.slice(prompt).some((mark) => mark.phase === OUTPUT && mark.col === 0);
     // bash 3.2 ends its prompt with C (ADR 074): still a prompt until the line is left
-    const before = marks.at(-2);
-    if (last.col === 0 || !before || before.phase === OUTPUT || before.row !== last.row)
-      return false;
+    const [before, last] = marks.filter((mark) => mark.row <= this.screen.cursorRow).slice(-2);
+    if (!last || last.phase !== OUTPUT || last.col === 0 || before.phase === OUTPUT) return false;
     for (let row = last.row; row < this.screen.cursorRow; row++) {
       if (this.ctx.call('vtw_wrapped', row) !== 1) return false;
     }

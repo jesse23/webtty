@@ -17,6 +17,8 @@ describe('prompt marks as Ghostty has them', () => {
     ['a finished command', `${A}$ ${B}ls\r\n${C}out\r\n${D}`],
     ['the other screen', `${A}$ ${B}\x1b[?1049h`],
     ['a prompt that ends with C, still on its line', `${A}$ ${C}`],
+    ['a prompt and an erased scrollback', `${A}$ ${B}${'\r\n'.repeat(9)}\x1b[3J`],
+    ['a command after the cursor went up', `${A}$ ${B}ls\x1b[H\r\n${C}out`],
     ['a prompt that ends with C, and its output', `${A}$ ${C}ls\r\nout`],
   ])('cursorAtPrompt after %s', async (_, output) => {
     const { blood, ghostty } = await askBoth((term) => {
@@ -24,6 +26,32 @@ describe('prompt marks as Ghostty has them', () => {
       return term.cursorAtPrompt();
     });
     expect(blood).toBe(ghostty);
+  });
+});
+
+describe('a clear of the screen', () => {
+  const CLEAR = '\x1b[H\x1b[2J';
+  test.each([
+    ['at a prompt, as Ctrl+L does', `out\r\n${A}$ ${B}typed${CLEAR}${A}$ ${B}`],
+    ['twice at a prompt', `out\r\n${A}$ ${B}${CLEAR}${A}$ ${B}${CLEAR}`],
+    ['with the cursor where it was', `out\r\n${A}$ ${B}ls\x1b[2J`],
+    ['with completions below the prompt', `${A}$ ${B}l\r\na b\x1b[A${CLEAR}`],
+    ['by a command', `${A}$ ${B}clear\r\n${C}${CLEAR}`],
+    ['by a command that also erases the scrollback', `${A}$ ${B}clear\r\n${C}\x1b[3J${CLEAR}`],
+    ['on the other screen', `${A}$ ${B}\x1b[?1049h${CLEAR}`],
+    ['without marks', `out${CLEAR}`],
+  ])('keeps in the scrollback what Ghostty keeps: %s', async (_, output) => {
+    const { blood, ghostty } = await askBoth((term) => {
+      term.write(output);
+      const rows = Array.from({ length: term.getScrollbackLength() }, (_, row) =>
+        Array.from({ length: term.cols }, (_, x) => term.getScrollbackGraphemeString(row, x)).join(
+          '',
+        ),
+      );
+      const { x, y } = term.getCursor();
+      return { rows, x, y, prompt: term.cursorAtPrompt() };
+    });
+    expect(blood).toEqual(ghostty);
   });
 });
 

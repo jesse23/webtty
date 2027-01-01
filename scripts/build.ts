@@ -122,7 +122,7 @@ fs.writeFileSync(
     '',
     '---',
     '',
-    `Blood pkg/vt (${blood.pin.file}, built with webtty's patch)`,
+    `Blood pkg/vt (${blood.pin.file}, built with webtty's wrapper)`,
     blood.pin.repo,
     '',
     ...LICENSE_FILES.flatMap((file) => [

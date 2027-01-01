@@ -289,8 +289,8 @@ export class BloodTerminal implements GhosttyTerminal {
   setSearch(needle: string): void {
     this.search.setSearch(needle);
   }
-  searchStep(budgetMs: number): boolean {
-    return this.search.searchStep(budgetMs);
+  searchStep(): boolean {
+    return this.search.searchStep();
   }
   searchSelect(direction: 'next' | 'previous'): boolean {
     return this.search.searchSelect(direction);
