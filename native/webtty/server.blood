@@ -138,7 +138,8 @@ priv fn read_body(mut srv: Server, mut c: Conn) -> Progress needs { std.sys.Cloc
     if done { .Done } else { .More }
 }
 
-/// Sends the session's subscribers each whole line of `c.data` that is valid JSON.
+/// Sends the session's subscribers each whole line of `c.data` that is valid JSON and has at
+/// most 64 KB.
 priv fn publish_lines(mut srv: Server, mut c: Conn, key: u64, at_end: bool) needs { std.sys.Clock } {
     let n = c.data.len()
     let at: u64 = 0
@@ -148,7 +149,8 @@ priv fn publish_lines(mut srv: Server, mut c: Conn, key: u64, at_end: bool) need
         let stop = if end > at && c.data.byte(end - 1) == '\r' { end - 1 } else { end }
         if stop > at {
             let line = std.text.from_utf8_lossy(c.data.view_range(at, stop))
-            if json_parse(std.bytes.of_str(line)) is .Some(_) {
+            let fits = line.len() <= MAX_BODY || utf16_len(std.bytes.of_str(line)) <= MAX_BODY
+            if fits && json_parse(std.bytes.of_str(line)) is .Some(_) {
                 for s in mut srv.conns {
                     if s.role is .Events && s.session == key { send_event(mut s, std.bytes.of_str(line), now()) }
                 }
