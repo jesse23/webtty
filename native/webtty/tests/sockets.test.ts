@@ -315,16 +315,17 @@ describe.skipIf(!ready)('the two servers send the same', () => {
   test('a full-screen program is made to redraw when a tab joins at the same size', async () => {
     const sizes = await same(async (s) => {
       const tab = await open(s, 'full');
-      tab.ws.send("trap 'echo \"<$(stty size)>\"' WINCH; printf '\\033[?1049h'; echo on\n");
+      fs.writeFileSync(
+        path.join(s.home, 'full.pl'),
+        `$| = 1; $SIG{WINCH} = sub { my $s = \`stty size\`; chomp $s; print "<$s>"; };
+print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..20;`,
+      );
+      tab.ws.send('perl full.pl\n');
       await tab.has('on\n');
       const joined = new Client(s, '/ws/full/pty?cols=80&rows=24&flow=1&sizes=1');
       await until(() => joined.messages.length > 1);
-      // The shell runs its trap between two commands.
       const text = () => tab.text.slice(tab.text.indexOf('on\n'));
-      for (let i = 0; i < 100 && !text().includes('<24 80>'); i++) {
-        tab.ws.send(':\n');
-        await sleep(20);
-      }
+      await until(() => text().includes('<24 80>'), 1500);
       await Promise.all([tab.close(), joined.close()]);
       return text().match(/<[^>]*>/g);
     });

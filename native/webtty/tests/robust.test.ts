@@ -264,9 +264,11 @@ describe.skipIf(!ready)('bad input', () => {
   test('500 idle and half-finished connections do not slow the others, and leave nothing', async () => {
     const pid = native.process.pid ?? 0;
     const files = () =>
-      Bun.spawnSync(['lsof', '-nP', '-p', String(pid)])
-        .stdout.toString()
-        .split('\n').length;
+      fs.existsSync(`/proc/${pid}/fd`)
+        ? fs.readdirSync(`/proc/${pid}/fd`).length
+        : Bun.spawnSync(['lsof', '-nP', '-p', String(pid)])
+            .stdout.toString()
+            .split('\n').length;
     const before = files();
     const sockets = Array.from({ length: 500 }, (_, i) => {
       const s = net.connect(native.port, '127.0.0.1');
