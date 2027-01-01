@@ -2,6 +2,7 @@
 // to both, and status, headers and body have to be equal (contract test, ADR 080).
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { type Reply, type Running, raw, ready, sleep, startBoth } from './servers';
 
@@ -339,6 +340,27 @@ describe.skipIf(!ready)('native HTTP', () => {
       expect(replies[1]).toEqual(replies[0]);
     });
   }
+
+  test('an idle connection outlives the five seconds it is promised', async () => {
+    const ask = 'GET /api/config HTTP/1.1\r\nHost: localhost\r\n\r\n';
+    const open = await Promise.all(
+      servers.map(async (s) => {
+        const socket = net.connect(s.port, '127.0.0.1');
+        let replies = 0;
+        socket.on('data', (d) => {
+          replies += d.toString('latin1').split('HTTP/1.1 200').length - 1;
+        });
+        socket.on('error', () => {});
+        socket.write(ask);
+        await sleep(5300);
+        if (!socket.destroyed) socket.write(ask);
+        await sleep(300);
+        socket.destroy();
+        return replies;
+      }),
+    );
+    expect(open).toEqual([2, 2]);
+  });
 
   test('a first start writes the same config file', async () => {
     const fresh = await startBoth();

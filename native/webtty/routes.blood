@@ -20,7 +20,8 @@ pub struct Server {
 /// How long a client may take to send a request, and to start the next one.
 pub const REQUEST_WAIT: u64 = 300 * SECOND
 pub const HEAD_WAIT: u64 = 60 * SECOND
-pub const IDLE_WAIT: u64 = 5 * SECOND
+/// A second more than `Keep-Alive` promises, as in Node, so a client's last request still gets in.
+pub const IDLE_WAIT: u64 = 6 * SECOND
 
 priv fn reason(status: u64) -> str {
     match status {
