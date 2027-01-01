@@ -30,6 +30,8 @@ function setup(options: { visibleArea?: () => VisibleArea | undefined; noContext
         imageSmoothingEnabled: true,
         drawImage: (_src: unknown, sx: number, sy: number, sw: number, sh: number) =>
           copies.push(`${el.dataset.which}:${sx},${sy},${sw},${sh}`),
+        clearRect: (_x: number, _y: number, w: number, h: number) =>
+          copies.push(`${el.dataset.which} cleared:${w},${h}`),
       };
       el.getContext = (() => ctx) as unknown as HTMLCanvasElement['getContext'];
     }
@@ -128,6 +130,19 @@ describe('EdgeExtender', () => {
     edges.update();
     clock.frame();
     expect(copies).toHaveLength(6);
+  });
+
+  test('a last row whose colours end with it leaves the bottom strip empty', () => {
+    let endsInRow = true;
+    const { edges, clock, copies, canvas } = setup({
+      visibleArea: () => ({ canvas, y: 0, height: 800, lastLine: 799, endsInRow, version: 1 }),
+    });
+    edges.update();
+    clock.frame();
+    expect(copies).toEqual(['bottom cleared:1600,14', 'right:1599,0,1,800']);
+    endsInRow = false;
+    clock.frame();
+    expect(copies.slice(2)).toEqual(['bottom:0,799,1600,1', 'right:1599,0,1,800']);
   });
 
   test('nothing to copy from stops the loop', () => {

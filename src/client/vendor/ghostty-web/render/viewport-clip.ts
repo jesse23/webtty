@@ -3,6 +3,9 @@
 // element, moves it up and clips it to the element's box so the viewport's rows show at a
 // pixel offset, and reports the part in view.
 
+import { isPowerline } from './cell-shapes';
+import type { RowContent } from './renderable';
+
 /** The drawing canvas and the part of it in view, in canvas pixels; the rest is overscan. */
 export interface VisibleArea {
   canvas: HTMLCanvasElement;
@@ -10,6 +13,11 @@ export interface VisibleArea {
   height: number;
   /** The bottom pixel line of the viewport's last row, below the part in view at a fraction. */
   lastLine: number;
+  /**
+   * The viewport's last row has a Powerline symbol, so its colours end where it does:
+   * stretched further, a bar would show below its round or pointed ends.
+   */
+  endsInRow: boolean;
   /** Changes whenever the canvas is drawn on, so a copy of its pixels can tell it is stale. */
   version: number;
 }
@@ -46,6 +54,10 @@ export class ViewportClip {
   private shownRows = 0;
   private shownTransform = '';
   private shownClip = '';
+  // Whether the last row has a Powerline symbol, and the row and the version it was read at
+  private endsInRow = false;
+  private readRow = -1;
+  private readVersion = -1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -77,6 +89,17 @@ export class ViewportClip {
     }
   }
 
+  /**
+   * Looks for Powerline symbols in canvas row `last`, the viewport's last, unless it is the
+   * row read before and the canvas was not drawn on since (the same `version`).
+   */
+  readLastRow(last: number, version: number, rowAt: (k: number) => RowContent): void {
+    if (last === this.readRow && version === this.readVersion) return;
+    this.readRow = last;
+    this.readVersion = version;
+    this.endsInRow = rowAt(last).line?.some((cell) => isPowerline(cell.codepoint)) ?? false;
+  }
+
   /** The part in view at ratio `dpr` and rows `cellHeight` high, tagged with `version`. */
   area(dpr: number, cellHeight: number, version: number): VisibleArea {
     const bottom = this.shownTop + this.shownOffset + this.shownRows * cellHeight;
@@ -85,6 +108,7 @@ export class ViewportClip {
       y: Math.round(this.shownTop * dpr),
       height: this.shownRows * cellHeight * dpr,
       lastLine: Math.round(bottom * dpr) - 1,
+      endsInRow: this.endsInRow,
       version,
     };
   }

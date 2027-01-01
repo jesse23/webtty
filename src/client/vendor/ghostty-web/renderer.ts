@@ -259,11 +259,11 @@ export class CanvasRenderer {
       this.scrollbar.paint(this.ctx, viewportY, scrollbackLength, rows, scrollbarOpacity, top);
     }
     this.clip.show(top, offset, rows, total, this.settings.metrics.height);
+    this.clip.readLastRow(last, this.counter.draws, rowAt);
 
     // Without scrollback rows a scrolled frame left its top rows unpainted
     if (viewportY > 0 && !scrollbackProvider) this.canvasStale = true;
-    // ALWAYS clear dirty flags after rendering, regardless of forceAll: if they persisted
-    // after a full redraw, the next frame might not detect new changes properly.
+    // Always, also after forceAll: flags that persisted could hide the next frame's changes.
     buffer.clearDirty();
   }
 

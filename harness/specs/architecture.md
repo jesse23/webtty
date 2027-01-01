@@ -254,7 +254,7 @@ ghostty-web/
     mouse-controller.ts  wheel-controller.ts  scrollbar-controller.ts
     terminal-controllers.ts (the controllers above made and wired in one place, the input route)
   render/               renderable.ts  default-theme.ts  device-pixel-ratio.ts  frame-lines.ts  cell-range.ts  row-band.ts
-                        font-metrics.ts  cell-painter.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
+                        font-metrics.ts  cell-painter.ts  cell-shapes.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
                         app-colors.ts (the default colours a program changed, ADR 073)
   input/                key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
