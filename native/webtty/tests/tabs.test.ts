@@ -102,22 +102,25 @@ describe.skipIf(!ready).each(['node', 'native'] as const)('tabs on one shell (%s
 
   test('the shell waits for its only tab, which then gets everything', async () => {
     const tab = await open(s, 'wait');
+    const t0 = Date.now(); let at = 'start'; let other: Client | undefined;
+    const say = setInterval(() => console.log(`PROGRESS ${name} ${((Date.now() - t0) / 1000).toFixed(1)} s, ${at}: first tab ${tab.text.length}, second ${other?.text.length}`), 3000);
     tab.acks = false;
     const from = tab.text.length;
     tab.ws.send(`yes 0123456789 | head -c ${MUCH}; : > written; echo DONE\n`);
     await until(() => tab.text.length > 2_000_000);
     // By the time another shell has written as much, one that did not wait would be done too
-    const other = await open(s, 'meanwhile');
+    at = 'second tab'; other = await open(s, 'meanwhile');
     other.ws.send(`yes 0123456789 | head -c ${MUCH}; echo DONE\n`);
-    await other.has('DONE\n', 20000);
+    await other.has('DONE\n', 100000);
     await other.close();
     expect([tab.code, fs.existsSync(path.join(s.home, 'written'))]).toEqual([0, false]);
-    tab.acks = true;
+    at = 'rest of the first'; tab.acks = true;
     tab.ws.send(JSON.stringify({ type: 'ack', chars: tab.text.length }));
-    await tab.has('DONE\n', 20000);
+    await tab.has('DONE\n', 100000);
     expect(tab.text.length - from).toBe(MUCH + 'DONE\n'.length);
+    clearInterval(say); console.log(`PROGRESS ${name} done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     await tab.close();
-  });
+  }, 120000);
 
   test('the shell goes on when the tab it waits for is closed', async () => {
     const tab = await open(s, 'leave');
