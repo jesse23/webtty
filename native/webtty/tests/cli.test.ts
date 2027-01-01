@@ -150,7 +150,7 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
       ['stop'],
     ]);
     await stop(pair);
-  }, 30000);
+  }, 90_000);
 
   test('run: the shell, a command, its streams and its exit code', async () => {
     const pair = await both();

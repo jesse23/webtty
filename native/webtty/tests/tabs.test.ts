@@ -97,8 +97,9 @@ describe.skipIf(!ready).each(['node', 'native'] as const)('tabs on one shell (%s
     await Promise.all([a.close(), b.close()]);
   });
 
-  // More than a tab may be behind before it is closed, so the shell has to wait for it
-  const MUCH = 24_000_000;
+  // More than a tab may be behind before it is closed (about 19 million), so the shell has to
+  // wait for it. An Intel Mac of GitHub that has just started may need half a minute for it.
+  const MUCH = 20_000_000;
 
   test('the shell waits for its only tab, which then gets everything', async () => {
     const tab = await open(s, 'wait');
@@ -109,15 +110,15 @@ describe.skipIf(!ready).each(['node', 'native'] as const)('tabs on one shell (%s
     // By the time another shell has written as much, one that did not wait would be done too
     const other = await open(s, 'meanwhile');
     other.ws.send(`yes 0123456789 | head -c ${MUCH}; echo DONE\n`);
-    await other.has('DONE\n', 20000);
+    await other.has('DONE\n', 50000);
     await other.close();
     expect([tab.code, fs.existsSync(path.join(s.home, 'written'))]).toEqual([0, false]);
     tab.acks = true;
     tab.ws.send(JSON.stringify({ type: 'ack', chars: tab.text.length }));
-    await tab.has('DONE\n', 20000);
+    await tab.has('DONE\n', 50000);
     expect(tab.text.length - from).toBe(MUCH + 'DONE\n'.length);
     await tab.close();
-  });
+  }, 120_000);
 
   test('the shell goes on when the tab it waits for is closed', async () => {
     const tab = await open(s, 'leave');
@@ -126,7 +127,7 @@ describe.skipIf(!ready).each(['node', 'native'] as const)('tabs on one shell (%s
     await until(() => tab.text.length > 2_000_000);
     expect(fs.existsSync(path.join(s.home, 'left'))).toBe(false);
     await tab.close();
-    await until(() => fs.existsSync(path.join(s.home, 'left')), 20000);
+    await until(() => fs.existsSync(path.join(s.home, 'left')), 50000);
     expect(fs.existsSync(path.join(s.home, 'left'))).toBe(true);
-  });
+  }, 120_000);
 });

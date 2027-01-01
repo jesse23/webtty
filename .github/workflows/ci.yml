@@ -6,6 +6,10 @@ on:
       - main
       # Where version 3 is made.
       - next
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A draft waits for no Mac: the jobs that need one are skipped, and with them the npm packages,
+# which hold every program, and "all systems". It gets a full run when it is marked as ready.
 
 # A new push ends the checks of the one before.
 concurrency:
@@ -54,11 +58,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Its default Xcode has Apple Clang 21, which knows `#embed`.
-          - systems: darwin-arm64 darwin-x64
-            os: macos-26
-            blood: macos-arm64
-            sha256: 302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
           - systems: linux-x64
             os: ubuntu-24.04
             blood: linux-x86_64
@@ -71,9 +70,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    env:
+    env: &blood
       BLOOD_VERSION: 0.0.30
-    steps:
+    steps: &native-build
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -112,6 +111,24 @@ jobs:
           path: native.tar
           retention-days: 7
 
+  native-build-mac:
+    name: native build (darwin-arm64 darwin-x64)
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      matrix:
+        include:
+          # Its default Xcode has Apple Clang 21, which knows `#embed`.
+          - systems: darwin-arm64 darwin-x64
+            os: macos-26
+            blood: macos-arm64
+            sha256: 302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env: *blood
+    steps: *native-build
+
   # Each program compared with the published webtty 2, and under the end-to-end tests.
   # WEBTTY_NATIVE makes the tests fail, not skip, without the program.
   native:
@@ -121,18 +138,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macOS 15 is the oldest the program runs on.
-          - { system: darwin-arm64, os: macos-15, from: macos-arm64 }
-          - { system: darwin-x64, os: macos-15-intel, from: macos-arm64 }
           - { system: linux-x64, os: ubuntu-24.04, from: linux-x86_64 }
           - { system: linux-arm64, os: ubuntu-24.04-arm, from: linux-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
-    env:
+    env: &native
       WEBTTY_NATIVE: ${{ github.workspace }}/native/webtty/webtty-${{ matrix.system }}
-    steps:
+    steps: &native-test
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -153,6 +167,23 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bun test native/webtty/tests scripts/scroll-bench/session-api.test.ts
+
+  native-mac:
+    name: native (${{ matrix.system }})
+    needs: native-build-mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS 15 is the oldest the program runs on.
+          - { system: darwin-arm64, os: macos-15, from: macos-arm64 }
+          - { system: darwin-x64, os: macos-15-intel, from: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env: *native
+    steps: *native-test
 
   # The Linux program on a distribution without glibc. Only the end-to-end tests: node-pty, which
   # webtty 2 needs, has no build for musl.
@@ -182,7 +213,7 @@ jobs:
   # The npm packages (ADR 082), made from the programs above and not from builds of their own.
   packages:
     name: npm packages
-    needs: native-build
+    needs: [native-build, native-build-mac]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -267,3 +298,12 @@ jobs:
           name: npm-packages
           path: packages
       - run: bun run try:npm packages
+
+  # Green only after a full run in which every job succeeded; skipped in a draft.
+  all-systems:
+    name: all systems
+    needs: [lint, build, test, native, native-mac, native-alpine, install, install-alpine]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "Every job ran and succeeded."
