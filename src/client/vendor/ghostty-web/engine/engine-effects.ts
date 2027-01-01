@@ -5,7 +5,7 @@
 
 import { type InstalledFn, WasmValType } from '../fn-table';
 import type { EngineContext } from './engine-context';
-import type { DesktopNotification, GhosttyTerminalConfig, TerminalEffects } from './engine-types';
+import type { DesktopNotification, GhosttyTerminalConfig, TerminalEffects } from '../../engine/engine-types';
 import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 import type { OfficialLayout } from './official-layout';
 import { isTextMime } from './text-mime';

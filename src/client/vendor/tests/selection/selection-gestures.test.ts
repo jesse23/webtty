@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import type { ScreenRange } from '../../ghostty-web/engine/engine-types';
+import type { ScreenRange } from '../../engine/engine-types';
 import { AUTO_SCROLL_INTERVAL_MS } from '../../ghostty-web/selection/auto-scroll';
 import type { BufferPoint } from '../../ghostty-web/selection/selection-coords';
 import {

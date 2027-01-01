@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2027-01-01
 
 ---
 
@@ -35,18 +35,18 @@ src/client:
     └► app/start-client.ts (composition root)
          └► features/*   ──► connection/, layout/, app/ (context, platform, client-config)
                                    └► vendor/ghostty-web  (the barrel index.ts only)
-                                            └► vendor/ghostty-web/** internals ──► vendor/ghostty-vt (wasm, by URL)
+                                            └► vendor/ghostty-web/** internals ──► vendor/engine, vendor/ghostty-vt (wasm, by URL)
 ```
 
 | Rule | Checked by |
 |---|---|
 | `src/client/**` imports no `node:*` module and nothing from `src/server`, `src/cli` or `src/pty`. It may import **types only** from `src/config` (`import type`, erased from the bundle by `verbatimModuleSyntax`). | `scripts/check-architecture.ts` |
 | `src/server`, `src/cli`, `src/pty`, `src/config` never import `src/client`. `src/cli` never imports `src/server` (it starts it as a process). | same |
-| `src/client/vendor/ghostty-web/**` imports nothing outside itself. | same |
+| `src/client/vendor/ghostty-web/**` imports nothing outside itself but `vendor/engine/`, and `vendor/engine/` nothing but itself. Only `ghostty.ts` imports the binding to the wasm, `ghostty-web/engine/`: the rest of the terminal sees its engine through `vendor/engine/`. | same |
 | App code (`src/client/**` outside `vendor/`) imports vendor code only through `vendor/ghostty-web` (the barrel), never a deep path. Tests may deep-import. | same |
 | `src/client/features/<a>/**` never imports `src/client/features/<b>/**`. Features reach each other only through handles the composition root passes in. | same |
 | `src/client/app/**` (except the composition root `app/start-client.ts`), `connection/**` and `layout/**` never import `src/client/features/**`: they sit below the features, so a feature importing them cannot reach another feature through them. | same |
-| Inside the vendored tree, the parts of a split facade (`engine/`, `core/`, `render/`, `input/`, `selection/`) import narrow interfaces (`engine/engine-types.ts`, `core/host-types.ts`, `render/renderable.ts`) with `import type`, never a facade (`ghostty.ts`, `terminal.ts`, `renderer.ts`, `input-handler.ts`, `selection-manager.ts`), not even as a type, so a part depends on no facade class and no runtime import cycle can form. The facade passes its classes where a part holds them (`OpenedParts<CanvasRenderer, …>`). | same (any import of a facade from a part, and any runtime cycle), plus review |
+| Inside the vendored tree, the parts of a split facade (`engine/`, `core/`, `render/`, `input/`, `selection/`) import narrow interfaces (`vendor/engine/engine-types.ts`, `core/host-types.ts`, `render/renderable.ts`) with `import type`, never a facade (`ghostty.ts`, `terminal.ts`, `renderer.ts`, `input-handler.ts`, `selection-manager.ts`), not even as a type, so a part depends on no facade class and no runtime import cycle can form. The facade passes its classes where a part holds them (`OpenedParts<CanvasRenderer, …>`). | same (any import of a facade from a part, and any runtime cycle), plus review |
 | A file under a `test-support/` folder is never named `*.test.ts`, and no file imports a `*.test.ts` file. | same |
 | Test files (`*.test.ts`) may cross the client/server line (contract tests); the import rules above apply to source files only. | same |
 | The checker counts `.ts` files only, excluding `*.d.ts`; fixtures, the wasm, JSON, Markdown, HTML and CSS are not source. | same |
@@ -182,9 +182,11 @@ src/
     test-support.test.ts        the fakes' self-tests (a test-support/ folder holds no *.test.ts)
     vendor/
       ghostty-vt/               untouched: official wasm, sidecar, signature, LICENSE, PROVENANCE.md
+      engine/                   the interface between the terminal and its engine; see "The vendored layer"
       tests/                    vendor tests, Biome-linted, mirroring ghostty-web/ (engine/, core/, render/, input/, selection/, lifecycle/, links/, addons/)
         support/                wasm.ts (the one WASM path, a cached loadGhostty(), countedGhostty()), fake-canvas.ts, fake-event-target.ts,
                                 engine-harness.ts (engine parts without the facade), terminal-text.ts (row text, cell colours),
+                                hostile-output.ts (sequences that ask for an answer), random-output.ts (output and resizes by seed),
                                 selection-fixture.ts (a SelectionManager on a recording canvas and document),
                                 raster-canvas.ts and renderer-harness.ts (renderers on canvases that record or rasterise),
                                 recording-context.ts (a 2D context that logs the painters' calls, shared by the painter tests),
@@ -227,7 +229,7 @@ ghostty-web/
   providers/            osc8-link-provider.ts  url-regex-provider.ts  open-link.ts (openLinkOnModifier, the one activation rule)
   lifecycle/            disposable-store.ts (DisposableStore, listen, toDisposable) – webtty-original
   engine/               every wasm call; no DOM
-    engine-types.ts  cell-types.ts  wasm-exports.ts  vt-layout.ts  official-layout.ts  key-tables.ts  scratch.ts
+    engine-host.ts  wasm-exports.ts  vt-layout.ts  official-layout.ts  key-tables.ts  scratch.ts
     wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
@@ -240,12 +242,22 @@ ghostty-web/
     mouse-controller.ts  wheel-controller.ts  scrollbar-controller.ts
     terminal-controllers.ts (the controllers above made and wired in one place, the input route)
   render/               renderable.ts  default-theme.ts  device-pixel-ratio.ts  frame-lines.ts  cell-range.ts  row-band.ts
-                        font-metrics.ts  cell-painter.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
+                        font-metrics.ts  cell-painter.ts  cell-shapes.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
                         app-colors.ts (the default colours a program changed, ADR 073)
-  input/                key-types.ts  key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
+  input/                key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
   selection/            selection-coords.ts  selection-gestures.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
+
+Beside it is what the terminal and its engine agree on, types and enums only:
+
+```
+engine/
+  engine-types.ts       TerminalEngine, GhosttyTerminal, KeyEncoder and what they take and return
+  cell-types.ts  key-types.ts
+```
+
+`Ghostty` is the one engine. `terminal.ts`, `core/`, `render/`, `input/` and `selection/` know only the interface, so a new release of libghostty-vt changes `ghostty-web/engine/` and nothing above it.
 
 The wasm stays at `vendor/ghostty-vt/`; `engine/wasm-loader.ts` resolves its default URL as `../../ghostty-vt/ghostty-vt-small.wasm`. The client always passes `/ghostty-vt-small.wasm` explicitly.
 
@@ -318,9 +330,9 @@ Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines includ
 | Files | Aim | Hard limit |
 |---|---|---|
 | App, server, CLI, config, pty, scripts source | ≤ 200 | 300 |
-| Vendored ghostty-web source | ≤ 400 | 600 (facade limits in the tree above) |
+| Vendored source (`ghostty-web/`, `engine/`) | ≤ 400 | 600 (facade limits in the tree above) |
 | `engine/render-state.ts` (the per-cell decode hot path, kept as one unit) | — | 700 |
-| Data tables: `input/key-map.ts`, `input/key-types.ts` (the `Key` enum), `engine/official-layout.ts` | — | exempt, listed with the reason |
+| Data tables: `input/key-map.ts`, `vendor/engine/key-types.ts` (the `Key` enum), `engine/official-layout.ts` | — | exempt, listed with the reason |
 | Test files | ≤ 600 | 800 |
 | Functions | ≤ 60 lines | not checked; hot paths (`decodeRow`, `render`) say why when longer |
 

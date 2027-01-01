@@ -4,7 +4,7 @@
 // Also the two helpers on a GhosttySelection struct the search binding shares.
 
 import type { EngineContext } from './engine-context';
-import type { ScreenCell, ScreenRange } from './engine-types';
+import type { ScreenCell, ScreenRange } from '../../engine/engine-types';
 import type { GridRefSlot, GridRefs } from './grid-refs';
 import type { OfficialLayout } from './official-layout';
 

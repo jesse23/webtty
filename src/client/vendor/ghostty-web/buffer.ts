@@ -3,8 +3,8 @@
 // screens, their lines and cells, over the engine of an IBufferSource. The link providers
 // read links through it, e.g. `term.buffer.active.getLine(y)?.getCell(x)` (ADR 061).
 
-import type { GhosttyCell } from './engine/cell-types';
-import type { GhosttyTerminal } from './engine/engine-types';
+import type { GhosttyCell } from '../engine/cell-types';
+import type { GhosttyTerminal } from '../engine/engine-types';
 import type { IBuffer, IBufferCell, IBufferLine, IBufferNamespace } from './interfaces';
 
 /** The engine calls the buffer API reads: the screen in use, the cursor and the lines. */

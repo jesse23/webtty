@@ -3,7 +3,7 @@
 // change made after construction (xterm.js lets options change at runtime), and the
 // engine config built from the options (ADR 061).
 
-import type { GhosttyTerminalConfig } from '../engine/engine-types';
+import type { GhosttyTerminalConfig } from '../../engine/engine-types';
 import type { ITerminalOptions } from '../interfaces';
 import type { RendererOptions } from '../render/renderable';
 

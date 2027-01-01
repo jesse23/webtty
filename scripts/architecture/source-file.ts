@@ -22,6 +22,7 @@ export type RuleId =
   | 'vendor-deep'
   | 'feature-feature'
   | 'below-feature'
+  | 'binding-import'
   | 'facade-import'
   | 'cycle'
   | 'kebab-case'
@@ -43,8 +44,10 @@ export interface Violation {
   lines?: number;
 }
 
-/** The vendored ghostty-web root, the one layer with its own size limits and import rule. */
+/** The vendored ghostty-web root, with its own size limits and import rule. */
 export const VENDOR_ROOT = 'src/client/vendor/ghostty-web/';
+/** The terminal's interface to its engine, which imports nothing else. */
+export const ENGINE_ROOT = 'src/client/vendor/engine/';
 /** The vendored layer's public barrel, the only vendor path app code may import. */
 export const VENDOR_BARREL = `${VENDOR_ROOT}index.ts`;
 
@@ -54,6 +57,7 @@ export type Layer =
 
 const LAYER_PREFIXES: [string, Layer][] = [
   [VENDOR_ROOT, 'vendor'],
+  [ENGINE_ROOT, 'vendor'],
   ['src/client/', 'client'],
   ['src/server/', 'server'],
   ['src/cli/', 'cli'],

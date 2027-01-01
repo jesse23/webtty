@@ -4,8 +4,9 @@
 // rest of the layer imports from here (ADR 041, ADR 042, ADR 047, ADR 061). Every wasm
 // call is in engine/.
 
-import { CellFlags, DirtyState, type GhosttyCell, type RenderStateCursor } from './engine/cell-types';
-import type { EngineHost, GhosttyTerminalConfig, KeyEncoder } from './engine/engine-types';
+import { CellFlags, DirtyState, type GhosttyCell, type RenderStateCursor } from '../engine/cell-types';
+import type { GhosttyTerminalConfig, KeyEncoder, TerminalEngine } from '../engine/engine-types';
+import type { EngineHost } from './engine/engine-host';
 import { OfficialKeyEncoder } from './engine/key-encoder-binding';
 import {
   OFFICIAL_ENCODER_OPTION_NAMES,
@@ -18,7 +19,7 @@ import { readVtLayout } from './engine/vt-layout';
 import type { OfficialWasmExports } from './engine/wasm-exports';
 import { loadWasmExports } from './engine/wasm-loader';
 import { FnTable } from './fn-table';
-import { Key, KeyAction, KeyEncoderOption } from './input/key-types';
+import { Key, KeyAction, KeyEncoderOption } from '../engine/key-types';
 
 // Re-export types for convenience
 export {
@@ -30,7 +31,7 @@ export {
   OfficialTerminal,
   type RenderStateCursor,
 };
-// The engine's interfaces and pure helpers live in engine/ (ADR 061); this file keeps
+// The engine's interfaces live in ../engine/, its pure helpers in engine/ (ADR 061); this file keeps
 // exporting them so its importers do not change.
 export type {
   DesktopNotification,
@@ -43,7 +44,8 @@ export type {
   ScreenRange,
   SearchState,
   TerminalEffects,
-} from './engine/engine-types';
+  TerminalEngine,
+} from '../engine/engine-types';
 export { scanCursorBlink } from './engine/cursor-blink';
 export { isTextMime } from './engine/text-mime';
 
@@ -51,7 +53,7 @@ export { isTextMime } from './engine/text-mime';
  * A loaded libghostty-vt wasm instance (ADR 041, ADR 042): creates terminals and
  * key encoders.
  */
-export class Ghostty implements EngineHost {
+export class Ghostty implements EngineHost, TerminalEngine {
   /** @internal The wasm exports; only engine/ calls them. */
   readonly ex: OfficialWasmExports;
   /** @internal */

@@ -98,7 +98,7 @@ export interface Written {
 }
 
 /**
- * A COLS × ROWS terminal with 40 lines of colours, backgrounds, a wide character,
+ * A COLS × ROWS terminal with 40 lines of colours, backgrounds, a wide character, shapes,
  * combining marks and descenders that overflow into the rows above and below, OSC 8 links,
  * and the cursor mid-screen, so a scroll moves it onto another row in view.
  */
@@ -110,7 +110,7 @@ export async function writtenTerminal(): Promise<Written> {
       i % 3 === 0
         ? `\x1b[3${i % 8}mline ${i} é g\x1b[0m\r\n`
         : i % 3 === 1
-          ? `\x1b[4${i % 8}m bg ${i} \x1b[0m 中 g\r\n`
+          ? `\x1b[4${i % 8}m bg ${i} \x1b[0m 中 g \ue0b6█▒\ue0b0\r\n`
           : `plain ${i} á\r\n`,
     );
     // OSC 8 links, two lines each

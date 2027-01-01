@@ -2,7 +2,7 @@
 // Terminal's event emitters (object): one per xterm-style `onX` event, disposed together
 // when the terminal is (ADR 061).
 
-import type { DesktopNotification, SearchState } from '../engine/engine-types';
+import type { DesktopNotification, SearchState } from '../../engine/engine-types';
 import { EventEmitter } from '../event-emitter';
 
 /** The emitters behind Terminal's `onX` events; the terminal and its controllers fire them. */

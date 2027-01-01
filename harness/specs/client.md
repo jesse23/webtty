@@ -55,6 +55,7 @@ src/client/
                           terminal.ts, renderer.ts, input-handler.ts, selection-manager.ts and ghostty.ts are
                           facades over their parts in core/, render/, input/, selection/ and engine/ (ADR 061);
                           fn-table.ts is the function-table trampoline borrowed from ghostty-vt-js (LICENSE.ghostty-vt-js)
+    engine/            ← the interface between the terminal and its engine: the engine, its cells and keys
     ghostty-vt/        ← official ghostty-vt-small.wasm (stable release 1.1.0, ReleaseSmall) + .minisig + sidecar
                           (version, commit, URL, size, sha256, signature, key, licence), Ghostty LICENSE, PROVENANCE.md;
                           checked offline by vendor/tests/ghostty-vt.test.ts (size, sha256, minisign signature)
@@ -64,7 +65,7 @@ src/client/
 scripts/update-ghostty-vt.ts ← --version fetches and verifies a new pin, --check looks for a newer release; --verify re-checks offline
 ```
 
-The vendored TS is excluded from Biome so Coder's lines are not reformatted and webtty's edits stay readable as diffs, and is type-checked with the rest of `src/`. webtty's edits to it are tracked in git and listed in its `PROVENANCE.md`. `vendor/ghostty-vt/` is excluded from Biome too, since the update script writes its sidecar; nothing in it is edited.
+The TypeScript in `ghostty-web/` is excluded from Biome so Coder's lines are not reformatted and webtty's edits stay readable as diffs, and is type-checked with the rest of `src/`. webtty's edits to it are tracked in git and listed in its `PROVENANCE.md`. `vendor/ghostty-vt/` is excluded from Biome too, since the update script writes its sidecar; nothing in it is edited.
 
 ## Page
 
@@ -415,7 +416,7 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Kitty Unicode placeholders | Images shown where the text has U+10EEEE cells, so they follow it through scrolling, erasing and tmux redraws; the cells are blank while their image is missing | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
 | Tighter fit | Grid sized by the vendored `FitAddon` from the full container, with no scrollbar reserve, shrinking the strip at the edges to under one cell; what is left over is handled by the padding and edge-extension rows below | [ADR 033](../adrs/033.client.padding-fit.md), [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
 | Configurable padding | Top-level `padding` (px, default `0`) reserves space around the canvas on all sides; the grid is fitted to what remains; the top and left gap is exactly `padding` and the leftover goes to the right and bottom; optional `theme.padding` colours the space `padding` adds (default: the terminal's background) but not the leftover | [ADR 034](../adrs/034.client.padding-config.md), [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
-| Edge extension | The leftover strip at the right and bottom takes the edge cells' own background, by repainting the canvas' last pixel row and column across it; always on, no setting | [ADR 035](../adrs/035.client.edge-extend.md) | ✅ |
+| Edge extension | The leftover strip at the right and bottom takes the edge cells' own background, by repainting the canvas' last pixel row and column across it, except under a last row with Powerline symbols; always on, no setting | [ADR 035](../adrs/035.client.edge-extend.md) | ✅ |
 | Theme key mapping | The config's `purple`, `brightPurple` and `selection` are translated to the terminal's `magenta`, `brightMagenta` and `selectionBackground`, which were previously ignored; `selectionForeground` is new and defaults to `background` when `selection` is set | [ADR 036](../adrs/036.client.theme-key-mapping.md) | ✅ |
 | Program colours | The canvas, cursor, padding and IME overlay follow the default colours a program sets (OSC 10/11/12, reverse screen), not only the cells; a configured `theme.padding` stays. RIS, a terminal reset and a reconnect bring the configured colours back | [ADR 073](../adrs/073.client.app-colours.md) | ✅ |
 | Light and dark themes | The theme follows the browser's colour scheme live, or a fixed one, without a reload; `CSI ? 996 n` is answered and mode 2031 reports a change | [ADR 078](../adrs/078.client.light-and-dark-themes.md) | ✅ |

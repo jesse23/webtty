@@ -1,0 +1,53 @@
+[1m[7m%[27m[1m[0m                                                                                                                        ]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004hlls -l src[?2004l
+]133;Ctotal 16
+-rw-r--r--  1 me     staff  169 Jan  1 08:48 main.c
+-rw-r--r--  1 me     staff   29 Jan  1 08:48 map.c
+[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;0]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004hccat README.md[1m [0m[0m [?2004l
+]133;CRow 0 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 1 of the notes, with some words.
+Line 2 of the notes, with some words.
+Line 3 of the notes, with some words.
+Row 4 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 5 of the notes, with some words.
+Line 6 of the notes, with some words.
+Line 7 of the notes, with some words.
+Row 8 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 9 of the notes, with some words.
+Line 10 of the notes, with some words.
+Line 11 of the notes, with some words.
+Row 12 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 13 of the notes, with some words.
+Line 14 of the notes, with some words.
+Line 15 of the notes, with some words.
+Row 16 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 17 of the notes, with some words.
+Line 18 of the notes, with some words.
+Line 19 of the notes, with some words.
+Row 20 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 21 of the notes, with some words.
+Line 22 of the notes, with some words.
+Line 23 of the notes, with some words.
+Row 24 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 25 of the notes, with some words.
+Line 26 of the notes, with some words.
+Line 27 of the notes, with some words.
+Row 28 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 29 of the notes, with some words.
+Line 30 of the notes, with some words.
+Line 31 of the notes, with some words.
+Row 32 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 33 of the notes, with some words.
+Line 34 of the notes, with some words.
+Line 35 of the notes, with some words.
+Row 36 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.
+Line 37 of the notes, with some words.
+Line 38 of the notes, with some words.
+Line 39 of the notes, with some words.
+[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;0]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004hlls src[1m/[0m[0m/ma[9D         [9Deecho "one[?2004l
+[0m[27m[24m[Jdquote> [K[?2004httwo"[?2004l
+]133;Cone
+two
+[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;0]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004h[H[2J[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110Dpprintf "%s\n" "a long line that is typed at the prompt and goes on for so long that it has to wrap onto the[K[1Cnex [Ktt row of the window, twice or so, to be sure"[A[36D[1B[36C[?2004l
+]133;Ca long line that is typed at the prompt and goes on for so long that it has to wrap onto the next row of the window, twice or so, to be sure
+[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;0]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004hprintf "%s\n" "a long line that is typed at the prompt and goes on for so long that it has to wrap onto the next row of the window, twice or so, to be sure"[K[A[36D[K[108C[32mok[39m[1B[K[A[9Ccclear[?2004l[1B]133;C[3J[H[2J[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;0]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004hffalse[?2004l
+]133;C[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;1]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004h

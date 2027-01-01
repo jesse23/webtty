@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 // every file the "Moves and splits" table moved code to still exists.
 
 const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ghostty-web');
+/** The interface to the engine, moved out of ghostty-web/, so PROVENANCE.md covers it too. */
+const ENGINE_DIR = path.join(WEB_DIR, '../engine');
 const PROVENANCE = fs.readFileSync(path.join(WEB_DIR, 'PROVENANCE.md'), 'utf8');
 
 const DERIVED =
@@ -15,7 +17,7 @@ const DERIVED =
 const ORIGINAL = /^\/\/ webtty \(ADR \d{3}(, ADR \d{3})*\), not from upstream\.$/;
 
 /** Every vendored `.ts` file, as a path relative to ghostty-web/. */
-function sourceFiles(dir = WEB_DIR): string[] {
+function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(full);
@@ -38,12 +40,13 @@ function listedInSection(heading: string): string[] {
     .map((m) => m[1] ?? '');
 }
 
-const files = sourceFiles();
+const files = [...sourceFiles(WEB_DIR), ...sourceFiles(ENGINE_DIR)];
 
 describe('vendored provenance', () => {
   test('finds the vendored sources', () => {
     expect(files).toContain('terminal.ts');
     expect(files).toContain('engine/official-terminal.ts');
+    expect(files).toContain('../engine/engine-types.ts');
   });
 
   test.each(files)('%s starts with its origin header', (file) => {

@@ -3,7 +3,7 @@
 // frame never copies and parses the whole viewport per row, and the line and grapheme
 // lookup a canvas row shows, from the scrollback or the screen.
 
-import type { GhosttyCell } from '../engine/cell-types';
+import type { GhosttyCell } from '../../engine/cell-types';
 import type { GraphemeLookup, IRenderable, IScrollbackProvider, RowContent } from './renderable';
 
 /**

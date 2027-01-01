@@ -4,7 +4,7 @@
 // matches are read into a wasm buffer grown as needed.
 
 import type { EngineContext } from './engine-context';
-import type { ScreenRange, SearchState } from './engine-types';
+import type { ScreenRange, SearchState } from '../../engine/engine-types';
 import type { GridRefs } from './grid-refs';
 import type { OfficialLayout } from './official-layout';
 import { clearSelectionStruct, selectionRange } from './selection-binding';

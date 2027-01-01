@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
+import { Key, KeyAction, type KeyEvent, Mods } from '../../engine/key-types';
 import type { Ghostty } from '../../ghostty-web/ghostty';
-import { Key, KeyAction, type KeyEvent, Mods } from '../../ghostty-web/input/key-types';
 import {
   InputHandler,
   type InputHandlerOptions,

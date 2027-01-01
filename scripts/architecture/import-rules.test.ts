@@ -19,6 +19,8 @@ const TREE = [
   file('src/client/vendor/ghostty-web/terminal.ts'),
   file('src/client/vendor/ghostty-web/renderer.ts'),
   file('src/client/vendor/ghostty-web/core/host-types.ts'),
+  file('src/client/vendor/engine/engine-types.ts'),
+  file('src/client/vendor/ghostty-web/engine/scratch.ts'),
   file('src/client/features/find/find-bar.ts'),
   file('src/helpers.test.ts'),
 ];
@@ -115,6 +117,36 @@ describe('checkImports', () => {
       'vendor imports itself',
       'src/client/vendor/ghostty-web/a.ts',
       "import { Glide } from './glide';",
+      [],
+    ],
+    [
+      'ghostty-web imports the interface to its engine',
+      'src/client/vendor/ghostty-web/core/a.ts',
+      "import type { T } from '../../engine/engine-types';",
+      [],
+    ],
+    [
+      'the interface to the engine imports the terminal',
+      'src/client/vendor/engine/a.ts',
+      "import { Glide } from '../ghostty-web/glide';",
+      ['vendor-outside'],
+    ],
+    [
+      'deep import of the interface to the engine',
+      'src/client/a.ts',
+      "import type { T } from './vendor/engine/engine-types';",
+      ['vendor-deep'],
+    ],
+    [
+      'the terminal imports the binding to the wasm',
+      'src/client/vendor/ghostty-web/core/a.ts',
+      "import { Scratch } from '../engine/scratch';",
+      ['binding-import'],
+    ],
+    [
+      'the engine facade imports the binding to the wasm',
+      'src/client/vendor/ghostty-web/ghostty.ts',
+      "import { Scratch } from './engine/scratch';",
       [],
     ],
     [

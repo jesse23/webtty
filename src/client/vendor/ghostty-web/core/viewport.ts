@@ -3,7 +3,7 @@
 // only within the scrollback, each move announced and the scrollbar shown (ADR 061), and
 // kept on its text across output with Ghostty's viewport pin (ADR 066).
 
-import type { GhosttyTerminal } from '../engine/engine-types';
+import type { GhosttyTerminal } from '../../engine/engine-types';
 import type { ViewportHost } from './host-types';
 
 /** The engine calls that keep a view on its text across a write (ADR 066). */

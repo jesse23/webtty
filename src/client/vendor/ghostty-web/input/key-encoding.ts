@@ -3,9 +3,9 @@
 // key table and Ghostty's key encoder; the InputHandler decides when to call it (ADR 047,
 // ADR 061).
 
-import type { KeyEncoder } from '../engine/engine-types';
+import type { KeyEncoder } from '../../engine/engine-types';
 import { KEY_MAP } from './key-map';
-import { Key, KeyAction, KeyEncoderOption, Mods } from './key-types';
+import { Key, KeyAction, KeyEncoderOption, Mods } from '../../engine/key-types';
 
 /** The parts of a keydown the encoding reads, so tests pass plain objects. */
 export type KeyEventFields = Pick<

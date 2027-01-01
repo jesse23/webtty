@@ -7,7 +7,7 @@ import type {
   DesktopNotification,
   GhosttyTerminal,
   SearchState,
-} from '../engine/engine-types';
+} from '../../engine/engine-types';
 import type { MouseEventReport } from '../input/mouse-report';
 import type { ILink } from '../link-types';
 import type { RightClickBehavior } from '../mouse-route';
