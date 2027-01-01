@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../test-support/manual-clock';
 import type { Terminal } from '../vendor/ghostty-web';
-import { loadGhostty } from '../vendor/tests/support/wasm';
+import { loadEngine } from '../vendor/tests/support/wasm';
 import { ConptyResize, MAX_MISSED, MAX_WAITS, REPAINT_WAIT_MS } from './conpty-resize';
 
 /** The resize over a terminal, a link and an output that log into one `log`, after its first fit. */
@@ -276,7 +276,7 @@ describe('ConptyResize', () => {
 
   test('a long line that starts in the scrollback stays whole when the width changes', async () => {
     const long = Array.from({ length: 50 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
-    const engine = (await loadGhostty()).createTerminal(20, 4, { resizePullScrollback: false });
+    const engine = (await loadEngine()).createTerminal(20, 4, { resizePullScrollback: false });
     const term = {
       cols: 20,
       rows: 4,

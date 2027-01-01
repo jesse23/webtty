@@ -4,8 +4,8 @@
 // input/key-encoding.ts, the DOM key table lookup.
 
 import type { KeyEncoderOption, KeyEvent } from '../../engine/key-types';
-import type { KeyEncoder } from '../../engine/engine-types';
 import type { EngineHost } from './engine-host';
+import type { KeyEncoder } from '../../engine/engine-types';
 import type { OfficialWasmExports } from './wasm-exports';
 
 /**

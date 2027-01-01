@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Key, KeyAction, KeyEncoderOption, Mods } from '../../engine/key-types';
-import type { Ghostty } from '../../ghostty-web/ghostty';
-import { loadGhostty } from '../support/wasm';
+import type { TerminalEngine } from '../../ghostty-web/ghostty';
+import { loadEngine } from '../support/wasm';
 
 // The wasm key encoder (ADR 042, ADR 061), made by the Ghostty factory.
 
-let vt: Ghostty;
+let vt: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
+  vt = await loadEngine();
 });
 
 describe('official engine: key encoder', () => {

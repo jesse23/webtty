@@ -1,22 +1,24 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { CellFlags, DirtyState } from '../../engine/cell-types';
 import { RenderState } from '../../ghostty-web/engine/render-state';
-import type { Ghostty, GhosttyTerminal, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { freeContext, renderContext, writeVt } from '../support/engine-harness';
 import { BG, BLUE, bgRgb, FG, RED, rgb, rowText, THEME } from '../support/terminal-text';
-import { countedGhostty, loadGhostty } from '../support/wasm';
+import { countedGhostty, loadEngine, loadGhostty } from '../support/wasm';
 
 // The render-state binding (ADR 042, ADR 061): cells decoded from Ghostty's render state,
 // the dirty rows, and the once-per-generation refresh, through the facade and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('render state: cells', () => {

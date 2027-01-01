@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { Ghostty } from '../../ghostty-web/ghostty';
+import type { TerminalEngine } from '../../ghostty-web/ghostty';
 import { AppColors } from '../../ghostty-web/render/app-colors';
 import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
 import type { IRenderable, PaintSettings } from '../../ghostty-web/render/renderable';
 import type { RendererOptions } from '../../ghostty-web/renderer';
 import { COLS, ROWS, rasterRenderer, scrollbackOf } from '../support/renderer-harness';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The default colours an app changes (ADR 073), in the theme the painters share and in the
 // pixels a renderer leaves, over the real wasm.
@@ -83,9 +83,9 @@ describe('AppColors', () => {
 });
 
 describe('the canvas follows the app colours', () => {
-  let ghostty: Ghostty;
+  let ghostty: TerminalEngine;
   beforeAll(async () => {
-    ghostty = await loadGhostty();
+    ghostty = await loadEngine();
   });
 
   const THEME = { background: '#1f2021', foreground: '#cccccc', cursor: '#fefefe' };

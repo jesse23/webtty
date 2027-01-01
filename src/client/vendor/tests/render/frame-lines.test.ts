@@ -8,7 +8,7 @@ import {
   scrollbackGraphemes,
 } from '../../ghostty-web/render/frame-lines';
 import type { IRenderable } from '../../ghostty-web/render/renderable';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // One frame's row reader: one viewport read, rows served as slices of it.
 
@@ -70,7 +70,7 @@ describe('frameLines', () => {
   });
 
   test('serves the same rows as getLine from a real terminal', async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const term = ghostty.createTerminal(20, 5);
     term.write('\x1b[31mred\x1b[0m \x1b[1;44mbold\x1b[0m\r\n中文 ✓\r\n\x1b[7mrev\x1b[0m');
     term.update();

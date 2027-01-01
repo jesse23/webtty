@@ -331,8 +331,8 @@ export interface GhosttyTerminal {
 }
 
 /**
- * A loaded engine, which makes terminals and key encoders. `Ghostty` is the one there is; the
- * code above it takes this interface, so that it never depends on the wasm. (webtty)
+ * A loaded engine, which makes terminals and key encoders: `Ghostty` on libghostty-vt or
+ * `Blood` on Blood's pkg/vt. (webtty, ADR 079)
  */
 export interface TerminalEngine {
   createTerminal(cols?: number, rows?: number, config?: GhosttyTerminalConfig): GhosttyTerminal;

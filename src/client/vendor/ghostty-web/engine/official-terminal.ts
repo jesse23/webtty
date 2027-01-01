@@ -37,7 +37,7 @@ import {
 import type { OfficialLayout } from './official-layout';
 import { type PasteFocusSlot, PasteFocusBinding, pasteFocusSlots } from './paste-focus-binding';
 import { RenderState, type RenderStateSlot, renderStateSlots } from './render-state';
-import { copyRow, graphemeOf } from './row-ref';
+import { copyRow, graphemeOf } from '../../engine/row-ref';
 import { ScrollbackPages } from './scrollback-pages';
 import { type SearchSlot, SearchBinding, searchSlots } from './search-binding';
 import { type SelectionSlot, SelectionBinding, selectionSlots } from './selection-binding';

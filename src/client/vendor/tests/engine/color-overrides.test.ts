@@ -1,13 +1,17 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { Ghostty, GhosttyTerminal, GhosttyTerminalConfig } from '../../ghostty-web/ghostty';
-import { loadGhostty } from '../support/wasm';
+import type {
+  GhosttyTerminal,
+  GhosttyTerminalConfig,
+  TerminalEngine,
+} from '../../ghostty-web/ghostty';
+import { loadEngine } from '../support/wasm';
 
 // The default colours an app changes (ADR 073), read from the real wasm's render state:
 // OSC 10/11/12 and their resets, reverse screen, RIS and the alternate screen.
 
-let ghostty: Ghostty;
+let ghostty: TerminalEngine;
 beforeAll(async () => {
-  ghostty = await loadGhostty();
+  ghostty = await loadEngine();
 });
 
 const CONFIG = { fgColor: 0xcccccc, bgColor: 0x1f2021, cursorColor: 0xffffff };

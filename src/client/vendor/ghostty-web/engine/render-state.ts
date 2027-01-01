@@ -14,7 +14,7 @@ import {
 import type { EngineContext } from './engine-context';
 import type { EngineColors } from '../../engine/engine-types';
 import type { OfficialLayout } from './official-layout';
-import { blankCell, blankCells, type RowRef, setRgb } from './row-ref';
+import { blankCell, blankCells, type RowRef, setRgb } from '../../engine/row-ref';
 import { type BitField, readBits } from './vt-layout';
 
 interface DecodedStyle {

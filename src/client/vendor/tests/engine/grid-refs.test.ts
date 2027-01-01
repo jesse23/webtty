@@ -1,21 +1,23 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { GridRefs, gridRefSlots } from '../../ghostty-web/engine/grid-refs';
-import type { Ghostty, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine, loadGhostty } from '../support/wasm';
 
 // Cells read through Ghostty grid refs (ADR 042, ADR 061): OSC 8 hyperlink URIs on screen
 // and in scrollback, wrap flags, and the cell lookups the selection and search use.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: hyperlinks (ADR 042)', () => {

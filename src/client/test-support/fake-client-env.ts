@@ -93,8 +93,8 @@ export function fakeClientEnv(options: FakeClientEnvOptions = {}): FakeClientEnv
     clearTimeout: clock.clearTimeout,
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
-    loadEngine: async (engineUrl) => {
-      engines.push(engineUrl);
+    loadEngine: async (engine) => {
+      engines.push(engine.url);
       // The fake terminal never reaches the engine; the options only carry it.
       return {} as Ghostty;
     },

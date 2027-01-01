@@ -1,6 +1,6 @@
 # SPEC: Client
 
-**Last Updated:** 2026-12-30
+**Last Updated:** 2027-01-01
 
 ---
 
@@ -20,14 +20,17 @@ The client has one surface: a full-viewport terminal view, one session per tab.
 dist/
   client.html          ← static HTML shell; served at GET /s/:id
   client-browser.js    ← compiled from src/client/index.ts, with the vendored ghostty-web TS bundled in
+  client-blood.js      ← the Blood engine's TS, imported by client-browser.js with ?vt=blood only (ADR 079)
   client.css           ← copied from src/client/index.css
   ghostty-vt-small.wasm ← official libghostty-vt (ReleaseSmall), copied from src/client/vendor/ghostty-vt/
                           only if it matches its sidecar's size and sha256; served at GET /ghostty-vt-small.wasm
+  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper, copied from src/client/vendor/blood/ if it
+                          matches its sidecar; served at GET /dist/blood-vt.wasm, loaded with ?vt=blood only (ADR 079)
   THIRD_PARTY_LICENSES ← MIT notices for Coder's ghostty-web TS, Ghostty's libghostty-vt and ghostty-vt-js,
                           from src/client/vendor/ghostty-web/ and src/client/vendor/ghostty-vt/
 ```
 
-`client.html` loads only `client-browser.js`. The npm `ghostty-web.js` build inlined the wasm as a base64 `data:` URL. The vendored TS is bundled without inlining, so the client fetches the wasm on every page load through an explicit `Ghostty.load('/ghostty-vt-small.wasm')`, and the page depends on the server serving that route as `application/wasm`. It is Ghostty's official libghostty-vt wasm, the only engine ([ADR 042](../adrs/042.client.official-vt-engine.md), [ADR 047](../adrs/047.client.official-engine-only.md)). The server resolves it from `dist/` (npm install) or the vendored path (local dev); nothing comes from `node_modules` ([ADR 041](../adrs/041.client.libghostty-vt.md)). `GET /ghostty-vt.wasm`, the Coder engine's wasm until ADR 047, returns 404, and `?engine=` in a page URL is ignored.
+`client.html` loads only `client-browser.js`. The npm `ghostty-web.js` build inlined the wasm as a base64 `data:` URL. The vendored TS is bundled without inlining, so the client fetches the wasm on every page load through an explicit `Ghostty.load('/ghostty-vt-small.wasm')`, and the page depends on the server serving that route as `application/wasm`. It is Ghostty's official libghostty-vt wasm, the default engine; `?vt=blood` loads `/dist/client-blood.js` and `/dist/blood-vt.wasm` instead ([ADR 079](../adrs/079.client.blood-vt-engine.md)) ([ADR 042](../adrs/042.client.official-vt-engine.md), [ADR 047](../adrs/047.client.official-engine-only.md)). The server resolves it from `dist/` (npm install) or the vendored path (local dev); nothing comes from `node_modules` ([ADR 041](../adrs/041.client.libghostty-vt.md)). `GET /ghostty-vt.wasm`, the Coder engine's wasm until ADR 047, returns 404, and `?engine=` in a page URL is ignored.
 
 ## Source layout
 
@@ -51,7 +54,7 @@ src/client/
   vendor/
     ghostty-web/       ← derived from coder/ghostty-web lib/ at 1858a59 and heavily modified by webtty, MIT LICENSE,
                           PROVENANCE.md (upstream pin, local changes, moves and splits);
-                          engine/ holds every wasm call, the binding to the official wasm (ADR 042, ADR 047);
+                          engine/ holds every call of its wasm, the binding to the official one (ADR 042, ADR 047);
                           terminal.ts, renderer.ts, input-handler.ts, selection-manager.ts and ghostty.ts are
                           facades over their parts in core/, render/, input/, selection/ and engine/ (ADR 061);
                           fn-table.ts is the function-table trampoline borrowed from ghostty-vt-js (LICENSE.ghostty-vt-js)
@@ -59,6 +62,10 @@ src/client/
     ghostty-vt/        ← official ghostty-vt-small.wasm (stable release 1.1.0, ReleaseSmall) + .minisig + sidecar
                           (version, commit, URL, size, sha256, signature, key, licence), Ghostty LICENSE, PROVENANCE.md;
                           checked offline by vendor/tests/ghostty-vt.test.ts (size, sha256, minisign signature)
+    engine/            ← what both engines use: the engine interface, the cells and keys it speaks of (ADR 079)
+    blood/             ← the Blood engine: its TypeScript, blood-vt.wasm (Blood's pkg/vt, built by
+                          scripts/build-blood-vt.ts) + sidecar, the wrapper/ it is built with,
+                          Blood's licences, PROVENANCE.md (ADR 079)
     tests/             ← the vendored layer's tests (Biome-linted); support/wasm.ts is the one wasm path and
                           compiles it once; fixtures/ holds PTY captures replayed in 1-byte and 512-byte writes
                           by vendor/tests/engine/official-replay.test.ts
@@ -423,3 +430,4 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Output keeps a scrolled view | On the normal screen, output no longer pulls a scrolled-back view to the bottom (coder/ghostty-web's rule): before each write Ghostty's viewport is pinned on the view's top row, and after it the view goes where the pin went, so the same text stays in view through new lines, through the pages Ghostty prunes at the scrollback limit and through a cleared scrollback; the smooth-scroll glide moves with it for every input device. A key or a paste still scrolls to the bottom, as Ghostty's `scroll-to-bottom = keystroke, no-output`. A view less than a line back (a smooth scroll's sub-line offset) is a scrolled view too and stays on its text. A redraw in place repaints only the rows it changed in view. Ends the flicker when scrolling back through an app that redraws while it works | [ADR 066](../adrs/066.client.output-keeps-scrolled-view.md) | ✅ |
 | Synchronized output | While the app sends a synchronized update (DEC mode 2026), the terminal, the echo of typed input and the kitty overlay do not paint, so an app that redraws the whole screen across several WebSocket messages is never shown half drawn. As in Ghostty, every `CSI ? 2026 h` restarts a one-second timer, and when it runs out the mode is turned off, so an app that never ends an update cannot freeze the view. After a held frame, an update is painted as it ends, before the next one begins, so an app sending updates back to back (Claude Code scrolled hard) is not starved of paints | [ADR 067](../adrs/067.client.synchronized-output.md) | ✅ |
 | Stable libghostty-vt | The terminal engine is libghostty-vt's stable release 1.1.0, with its fixes for memory errors, resizing and wrapped lines, instead of a development build; on Windows a resize no longer loses lines; a weekly check opens an issue when a newer one is out | [ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md) | ✅ |
+| Blood engine (opt-in) | `?vt=blood` in the page's address runs the tab on Blood's `pkg/vt` instead of libghostty-vt, and loads only that engine's code and wasm: keys, mouse, search, selection, clipboard, links and images included. Ghostty stays the default. Indic text is laid out differently | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |

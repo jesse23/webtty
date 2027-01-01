@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Ghostty, GhosttyTerminal } from '../../ghostty-web/ghostty';
+import type { GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { randomSteps } from '../support/random-output';
-import { FIXTURES_DIR, loadGhostty } from '../support/wasm';
+import { FIXTURES_DIR, loadEngine } from '../support/wasm';
 
 // The official engine (ADR 042, ADR 047) replaying the same input two ways, cell
 // for cell. A terminal that was scrolled, paged and cached while the input arrived
@@ -23,10 +23,10 @@ const COLS = 120;
 const ROWS = 40;
 const THEME = { fgColor: 0xd4d4d4, bgColor: 0x1e1e1e };
 
-let vt: Ghostty;
+let vt: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
+  vt = await loadEngine();
 });
 
 interface Cell {

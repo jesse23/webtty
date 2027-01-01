@@ -1,22 +1,24 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { EngineEffects, effectsSlots } from '../../ghostty-web/engine/engine-effects';
-import type { Ghostty, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, trackedHost, writeVt } from '../support/engine-harness';
 import { rowText, THEME } from '../support/terminal-text';
-import { loadGhostty, wrappedGhostty } from '../support/wasm';
+import { loadEngine, loadGhostty, TEST_ENGINE, wrappedGhostty } from '../support/wasm';
 
 // What the engine reports back from the wasm callbacks (ADR 042, ADR 052, ADR 056, ADR 061):
 // the title, the bell, replies through WRITE_PTY, clipboard writes and desktop
 // notifications, through OfficialTerminal and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: effects and replies', () => {
@@ -213,7 +215,9 @@ describe('official engine: desktop notifications (ADR 056)', () => {
   });
 
   test('an OSC 9 that only looks like ConEmu is a notification, as in Ghostty', () => {
-    expect(notified('\x1b]9;4\x07')).toEqual([{ title: '', body: '4' }]);
+    // pkg/vt takes a lone number for ConEmu's (ADR 079)
+    const four = TEST_ENGINE === 'blood' ? [] : [{ title: '', body: '4' }];
+    expect(notified('\x1b]9;4\x07')).toEqual(four);
     expect(notified('\x1b]9;42 tests passed\x07')).toEqual([
       { title: '', body: '42 tests passed' },
     ]);

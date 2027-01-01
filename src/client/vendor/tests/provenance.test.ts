@@ -8,8 +8,10 @@ import { fileURLToPath } from 'node:url';
 // every file the "Moves and splits" table moved code to still exists.
 
 const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ghostty-web');
-/** The interface to the engine, moved out of ghostty-web/, so PROVENANCE.md covers it too. */
+/** What both engines use, most of it out of ghostty-web/, so PROVENANCE.md covers it too. */
 const ENGINE_DIR = path.join(WEB_DIR, '../engine');
+/** The other engine, all of it webtty's own (ADR 079). */
+const BLOOD_DIR = path.join(WEB_DIR, '../blood');
 const PROVENANCE = fs.readFileSync(path.join(WEB_DIR, 'PROVENANCE.md'), 'utf8');
 
 const DERIVED =
@@ -58,6 +60,10 @@ describe('vendored provenance', () => {
       return;
     }
     expect(DERIVED.test(line) || ORIGINAL.test(line)).toBe(true);
+  });
+
+  test.each(sourceFiles(BLOOD_DIR))('%s is not from upstream', (file) => {
+    expect(firstLine(file)).toMatch(ORIGINAL);
   });
 
   test('PROVENANCE.md lists exactly the webtty-original files', () => {

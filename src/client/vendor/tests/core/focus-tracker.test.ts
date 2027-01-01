@@ -7,7 +7,7 @@ import {
   recordListeners,
 } from '../../../test-support/recording-target';
 import { type FocusEnv, FocusTracker } from '../../ghostty-web/core/focus-tracker';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // Mode 1004 focus reports, encoded by Ghostty and sent as Ghostty's Surface sends them: on a
 // focus change while the mode is on, and the current state when the mode is set (ADR 053);
@@ -61,7 +61,7 @@ async function tracked(options: { disableStdin?: boolean } = {}) {
   // One log for the three targets, in the order the listeners are added
   const timeline: ListenerRecord[] = [];
   for (const target of [containerLog, page, win]) target.timeline = timeline;
-  const engine = (await loadGhostty()).createTerminal(20, 2);
+  const engine = (await loadEngine()).createTerminal(20, 2);
   const sent: string[] = [];
   let element: HTMLElement | undefined = container;
   const tracker = new FocusTracker({

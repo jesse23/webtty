@@ -9,6 +9,7 @@ import {
   scanImports,
 } from './import-scan';
 import {
+  BLOOD_ROOT,
   ENGINE_ROOT,
   isTestCode,
   isTestFile,
@@ -16,7 +17,7 @@ import {
   layerOf,
   type RuleId,
   type SourceFile,
-  VENDOR_BARREL,
+  VENDOR_ENTRIES,
   VENDOR_ROOT,
   type Violation,
 } from './source-file';
@@ -50,6 +51,12 @@ export const VENDOR_FACADES = new Set(
 /** The binding to the wasm, which the terminal sees only through the engine's interface. */
 const VENDOR_BINDING = `${VENDOR_ROOT}engine/`;
 const VENDOR_PART_RE = /^src\/client\/vendor\/ghostty-web\/(engine|core|render|input|selection)\//;
+/** What each vendored tree may import: itself, and for the engines' trees what both use. */
+const VENDOR_MAY_IMPORT: readonly (readonly [root: string, allowed: readonly string[]])[] = [
+  [VENDOR_ROOT, [VENDOR_ROOT, ENGINE_ROOT]],
+  [BLOOD_ROOT, [BLOOD_ROOT, ENGINE_ROOT]],
+  [ENGINE_ROOT, [ENGINE_ROOT]],
+];
 const FEATURE_RE = /^src\/client\/features\/([^/]+)\//;
 // The client layers features build on; only the composition root sits above features.
 const BELOW_FEATURES_RE = /^src\/client\/(app|connection|layout)\//;
@@ -112,11 +119,11 @@ export const IMPORT_RULES: ImportRule[] = [
     id: 'vendor-outside',
     appliesToTests: false,
     broken: ({ from, ref, target }) => {
-      if (layerOf(from) !== 'vendor' || isNodeBuiltin(ref.specifier)) return null;
-      // ghostty-web/ may also import the interface to its engine; the interface only itself
-      const allowed = from.startsWith(ENGINE_ROOT) ? [ENGINE_ROOT] : [VENDOR_ROOT, ENGINE_ROOT];
+      const tree = VENDOR_MAY_IMPORT.find(([root]) => from.startsWith(root));
+      if (!tree || isNodeBuiltin(ref.specifier)) return null;
+      const [root, allowed] = tree;
       if (isRelative(ref.specifier) && allowed.some((dir) => target.startsWith(dir))) return null;
-      return `imports ${target}; it may import only from ${allowed.join(' and ')}`;
+      return `imports ${target}; ${root} imports only from ${allowed.join(' and ')}`;
     },
   },
   {
@@ -126,8 +133,8 @@ export const IMPORT_RULES: ImportRule[] = [
       layerOf(from) === 'client' &&
       isRelative(ref.specifier) &&
       target.startsWith('src/client/vendor/') &&
-      target !== VENDOR_BARREL
-        ? `imports ${target}; app code imports vendor code through the barrel only`
+      !VENDOR_ENTRIES.includes(target)
+        ? `imports ${target}; app code imports vendor code through ${VENDOR_ENTRIES.join(' and ')} only`
         : null,
   },
   {

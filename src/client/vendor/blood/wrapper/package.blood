@@ -1,0 +1,8 @@
+/// pkg/vt behind a C ABI for the browser client.
+Package {
+    name: "vtwasm"
+    src: "."
+    caps: []
+    deps: [Dep { name: "vt" }]
+    ffi: Ffi { symbols: ["vtw_*"] }
+}

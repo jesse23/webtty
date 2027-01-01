@@ -22,6 +22,7 @@ describe('limitFor', () => {
     ['src/client/output-ack.test.ts', TEST_LIMIT],
     [`${V}terminal.test.ts`, TEST_LIMIT],
     [`${V}glide.ts`, VENDOR_LIMIT],
+    ['src/client/vendor/blood/blood-terminal.ts', VENDOR_LIMIT],
     [`${V}render/cell-painter.ts`, VENDOR_LIMIT],
     [`${V}ghostty.ts`, 300],
     [`${V}terminal.ts`, 600],

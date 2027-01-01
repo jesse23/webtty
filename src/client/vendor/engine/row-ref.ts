@@ -2,7 +2,7 @@
 // A decoded row and the pure helpers on it (util): the shape the render state and the
 // scrollback pages hand out, blank cells, and the copies and grapheme strings read from it.
 
-import type { GhosttyCell, PlaceholderCell } from '../../engine/cell-types';
+import type { GhosttyCell, PlaceholderCell } from './cell-types';
 
 /** A decoded row: JS-owned cells and the strings of its multi-codepoint graphemes. */
 export interface RowRef {

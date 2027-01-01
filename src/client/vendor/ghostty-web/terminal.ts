@@ -29,10 +29,10 @@ import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
 import type {
   DesktopNotification,
+  TerminalEngine,
   GhosttyCell,
   GhosttyTerminal,
   SearchState,
-  TerminalEngine,
 } from './ghostty';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';

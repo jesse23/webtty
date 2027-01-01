@@ -44,12 +44,17 @@ export interface Violation {
   lines?: number;
 }
 
-/** The vendored ghostty-web root, with its own size limits and import rule. */
+/** The vendored ghostty-web root, with its own size limits. */
 export const VENDOR_ROOT = 'src/client/vendor/ghostty-web/';
-/** The terminal's interface to its engine, which imports nothing else. */
+/** What both engines use, which imports neither of them (ADR 079). */
 export const ENGINE_ROOT = 'src/client/vendor/engine/';
-/** The vendored layer's public barrel, the only vendor path app code may import. */
-export const VENDOR_BARREL = `${VENDOR_ROOT}index.ts`;
+/** The Blood engine, which imports nothing of ghostty-web (ADR 079). */
+export const BLOOD_ROOT = 'src/client/vendor/blood/';
+/** The public ways into the vendored layer, the only vendor paths app code may import. */
+export const VENDOR_ENTRIES: readonly string[] = [
+  `${VENDOR_ROOT}index.ts`,
+  `${BLOOD_ROOT}load-blood.ts`,
+];
 
 /** The layers the import rules talk about; `shared` is src/version.ts and its kin. */
 export type Layer =
@@ -58,6 +63,7 @@ export type Layer =
 const LAYER_PREFIXES: [string, Layer][] = [
   [VENDOR_ROOT, 'vendor'],
   [ENGINE_ROOT, 'vendor'],
+  [BLOOD_ROOT, 'vendor'],
   ['src/client/', 'client'],
   ['src/server/', 'server'],
   ['src/cli/', 'cli'],
