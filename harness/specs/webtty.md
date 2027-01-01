@@ -1,6 +1,6 @@
 # SPEC: webtty
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2027-01-01
 
 ---
 
@@ -104,6 +104,8 @@ A cross-site load with no Origin that is not a navigation, such as an `<img>`, i
 ## Code structure
 
 The server, PTY, CLI and config code is organised as the [architecture SPEC](architecture.md) describes: `src/server/app.ts` (`createServer`) wires a `SessionStore`, an ordered route table and the WebSocket channels ([ADR 062](../adrs/062.server.composition.md)); the layers, dependency rules, size limits and test conventions for the whole repo are there ([ADR 059](../adrs/059.architecture.code-organisation.md)).
+
+A native build of the server and CLI, in `native/webtty/`, has the same behaviour; its few differences are in [ADR 080](../adrs/080.architecture.native-program.md).
 
 ## Features
 

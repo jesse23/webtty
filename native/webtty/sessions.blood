@@ -1,0 +1,426 @@
+/// The server's state, and how output is stored and paced to the tabs (ADR 048, 070, 072, 076,
+/// 077). Sizes of text are in UTF-16 units, as the client counts.
+namespace webtty
+
+pub const SECOND: u64 = 1000000000
+priv const HIGH_WATER: u64 = 2097152
+priv const LOW_WATER: u64 = 524288
+priv const CHUNK: u64 = 65536
+priv const MAX_PENDING: u64 = 16777216
+/// Bytes waiting in a socket past which a client that sends no acknowledgements is closed.
+priv const MAX_BUFFERED: u64 = 8388608
+/// Most sizes remembered: dragging a window edge adds many.
+priv const MAX_PARTS: u64 = 200
+/// How long a close frame waits for its answer.
+priv const CLOSE_WAIT: u64 = 30 * SECOND
+/// How long a tab may take to acknowledge what its ended shell wrote last.
+pub const END_WAIT: u64 = 2 * SECOND
+
+/// Scrollback written at one size.
+pub struct Part {
+    text: std.bytes.Bytes
+    chars: u64 = 0
+    cols: u64
+    rows: u64
+}
+
+pub struct Session {
+    key: u64
+    name: str
+    created_ms: i64
+    base_dir: str
+    pid: u64 = 0
+    running: bool = false
+    limit: u64 = 262144
+    parts: Vec<Part>
+    /// Units stored, and how many at the end no tab was sent, whose queries still wait.
+    stored: u64 = 0
+    unsent: u64 = 0
+    modes: Modes
+    images: Images
+    /// The start of a character whose rest the shell has not written yet.
+    tail: std.bytes.Bytes
+    /// What the shell has not read yet.
+    input: std.bytes.Bytes
+    paused: bool = false
+    writing: bool = false
+    redraw_at: u64 = 0
+    cols: u64 = 80
+    rows: u64 = 24
+    /// The tabs that acknowledge; the last one answers the terminal queries.
+    tabs: Vec<u64>
+    /// Output stored but not sent yet, so a busy shell makes few large messages, not many small.
+    batch: std.bytes.Bytes
+    batch_at: u64 = 0
+    last_sent: u64 = 0
+}
+
+pub enum Role { Http, Terminal, Events }
+
+/// What the rest of a request's body is for.
+pub enum Body {
+    /// No request is being read.
+    Idle
+    /// Answered already.
+    Discard
+    Create
+    Rename { id: str }
+    Execute { key: u64 }
+    Publish { key: u64 }
+    /// A command runs for it.
+    Running { child: u64 }
+}
+
+pub struct Conn {
+    id: u64
+    fd: i32
+    role: Role = .Http
+    inbox: std.bytes.Bytes
+    outbox: std.bytes.Bytes
+    out_at: u64 = 0
+    reads: bool = true
+    writes: bool = false
+    /// Nothing more is read; the connection ends once the outbox is sent.
+    last: bool = false
+    /// When an HTTP connection is given up, or 0.
+    deadline: u64 = 0
+
+    // The HTTP request being read.
+    body: Body = .Idle
+    left: u64 = 0
+    chunks: Option<http.ChunkedDecoder> = .None
+    data: std.bytes.Bytes
+    keep: bool = true
+    old: bool = false
+    head_only: bool = false
+    cors: str = ""
+
+    // The WebSocket.
+    session: u64 = 0
+    acks: bool = false
+    sent: u64 = 0
+    acked: u64 = 0
+    blocked: bool = false
+    /// Output held back while the tab is behind: `pending[pending_at..]`.
+    pending: std.bytes.Bytes
+    pending_at: u64 = 0
+    pending_chars: u64 = 0
+    max_pending: u64 = 16777216
+    frag: std.bytes.Bytes
+    frag_op: u8 = 0
+    /// The start of a query that this tab is not to answer, until its rest arrives.
+    held: std.bytes.Bytes
+    end_code: u16 = 0
+    end_reason: str = ""
+    end_at: u64 = 0
+    closed: bool = false
+}
+
+pub fn Conn.new(id: u64, fd: i32, deadline: u64) -> Conn {
+    Conn {
+        id, fd, deadline, inbox: std.bytes.Bytes.new(), outbox: std.bytes.Bytes.new(),
+        data: std.bytes.Bytes.new(), pending: std.bytes.Bytes.new(), frag: std.bytes.Bytes.new(),
+        held: std.bytes.Bytes.new(),
+    }
+}
+
+pub fn Conn.waiting(c: Conn) -> u64 { c.outbox.len() - c.out_at }
+
+pub fn find_session(v: Vec<Session>, key: u64) -> Option<u64> {
+    for i in 0..v.len() { if v[i].key == key { return .Some(i) } }
+    .None
+}
+
+pub fn find_named(v: Vec<Session>, name: str) -> Option<u64> {
+    for i in 0..v.len() { if v[i].name == name { return .Some(i) } }
+    .None
+}
+
+pub fn find_conn(v: Vec<Conn>, id: u64) -> Option<u64> {
+    for i in 0..v.len() { if v[i].id == id { return .Some(i) } }
+    .None
+}
+
+// ---- Output to one client
+
+/// Queues a close frame; the socket goes once it is answered, or at the deadline.
+pub fn close_ws(mut c: Conn, code: u16, reason: str, now: u64) {
+    if c.closed { return }
+    let body = std.bytes.Bytes.new()
+    if code != 0 {
+        body.push_u16_be(code)
+        body.push_str(reason)
+    }
+    http.ws_encode_frame_into(mut c.outbox, true, http.WS_OPCODE_CLOSE, body, .None)
+    c.closed = true
+    c.pending = std.bytes.Bytes.new()
+    c.pending_at = 0
+    c.pending_chars = 0
+    c.end_at = now + CLOSE_WAIT
+}
+
+/// Sends an event subscriber a line, or drops it if it reads far too slowly.
+pub fn send_event(mut c: Conn, line: [u8], now: u64) {
+    if c.closed { return }
+    http.ws_encode_frame_into(mut c.outbox, true, http.WS_OPCODE_TEXT, line, .None)
+    if c.waiting() > MAX_PENDING { close_ws(mut c, 4003, "fell behind", now) }
+}
+
+priv fn transmit(mut c: Conn, text: [u8], chars: u64) {
+    http.ws_encode_frame_into(mut c.outbox, true, http.WS_OPCODE_TEXT, text, .None)
+    c.sent += chars
+    if c.sent - c.acked >= HIGH_WATER { c.blocked = true }
+}
+
+priv fn write_out(mut c: Conn, text: [u8], chars: u64, bounded: bool, now: u64) {
+    if c.closed || chars == 0 { return }
+    if !c.acks {
+        http.ws_encode_frame_into(mut c.outbox, true, http.WS_OPCODE_TEXT, text, .None)
+        if c.waiting() > MAX_BUFFERED + if bounded { 0 } else { text.len() } { close_ws(mut c, 4003, "fell behind", now) }
+        return
+    }
+    if !c.blocked && c.pending.is_empty() {
+        transmit(mut c, text, chars)
+        return
+    }
+    c.pending.push_bytes(text)
+    c.pending_chars += chars
+    if bounded && c.pending_chars > c.max_pending { close_ws(mut c, 4003, "fell behind", now) }
+}
+
+/// Sends a replay or a banner: in pieces, allowed past the queue's limit, or whole to a client
+/// that sends no acknowledgements.
+pub fn send(mut c: Conn, text: [u8], now: u64) {
+    if !c.acks {
+        write_out(mut c, text, utf16_len(text), false, now)
+        return
+    }
+    let before = c.pending_chars
+    let at: u64 = 0
+    while at < text.len() {
+        let end = std.num.min(at + CHUNK, text.len())
+        if end < text.len() { end = std.bytes.utf8_rewind_incomplete(text, end) }
+        write_out(mut c, text[at..end], utf16_len(text[at..end]), false, now)
+        at = end
+    }
+    if c.pending_chars > before { c.max_pending += c.pending_chars - before }
+}
+
+priv fn flush_pending(mut c: Conn) {
+    while !c.blocked && !c.closed && c.pending_at < c.pending.len() {
+        let n = c.pending.len()
+        let end = std.num.min(c.pending_at + CHUNK, n)
+        if end < n { end = std.bytes.utf8_rewind_incomplete(c.pending, end) }
+        let text = std.mem.take(mut c.pending)
+        let chars = utf16_len(text.view_range(c.pending_at, end))
+        transmit(mut c, text.view_range(c.pending_at, end), chars)
+        c.pending = move text
+        c.pending_at = end
+        c.pending_chars -= chars
+    }
+    if c.pending_at == c.pending.len() {
+        c.pending = std.bytes.Bytes.new()
+        c.pending_at = 0
+        c.max_pending = MAX_PENDING
+    } else if c.pending_at > c.pending.len() / 2 {
+        c.pending.consume(c.pending_at)
+        c.pending_at = 0
+    }
+}
+
+/// The client has parsed `total` units since it connected.
+pub fn ack(mut c: Conn, total: f64, now: u64) {
+    if !c.acks || c.closed || !total.is_finite() { return }
+    if total > 0.0 { c.acked = std.num.max(c.acked, std.num.min(total.to_u64(), c.sent)) }
+    if c.blocked && c.sent - c.acked <= LOW_WATER {
+        c.blocked = false
+        flush_pending(mut c)
+    }
+    if c.end_code != 0 && !c.closed { c.end_at = now + END_WAIT }
+}
+
+// ---- Scrollback
+
+/// Cuts the scrollback to its limit, not inside an escape sequence or a character.
+priv fn trim(mut s: Session) {
+    while s.stored > s.limit && s.parts.len() > 0 {
+        let over = s.stored - s.limit
+        let have = s.parts[0].chars
+        if have <= over && s.parts.len() > 1 {
+            let _ = s.parts.remove(0) ?? return
+            s.stored -= have
+            continue
+        }
+        let text = s.parts[0].text.view_of()
+        let n = text.len()
+        let cut = bytes_of_chars(text, over)
+        let esc = cut
+        while esc > 0 && text[esc - 1] != ESC { esc -= 1 }
+        if esc > 0 { cut = std.num.max(cut, sequence_end(text, esc - 1)) }
+        while cut < n && text[cut] & 0xc0 == 0x80 { cut += 1 }
+        let gone = utf16_len(text[0..cut])
+        s.parts[0].text.consume(cut)
+        s.parts[0].chars -= gone
+        s.stored -= gone
+        return
+    }
+}
+
+pub fn store(mut s: Session, text: [u8]) {
+    if text.len() == 0 || s.parts.is_empty() { return }
+    let chars = utf16_len(text)
+    let last = s.parts.len() - 1
+    s.parts[last].text.push_bytes(text)
+    s.parts[last].chars += chars
+    s.stored += chars
+    if s.tabs.is_empty() { s.unsent += chars }
+    // Cut in steps, not at every chunk.
+    if s.stored > s.limit && s.stored - s.limit > std.num.max(s.limit, CHUNK) { trim(mut s) }
+}
+
+pub fn resized(mut s: Session, cols: u64, rows: u64) {
+    s.cols = cols
+    s.rows = rows
+    if s.parts.len() > 0 && s.parts[s.parts.len() - 1].text.is_empty() {
+        let _ = s.parts.pop() ?? return
+    }
+    let n = s.parts.len()
+    if n > 0 && s.parts[n - 1].cols == cols && s.parts[n - 1].rows == rows { return }
+    s.parts.push(Part { text: std.bytes.Bytes.new(), cols, rows })
+    // The oldest text is then parsed at the next size it had.
+    if s.parts.len() > MAX_PARTS {
+        let first = s.parts.remove(0) ?? return
+        first.text.push_bytes(s.parts[0].text)
+        s.parts[0].text = move first.text
+        s.parts[0].chars += first.chars
+    }
+}
+
+/// Sends `c` the sizes, then the modes and the scrollback without the queries already answered.
+pub fn replay(mut s: Session, mut c: Conn, sized: bool, now: u64) {
+    trim(mut s)
+    let text = std.bytes.Bytes.new()
+    s.modes.restore(mut text)
+    let head = "{\"type\":\"replay\",\"parts\":["
+    let sent = s.stored.saturating_sub(s.unsent)
+    if c.acks { s.unsent = 0 }
+    let at: u64 = 0
+    let from: u64 = 0
+    for i in 0..s.parts.len() {
+        let t = s.parts[i].text.view_of()
+        let old = bytes_of_chars(t, sent.saturating_sub(at))
+        let rest = drop_queries(t[0..old], mut text)
+        text.push_bytes(t[rest..t.len()])
+        at += s.parts[i].chars
+        if i + 1 == s.parts.len() { s.images.join_suffix(mut text) }
+        let chars = utf16_len(text.view_range(from, text.len()))
+        from = text.len()
+        if i > 0 { head.push(",") }
+        head.push("[$chars,${s.parts[i].cols},${s.parts[i].rows}]")
+    }
+    head.push("]}")
+    if sized { send(mut c, std.bytes.of_str(head), now) }
+    if !text.is_empty() { send(mut c, text, now) }
+}
+
+// ---- Output to all clients of a session
+
+/// One tab answers the terminal queries, the one last opened or typed in; the others are sent
+/// the output without them.
+priv fn broadcast(s: Session, mut conns: Vec<Conn>, text: [u8], now: u64) {
+    let chars = utf16_len(text)
+    let answers: u64 = if s.tabs.len() > 0 { s.tabs[s.tabs.len() - 1] } else { 0 }
+    let has_esc = std.bytes.find_byte(text, 0, text.len(), ESC) < text.len()
+    for c in mut conns {
+        if c.session != s.key || !(c.role is .Terminal) || c.closed { continue }
+        if c.id == answers || !c.acks || (c.held.is_empty() && !has_esc) {
+            write_out(mut c, text, chars, true, now)
+            continue
+        }
+        let joined = std.mem.take(mut c.held)
+        joined.push_bytes(text)
+        let out = std.bytes.Bytes.with_capacity(joined.len())
+        let rest = drop_queries(joined, mut out)
+        if joined.len() - rest <= 4096 {
+            c.held.push_bytes(joined.view_range(rest, joined.len()))
+        } else {
+            out.push_bytes(joined.view_range(rest, joined.len()))
+        }
+        write_out(mut c, out, utf16_len(out), true, now)
+    }
+}
+
+/// Makes the last of the session's tabs the one that answers: it gets what it was not sent.
+pub fn release_held(mut c: Conn, now: u64) {
+    if c.held.is_empty() { return }
+    let held = std.mem.take(mut c.held)
+    send(mut c, held, now)
+}
+
+/// Takes one chunk of whole characters: stores it without image data and queues it for the tabs.
+pub fn output(mut s: Session, text: [u8]) {
+    if s.images.idle(text) {
+        store(mut s, text)
+    } else {
+        let kept = std.bytes.Bytes.new()
+        s.images.strip(text, mut kept)
+        store(mut s, kept)
+    }
+    s.modes.observe(text)
+    s.batch.push_bytes(text)
+}
+
+/// Sends the tabs what `batch` holds.
+pub fn flush_batch(mut s: Session, mut conns: Vec<Conn>, now: u64) {
+    if s.batch.is_empty() { return }
+    let b = std.mem.take(mut s.batch)
+    s.batch_at = 0
+    s.last_sent = now
+    broadcast(s, mut conns, b, now)
+}
+
+pub fn Session.new(key: u64, name: str, dir: str, created_ms: i64) -> Session {
+    Session {
+        key, name: name.clone(), created_ms, base_dir: dir.clone(), parts: [], tabs: [],
+        modes: Modes { partial: std.bytes.Bytes.new() }, images: Images.new(),
+        batch: std.bytes.Bytes.new(), tail: std.bytes.Bytes.new(), input: std.bytes.Bytes.new(),
+    }
+}
+
+test "the scrollback is cut to its limit at a safe point" {
+    let s = Session.new(1, "a", "/", 0)
+    s.limit = 6
+    resized(mut s, 80, 24)
+    store(mut s, b"abcdef\x1b[31mghij")
+    trim(mut s)
+    assert s.parts[0].text.to_str()? == "ghij" && s.stored == 4
+    store(mut s, std.bytes.of_str("12\u{1f600}5"))
+    trim(mut s)
+    assert s.parts[0].text.to_str()? == "j12\u{1f600}5" && s.stored == 6
+}
+
+test "parts keep the size they were written at" {
+    let s = Session.new(1, "a", "/", 0)
+    resized(mut s, 80, 24)
+    store(mut s, b"one")
+    resized(mut s, 90, 24)
+    resized(mut s, 100, 30)
+    store(mut s, b"two\x1b[c")
+    let c = Conn.new(2, -1, 0)
+    c.acks = true
+    s.unsent = 3
+    replay(mut s, mut c, true, 0)
+    let sent = c.outbox.view_range(2, c.outbox.len())
+    assert std.text.from_utf8_lossy(sent).contains("{\"type\":\"replay\",\"parts\":[[3,80,24],[6,100,30]]}")
+    assert s.unsent == 0
+}
+
+test "a tab that does not acknowledge is blocked, queued and released" {
+    let c = Conn.new(2, -1, 0)
+    c.acks = true
+    let big = std.bytes.Bytes.zeroed(3000000)
+    send(mut c, big, 0)
+    assert c.blocked && c.sent >= 2097152 && c.sent + c.pending_chars == 3000000
+    ack(mut c, 1000000000.0, 0)
+    assert !c.blocked && c.pending_chars == 0 && c.sent == 3000000
+}

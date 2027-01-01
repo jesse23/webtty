@@ -36,3 +36,66 @@ jobs:
       - run: bun run test
       # Blood and the Ghostty of webtty 2 after the same output (ADR 081)
       - run: bun run test:ab
+
+  # The native program (ADR 080), compared with the TypeScript server and CLI, and under webtty's
+  # own end-to-end tests. WEBTTY_NATIVE makes the tests fail, not skip, without the program.
+  native:
+    name: native (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Its default Xcode has Apple Clang 21, which knows `#embed`.
+          - system: macOS
+            os: macos-26
+            blood: macos-arm64
+            sha256: 302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
+          - system: Linux
+            os: ubuntu-24.04
+            blood: linux-x86_64
+            sha256: 634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      BLOOD_VERSION: 0.0.30
+      WEBTTY_NATIVE: ${{ github.workspace }}/native/webtty/webtty
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      # The TypeScript server it is compared with runs on Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # `#embed` needs Clang 19; the image's default is older.
+      - name: Install Clang and zsh
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends clang-19 zsh
+          echo "BLOOD_CC=/usr/lib/llvm-19/bin/clang" >> "$GITHUB_ENV"
+      - name: Install Blood
+        env:
+          ASSET: blood-${{ env.BLOOD_VERSION }}-${{ matrix.blood }}.tar.gz
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$ASSET"
+          echo "$SHA256  $ASSET" | shasum -a 256 -c -
+          mkdir blood && tar -xzf "$ASSET" -C blood
+          echo "BLOOD=$RUNNER_TEMP/blood/blood" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run build:native
+      - name: Unit tests
+        working-directory: native/webtty
+        run: '"$BLOOD" test'
+      - name: Compare with the TypeScript server and CLI
+        run: bun test native/webtty/tests
+      - name: End-to-end tests on the native program
+        run: bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts

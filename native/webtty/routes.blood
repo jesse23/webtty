@@ -1,0 +1,342 @@
+/// The HTTP routes, in the order they are matched, and how replies are written (ADR 062). The
+/// request gate has let the request through by then.
+namespace webtty
+
+pub struct Server {
+    conns: Vec<Conn>
+    sessions: Vec<Session>
+    children: Vec<Child>
+    next_id: u64 = 1
+    last_used: str = ""
+    /// Sessions deleted in this round, whose shells and sockets are still to be closed.
+    gone: Vec<u64>
+    /// A shell ended: the server stops if no session is left once the tabs are closed.
+    ended: bool = false
+    stop_at: u64 = 0
+    /// When new connections are taken again after the system refused one, or 0.
+    accept_at: u64 = 0
+}
+
+/// How long a client may take to send a request, and to start the next one.
+pub const REQUEST_WAIT: u64 = 300 * SECOND
+pub const HEAD_WAIT: u64 = 60 * SECOND
+/// A second more than `Keep-Alive` promises, as in Node, so a client's last request still gets in.
+pub const IDLE_WAIT: u64 = 6 * SECOND
+
+priv fn reason(status: u64) -> str {
+    match status {
+        200 => "OK", 201 => "Created", 204 => "No Content", 302 => "Found", 400 => "Bad Request",
+        403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 408 => "Request Timeout",
+        409 => "Conflict", 413 => "Payload Too Large", 417 => "Expectation Failed",
+        431 => "Request Header Fields Too Large", 500 => "Internal Server Error",
+        501 => "Not Implemented", 505 => "HTTP Version Not Supported", _ => "Error",
+    }
+}
+
+/// The header lines every reply has.
+pub fn push_common(mut c: Conn) needs { std.sys.Clock } {
+    c.outbox.push_str(c.cors)
+    c.outbox.push_bytes(http.date_header(std.sys.Clock.wall()))
+    c.outbox.push_str(if c.keep { "Connection: keep-alive\r\nKeep-Alive: timeout=5\r\n" } else { "Connection: close\r\n" })
+}
+
+pub fn respond(mut c: Conn, status: u64, extra: str, body: [u8]) needs { std.sys.Clock } {
+    c.outbox.push_str("HTTP/1.1 $status ${reason(status)}\r\n")
+    push_common(mut c)
+    c.outbox.push_str(extra)
+    if status != 204 { c.outbox.push_str("Content-Length: ${body.len()}\r\n") }
+    c.outbox.push_str("\r\n")
+    if !c.head_only { c.outbox.push_bytes(body) }
+}
+
+/// A refusal written before or instead of a route; the connection ends with it.
+pub fn refuse(mut c: Conn, status: u64, kind: str, body: str) {
+    c.outbox.push_str("HTTP/1.1 $status ${reason(status)}\r\nConnection: close\r\n")
+    if body != "" { c.outbox.push_str("Content-Type: $kind\r\nContent-Length: ${body.len()}\r\n") }
+    c.outbox.push_str("\r\n$body")
+    c.last = true
+}
+
+/// The reply is written and the request read: the connection is free for the next one.
+pub fn finish_request(mut c: Conn) needs { std.sys.Clock } {
+    c.body = .Idle
+    c.data.clear()
+    c.chunks = .None
+    c.deadline = std.sys.Clock.now() + IDLE_WAIT
+    if !c.keep { c.last = true }
+}
+
+priv fn plain(mut c: Conn, status: u64, text: str) needs { std.sys.Clock } { respond(mut c, status, "", std.bytes.of_str(text)) }
+
+priv fn json(mut c: Conn, status: u64, text: str) needs { std.sys.Clock } {
+    respond(mut c, status, "Content-Type: application/json\r\n", std.bytes.of_str(text))
+}
+
+priv fn json_error(mut c: Conn, status: u64, text: str) needs { std.sys.Clock } {
+    json(mut c, status, "{\"error\":${std.json.encode(text)}}")
+}
+
+priv fn not_found(mut c: Conn) needs { std.sys.Clock } { plain(mut c, 404, "Not Found") }
+
+pub fn failed(mut c: Conn) needs { std.sys.Clock } { plain(mut c, 500, "Internal Server Error") }
+
+priv fn file(mut c: Conn, id: u32, kind: str) needs { std.sys.Clock, Native } {
+    respond(mut c, 200, "Content-Type: $kind\r\n", asset(id))
+}
+
+priv fn redirect(mut c: Conn, name: str, query: str) needs { std.sys.Clock } {
+    respond(mut c, 302, "Location: /s/$name$query\r\n", b"")
+}
+
+priv fn session_json(s: Session, conns: Vec<Conn>) -> str {
+    let connected = false
+    for c in conns { if c.role is .Terminal && c.session == s.key { connected = true } }
+    let dir = std.json.encode(s.base_dir)
+    let pid = if s.running { "${s.pid}" } else { "null" }
+    "{\"id\":\"${s.name}\",\"createdAt\":${s.created_ms},\"baseDir\":$dir,\"connected\":$connected,\"pid\":$pid}"
+}
+
+priv fn create_session(mut srv: Server, name: str, dir: str) needs { std.sys.Clock } {
+    srv.sessions.push(Session.new(srv.next_id, name, dir, std.time.wall_ns() / 1000000))
+    srv.next_id += 1
+}
+
+/// What the routes work with.
+priv fn is_json(rx: [u8], head: http.RequestHead) -> bool {
+    (header_text(rx, head, "Content-Type") ?? "").starts_with("application/json")
+}
+
+/// The running session `/publish` and `/execute` are for, or none once it has answered.
+priv fn running_session(srv: Server, mut c: Conn, raw: str, typed: bool) -> Option<u64> needs { std.sys.Clock } {
+    let id = decode_id(raw) ?? ""
+    if id == "" || !typed {
+        plain(mut c, 400, "Bad Request")
+        return .None
+    }
+    let .Some(i) = find_named(srv.sessions, id) else {
+        not_found(mut c)
+        return .None
+    }
+    if !srv.sessions[i].running {
+        plain(mut c, 409, "PTY not running")
+        return .None
+    }
+    .Some(srv.sessions[i].key)
+}
+
+/// Answers a request, or says in `c.body` what its body is for.
+pub fn route(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, path: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, Native }
+{
+    let get = head.method is .Get
+    let post = head.method is .Post
+    if head.method is .Options {
+        let asks = header_text(rx, head, "Origin") is .Some(_)
+            && (header_text(rx, head, "Access-Control-Request-Private-Network") ?? "") == "true"
+        respond(mut c, 204, if asks { "Access-Control-Allow-Private-Network: true\r\n" } else { "" }, b"")
+    } else if post && path == "/api/server/stop" {
+        respond(mut c, 200, "Content-Type: text/plain\r\n", b"stopping")
+        srv.stop_at = std.sys.Clock.now()
+    } else if get && path == "/api/server/status" {
+        json(mut c, 200, "{\"version\":${std.json.encode(version())}}")
+    } else if get && path == "/api/config" {
+        let text = try { client_config(load_config()?) } catch {
+            BadConfig { text } => {
+                std.sys.Stdio.eprintln("[webtty] unhandled route error: $text")
+                ""
+            },
+        }
+        if text == "" { failed(mut c) } else { json(mut c, 200, text) }
+    } else if get && path == "/api/sessions" {
+        let out = "["
+        for s in srv.sessions {
+            if out.len() > 1 { out.push(",") }
+            out.push(session_json(s, srv.conns))
+        }
+        out.push("]")
+        json(mut c, 200, out)
+    } else if post && path == "/api/sessions" {
+        c.body = .Create
+    } else if segment(path, "/api/sessions/", "") is .Some(raw) {
+        one_session(mut srv, mut c, head.method, decode_id(raw) ?? "")
+    } else if get && (path == "/" || path == "/index.html") {
+        let to = srv.last_used.clone()
+        if to == "" || find_named(srv.sessions, to) is .None {
+            to = "main"
+            if find_named(srv.sessions, to) is .None { create_session(mut srv, to, home_dir()) }
+        }
+        // The query is the client's, which may choose something with it.
+        let from = head.target.off.to_u64()
+        redirect(mut c, to, url_query(std.text.from_utf8_lossy(rx[from..from + head.target.len.to_u64()])))
+    } else if get && segment(path, "/s/", "") is .Some(_) {
+        let id = decode_id(path[3..path.len()].clone()) ?? ""
+        if find_named(srv.sessions, id) is .None { not_found(mut c) } else { file(mut c, HTML, "text/html") }
+    } else if post && segment(path, "/s/", "/publish") is .Some(_) {
+        let raw = segment(path, "/s/", "/publish") ?? ""
+        if running_session(srv, mut c, raw, is_json(rx, head)) is .Some(key) { c.body = .Publish(key) }
+    } else if post && segment(path, "/s/", "/execute") is .Some(_) {
+        let raw = segment(path, "/s/", "/execute") ?? ""
+        if running_session(srv, mut c, raw, is_json(rx, head)) is .Some(key) { c.body = .Execute(key) }
+    } else if get && segment(path, "/p/", "") is .Some(_) {
+        let pid = std.num.parse_u64(path[3..path.len()]) ?? 0
+        let name = ""
+        for s in srv.sessions { if s.running && pid != 0 && s.pid == pid && name == "" { name = s.name.clone() } }
+        if name == "" { not_found(mut c) } else { redirect(mut c, name, "") }
+    } else if path.starts_with("/dist/") {
+        if dist_file(path[6..path.len()].clone()) is .Some(f) { file(mut c, f.0, f.1) } else { not_found(mut c) }
+    } else if path == "/ghostty-vt-small.wasm" {
+        file(mut c, WASM, "application/wasm")
+    } else {
+        not_found(mut c)
+    }
+}
+
+priv fn one_session(mut srv: Server, mut c: Conn, method: http.Method, id: str) needs { std.sys.Clock } {
+    if id == "" {
+        plain(mut c, 400, "Bad Request")
+        return
+    }
+    // The body of a rename is read before the session is looked up.
+    if method is .Patch {
+        c.body = .Rename(id.clone())
+        return
+    }
+    let .Some(i) = find_named(srv.sessions, id) else { not_found(mut c); return }
+    if method is .Get {
+        json(mut c, 200, session_json(srv.sessions[i], srv.conns))
+    } else if method is .Delete {
+        let s = srv.sessions.remove(i) ?? return
+        srv.gone.push(s.key)
+        if srv.last_used == id { srv.last_used = "" }
+        respond(mut c, 204, "X-Sessions-Remaining: ${srv.sessions.len()}\r\n", b"")
+    } else {
+        not_found(mut c)
+    }
+}
+
+/// A JSON body: none once an invalid one is answered. An empty one counts as `{}`.
+priv fn body_json(mut c: Conn) -> Option<std.json.Value> needs { std.sys.Clock } {
+    let text = if c.data.is_empty() { json_parse(b"{}") } else { json_parse(c.data) }
+    if text is .None { plain(mut c, 400, "invalid JSON") }
+    text
+}
+
+/// An id as JavaScript would print it; none for nothing at all.
+priv fn id_text(v: std.json.Value) -> Option<str> {
+    match json_get(v, "id") ?? return .None {
+        .Null => .None,
+        .Str { value } => .Some(value.clone()),
+        .Number { value } => {
+            let s = ""
+            push_number(mut s, std.num.parse_f64(value.text) ?? 0.0)
+            .Some(s)
+        },
+        .Bool { value } => .Some("$value"),
+        _ => .Some("[object Object]"),
+    }
+}
+
+priv fn random_id(b: [u8]) -> str {
+    let out = ""
+    for i in 0..b.len() {
+        for d in [b[i] >> 4, b[i] & 15] { out.push("0123456789abcdef"[d.to_u64()..d.to_u64() + 1]) }
+    }
+    out
+}
+
+pub fn create_route(mut srv: Server, mut c: Conn) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random, Native } {
+    let v = body_json(mut c) ?? return
+    if v is .Null { failed(mut c); return }
+    let random: Vec<u8> = []
+    if id_text(v) is .None { random = try { std.sys.Random.bytes(4)? } catch { _ => { failed(mut c); return } } }
+    let id = id_text(v) ?? random_id(random)
+    if !valid_id(id) { json_error(mut c, 400, "invalid id: $id"); return }
+    if find_named(srv.sessions, id) is .Some(_) { json_error(mut c, 409, "session already exists: $id"); return }
+    let dir = home_dir()
+    if json_get(v, "baseDir") is .Some(d) {
+        match d {
+            .Null => (),
+            .Str { value } => { dir = value.clone() },
+            _ => { failed(mut c); return },
+        }
+    }
+    if !dir.starts_with("/") { json_error(mut c, 400, "baseDir must be an absolute path"); return }
+    let is_dir = try { std.sys.Fs.stat(dir)?.kind is .Dir } catch {
+        std.sys.IoError { .. } => { json_error(mut c, 400, "baseDir does not exist: $dir"); return },
+    }
+    if !is_dir { json_error(mut c, 400, "baseDir is not a directory: $dir"); return }
+    create_session(mut srv, id, dir)
+    json(mut c, 201, session_json(srv.sessions[srv.sessions.len() - 1], srv.conns))
+}
+
+pub fn rename_route(mut srv: Server, mut c: Conn, id: str) needs { std.sys.Clock } {
+    let v = body_json(mut c) ?? return
+    let .Some(i) = find_named(srv.sessions, id) else { not_found(mut c); return }
+    if v is .Null { failed(mut c); return }
+    let to = id_text(v) ?? ""
+    if to == "" || to == "0" && json_num(v, "id") is .Some(_) || json_bool(v, "id") is .Some(false) {
+        plain(mut c, 400, "missing id")
+        return
+    }
+    if !valid_id(to) { json_error(mut c, 400, "invalid id: $to"); return }
+    if find_named(srv.sessions, to) is .Some(_) { json_error(mut c, 409, "session already exists: $to"); return }
+    if srv.last_used == id { srv.last_used = to.clone() }
+    // A renamed session goes to the end of the list.
+    let s = srv.sessions.remove(i) ?? return
+    s.name = to
+    json(mut c, 200, session_json(s, srv.conns))
+    srv.sessions.push(move s)
+}
+
+/// `{cmd, args, stdin?}` starts a command in the session's directory; the reply is its output.
+pub fn execute_route(mut srv: Server, mut c: Conn, key: u64, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, Native }
+{
+    let v = body_json(mut c) ?? return
+    if v is .Null { failed(mut c); return }
+    let cmd = json_str(v, "cmd") ?? ""
+    let argv: Vec<str> = [cmd.clone()]
+    let good = cmd != ""
+    if json_get(v, "args") is .Some(list) {
+        if list is .List { items } {
+            for i in 0..items.len() { if items[i] is .Str { value } { argv.push(value.clone()) } else { good = false } }
+        } else {
+            good = false
+        }
+    } else {
+        good = false
+    }
+    if !good { plain(mut c, 400, "invalid body"); return }
+    for a in argv {
+        if a.contains("\0") {
+            plain(mut c, 500, "spawn error: TypeError [ERR_INVALID_ARG_VALUE]: a command and its arguments must be without null bytes")
+            return
+        }
+    }
+    let env = try { spawn_env(load_config()?) } catch {
+        BadConfig { text } => { plain(mut c, 500, "spawn error: Error: $text"); return },
+    }
+    let dir = ""
+    if find_session(srv.sessions, key) is .Some(i) { dir = srv.sessions[i].base_dir.clone() }
+    begin_stream(mut c)
+    let started = try { spawn_program(argv, env, dir, "", .Pipes)? } catch {
+        SpawnError { name } => {
+            push_failure(mut c, cmd, name)
+            end_stream(mut c)
+            return
+        },
+    }
+    let id = srv.next_id
+    srv.next_id += 1
+    let ch = Child {
+        id, conn: c.id, pid: started.pid, fds: started.fds, input: std.bytes.Bytes.new(),
+        out_tail: std.bytes.Bytes.new(), err_tail: std.bytes.Bytes.new(),
+    }
+    ch.input.push_str(json_str(v, "stdin") ?? "")
+    watch(mut poll, ch.fds[1], id * 8 + 3, true, false)
+    watch(mut poll, ch.fds[2], id * 8 + 4, true, false)
+    feed(mut ch, mut poll)
+    srv.children.push(move ch)
+    c.body = .Running(id)
+    c.deadline = 0
+}

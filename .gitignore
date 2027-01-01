@@ -25,3 +25,8 @@ lcov.info
 
 # Artifact from tests running with HOME unset (HOME=undefined pollutes cwd)
 undefined/
+
+# Native program: the embedded files copied from dist/, and the built binaries
+native/webtty/assets/
+native/webtty/webtty
+native/webtty/webtty-*

@@ -2,10 +2,12 @@
 // createServer, with real shells for the execute routes; the exact replies are pinned by the
 // routes-*golden tests (ADR 062, ADR 064). The tests share one server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_THEME } from '../config';
-import { type LiveServer, startLiveServer } from '../test-support/live-server';
+import { startTestServer, type TestServer } from '../test-support/live-server';
+import { NATIVE } from '../test-support/program';
 import { type TmpHome, useTmpHome } from '../test-support/server-harness';
 import { getVersion } from '../version';
 import { resolveServerPaths } from './server-paths';
@@ -13,13 +15,13 @@ import { resolveServerPaths } from './server-paths';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 describe('server — routes', () => {
-  let live: LiveServer;
+  let live: TestServer;
   let baseUrl: string;
   let home: TmpHome;
 
   beforeAll(async () => {
     home = useTmpHome('routes-test');
-    live = await startLiveServer({ paths: resolveServerPaths() });
+    live = await startTestServer({ paths: resolveServerPaths() });
     baseUrl = live.base;
   });
 
@@ -33,6 +35,18 @@ describe('server — routes', () => {
     expect(res.status).toBe(404);
   });
 
+  // The page asks for it there (ADR 079); only a build has it.
+  const built = NATIVE || fs.existsSync(path.resolve(__dirname, '../../dist/client.html'));
+  test.skipIf(!built)('/dist/ serves the wasm the page names, byte for byte', async () => {
+    const wasm = await fetch(`${baseUrl}/dist/blood-vt.wasm`);
+    expect([wasm.status, wasm.headers.get('content-type')]).toEqual([200, 'application/wasm']);
+    const body = Buffer.from(await wasm.arrayBuffer());
+    const source = path.resolve(__dirname, '../client/vendor/blood/blood-vt.wasm');
+    expect(body.equals(fs.readFileSync(source))).toBe(true);
+    const page = await (await fetch(`${baseUrl}/dist/client-browser.js`)).text();
+    expect(page).toContain('/dist/blood-vt.wasm');
+  });
+
   test('GET / redirects to /s/main when no sessions exist', async () => {
     const res = await fetch(`${baseUrl}/`, { redirect: 'manual' });
     expect(res.status).toBe(302);
@@ -44,6 +58,11 @@ describe('server — routes', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { id: string };
     expect(body.id).toBe('main');
+  });
+
+  test('GET / keeps the query', async () => {
+    const res = await fetch(`${baseUrl}/?a=b`, { redirect: 'manual' });
+    expect([res.status, res.headers.get('location')]).toEqual([302, '/s/main?a=b']);
   });
 
   test('GET /s/:id returns static HTML shell', async () => {
@@ -421,7 +440,7 @@ describe('server — routes', () => {
     const res = await fetch(`${baseUrl}/api/server/stop`, { method: 'POST' });
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('stopping');
-    live.server.httpServer.closeAllConnections();
+    live.dropConnections();
     await live.stopped;
     expect(live.stops()).toBe(1);
     await expect(fetch(`${baseUrl}/api/sessions`)).rejects.toThrow();
