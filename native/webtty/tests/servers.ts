@@ -1,7 +1,7 @@
 // Starts the server of webtty 2 and the native one side by side for the comparison tests, each
 // with its own HOME (test support). webtty 2 is the published package (ADR 080, ADR 081), on
 // Node; the native program must be built.
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -23,7 +23,8 @@ export const DIST: Record<Running['name'], string> = {
 /** What each of them calls its own version. */
 export const VERSION: Record<Running['name'], string> = {
   node: versionIn(path.join(WEBTTY_2, '..')),
-  native: versionIn(root),
+  // As it says: a build can be of a version that is not in package.json
+  native: spawnSync(NATIVE, ['--version'], { encoding: 'utf8' }).stdout?.trim() ?? '',
 };
 
 function versionIn(folder: string): string {
