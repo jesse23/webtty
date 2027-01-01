@@ -118,7 +118,7 @@ if (HERE === 'darwin-arm64') {
   };
 }
 
-/** Where there is no program, npm has to refuse the update and leave version 2 in place. */
+/** Where there is no program, npm and Bun have to leave version 2 in place. */
 const refused: Record<string, Test> = {
   'npm install -g is refused': async (box) => {
     await box.ok(npm(`webtty@${OLD}`));
@@ -132,6 +132,12 @@ const refused: Record<string, Test> = {
     same('exit code', code === 0, false);
     same('the message', err.includes('EBADPLATFORM'), true);
     same('npx webtty@2', (await box.ok(['npx', '--yes', 'webtty@2', '--version'])).out.trim(), OLD);
+  },
+  'bun add -g skips it': async (box) => {
+    await box.ok(bun(`webtty@${OLD}`));
+    const { out, err } = await box.run(bun('webtty'));
+    same('the message', (out + err).includes('unsupported platform'), true);
+    same('--version', (await box.ok([...box.bin('bun'), '--version'])).out.trim(), OLD);
   },
 };
 

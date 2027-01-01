@@ -51,6 +51,8 @@ export function checkProgram(program: string, system: System, version: string): 
  */
 export function writeFolders(version: string, programs: string, out: string): Folder[] {
   if (!isVersion(version)) throw new Error(`not a version: ${version}`);
+  const fileOf = (system: System) => path.join(programs, `webtty-${system}`);
+  for (const system of SYSTEMS) checkProgram(fileOf(system), system, version);
   const about: About = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const write = (name: string, files: Record<string, string>): Folder => {
     const folder = path.join(out, name.replace('/', '-').replace('@', ''));
@@ -65,14 +67,12 @@ export function writeFolders(version: string, programs: string, out: string): Fo
 
   const licenses = thirdPartyLicenses();
   const folders = SYSTEMS.map((system) => {
-    const program = path.join(programs, `webtty-${system}`);
-    checkProgram(program, system, version);
     const made = write(packageOf(system), {
       'package.json': json(systemPackage(about, version, system)),
       'README.md': systemReadme(system),
       THIRD_PARTY_LICENSES: licenses,
     });
-    fs.copyFileSync(program, path.join(made.folder, PROGRAM));
+    fs.copyFileSync(fileOf(system), path.join(made.folder, PROGRAM));
     fs.chmodSync(path.join(made.folder, PROGRAM), 0o755);
     return made;
   });

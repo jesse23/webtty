@@ -59,7 +59,7 @@ This makes the welcome banner's call-to-action (`Run \`npx webtty help\` for mor
 
 ## Version flag
 
-`webtty --version` (or `-v`) prints the version and exits; it is listed in `webtty help`. It is the version in `package.json` when the program was built; a build of a checkout says `0.0.0-development`. The same value is served by `GET /api/server/status` (see [webtty spec](webtty.md)).
+`webtty --version` (or `-v`) prints the version and exits; it is listed in `webtty help`. It is set when the program is built, by `WEBTTY_VERSION` or else `package.json`; a build of a checkout says `0.0.0-development`. The same value is served by `GET /api/server/status` (see [webtty spec](webtty.md)).
 
 ## Config command
 
