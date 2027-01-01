@@ -1,18 +1,18 @@
-// End-to-end tests of the CLI entry: each runs `src/cli/index.ts` as a subprocess against a real
-// server on a free port, with a temporary HOME (ADR 063, ADR 064). Command logic is covered
-// in-process by commands/*.test.ts.
+// End-to-end tests of the CLI: each runs it as a subprocess against a real server on a free port,
+// with a temporary HOME (ADR 063, ADR 064). Like the other e2e-* tests here it runs the native
+// program that WEBTTY_NATIVE names, or without it the TypeScript entries (ADR 080).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLI_COMMAND, SERVER_COMMAND } from '../test-support/program';
+import { CLI_COMMAND, SERVER_COMMAND } from '../../../src/test-support/program';
 import {
   cleanupTmpHome,
   getFreePort,
   makeTmpHome,
   waitForServerDown,
   waitForServerReady,
-} from '../test-support/server-harness';
+} from '../../../src/test-support/server-harness';
 
 const tmpHome = makeTmpHome('cli-test');
 

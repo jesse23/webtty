@@ -12,7 +12,7 @@ import {
 
 const ROOT = path.resolve('/pkg');
 const BUILT_SCRIPTS = path.join(ROOT, 'dist', 'shell-integration');
-const SOURCE_SCRIPTS = path.join(ROOT, 'src', 'pty', 'shell-integration');
+const SOURCE_SCRIPTS = path.join(ROOT, 'native', 'webtty', 'shell-integration');
 const BUILT_HTML = path.join(ROOT, 'dist', 'client.html');
 
 /** An existsSync that sees only `files`, and records every path it was asked about. */

@@ -1,13 +1,12 @@
-// A real zsh or bash in a PTY, started as a session starts it, in a temporary HOME with the
-// startup files a test gives it. A test-support object for the shell integration (ADR 074).
+// A real zsh or bash in a terminal of Bun's, started as a session starts it, in a temporary HOME
+// with the startup files a test gives it (test support, ADR 074). No server is between the two,
+// so the text is the shell's alone; sockets.test.ts checks that the server starts them this way.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ShellIntegration } from '../config/config-schema';
-import { type PtyProcess, shellStart, spawnPty } from '../pty';
 
 /** The integration scripts in the source tree. */
-export const SCRIPTS_DIR = path.resolve(import.meta.dir, '..', 'pty', 'shell-integration');
+export const SCRIPTS_DIR = path.resolve(import.meta.dir, '../shell-integration');
 
 /** How long to wait for a shell before the test fails; far above what any step takes. */
 const DEADLINE_MS = 15_000;
@@ -19,7 +18,7 @@ export interface ShellSessionOptions {
   /** Files to write into the HOME first, by relative path. */
   files?: Record<string, string>;
   /** The `shellIntegration` setting. */
-  mode?: ShellIntegration;
+  mode?: 'detect' | 'none';
   /** The config's `env`. */
   env?: Record<string, string>;
   /** The integration scripts; {@link SCRIPTS_DIR} when omitted. */
@@ -56,36 +55,50 @@ export function readable(output: string): string {
   );
 }
 
+/** The command and the environment that load the scripts in `dir` into `shell`. */
+function marked(shell: string, env: Record<string, string>, dir: string) {
+  if (path.basename(shell) === 'bash') {
+    return { cmd: [shell, '--rcfile', path.join(dir, 'bash/webtty.bash')], env };
+  }
+  const own = env.ZDOTDIR === undefined ? {} : { WEBTTY_ZDOTDIR: env.ZDOTDIR };
+  return { cmd: [shell], env: { ...env, ...own, ZDOTDIR: path.join(dir, 'zsh') } };
+}
+
 /** The live shell. Each step waits for the shell's own output or files, never for a time. */
 export class ShellSession {
   private output = '';
-  private readonly pty: PtyProcess;
+  private readonly shell: Bun.Subprocess;
   private exited = false;
 
   constructor(
     readonly home: string,
     options: ShellSessionOptions,
   ) {
-    const env = { HOME: home, ...options.env };
+    const env: Record<string, string> = {
+      ...(process.env as Record<string, string>),
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      HOME: home,
+      ...options.env,
+    };
     const start =
-      (options.mode ?? 'detect') === 'detect'
-        ? shellStart(options.shell, env, options.dir ?? SCRIPTS_DIR)
-        : { args: [], env: {} };
-    this.pty = spawnPty({
-      shell: options.shell,
-      args: start.args,
-      cols: 200,
-      rows: 50,
-      term: 'xterm-256color',
-      colorTerm: 'truecolor',
+      options.mode === 'none'
+        ? { cmd: [options.shell], env }
+        : marked(options.shell, env, options.dir ?? SCRIPTS_DIR);
+    const decoder = new TextDecoder();
+    this.shell = Bun.spawn(start.cmd, {
       cwd: home,
-      env: { ...env, ...start.env },
-    });
-    this.pty.onData((data) => {
-      this.output += data;
-    });
-    this.pty.onExit(() => {
-      this.exited = true;
+      env: start.env,
+      terminal: {
+        cols: 200,
+        rows: 50,
+        data: (_terminal, bytes) => {
+          this.output += decoder.decode(bytes, { stream: true });
+        },
+      },
+      onExit: () => {
+        this.exited = true;
+      },
     });
   }
 
@@ -96,7 +109,7 @@ export class ShellSession {
 
   /** Types `line` and Enter. */
   enter(line: string): void {
-    this.pty.write(`${line}\n`);
+    this.shell.terminal?.write(`${line}\n`);
   }
 
   /** Resolves once `done` holds; rejects with the output if the shell exits or hangs first. */
@@ -130,11 +143,12 @@ export class ShellSession {
 
   /** Ends the shell and waits for it. */
   async close(): Promise<void> {
-    if (!this.exited) this.pty.kill();
+    if (!this.exited) this.shell.kill('SIGHUP');
     const deadline = Date.now() + DEADLINE_MS;
     while (!this.exited && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    this.shell.terminal?.close();
   }
 }
 

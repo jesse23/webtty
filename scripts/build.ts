@@ -51,7 +51,9 @@ fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
 // first, so that no file of an older build stays.
 const shellIntegrationDir = path.resolve('./dist/shell-integration');
 fs.rmSync(shellIntegrationDir, { recursive: true, force: true });
-fs.cpSync(path.resolve('./src/pty/shell-integration'), shellIntegrationDir, { recursive: true });
+fs.cpSync(path.resolve('./native/webtty/shell-integration'), shellIntegrationDir, {
+  recursive: true,
+});
 
 // The vendored TS has no licence headers, so nothing survives minification; the
 // MIT notices for the code in the client bundle and the wasm ship here instead.

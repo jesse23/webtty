@@ -1,6 +1,6 @@
 // Which arguments and environment make a zsh or bash session load webtty's prompt marks
 // (OSC 133) after the user's own startup files (ADR 074). A util over an injected platform,
-// environment and filesystem; the scripts it points at are in shell-integration/.
+// environment and filesystem; the scripts it points at are in native/webtty/shell-integration/.
 import fs from 'node:fs';
 import path from 'node:path';
 
