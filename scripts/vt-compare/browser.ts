@@ -1,4 +1,4 @@
-// The same steps in this webtty and in webtty 2, in a Chrome window with a profile of its own
+// The same steps in this webtty and in webtty 2, in Chrome with a profile of its own
 // (service, ADR 079, ADR 081). This one is the native program (ADR 080) with the page of a new build.
 // A fake shell takes the place of a real one, so that both pages get the same bytes and what
 // they send can be compared.
@@ -58,10 +58,16 @@ function pixels(cdp: Cdp, a: string, b: string): Promise<{ count: number; at: st
   })()`);
 }
 
+/** Chrome has no window unless `--show` asks for one, to look on. */
+const SHOW = process.argv.includes('--show');
+
 /** Starts Chrome and waits for the port it chose. */
 async function openChrome(profile: string) {
   const command = process.env.CHROME_PATH ?? CHROME[process.platform] ?? 'chrome';
   const flags = ['--no-first-run', '--no-default-browser-check', '--window-size=1250,900'];
+  if (!SHOW) flags.push('--headless=new');
+  // The same colours and the same way of the wheel on every screen, with a window or without
+  flags.push('--force-color-profile=srgb', '--force-device-scale-factor=1');
   // Without these, loading a page waits for the user's keychain
   flags.push('--use-mock-keychain', '--password-store=basic');
   // A window that another one covers draws and answers all the same

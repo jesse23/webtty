@@ -6,6 +6,7 @@
 //   ... --random output|resizes|shell|… (PROFILES in random.ts) --seed 7000 --runs 500   look further, or run one again
 //   ... --wasm other.wasm      another build of Blood
 //   ... --browser, --speed     only that part
+//   ... --show                 with a Chrome window to look on; else there is none (read in browser.ts)
 //   ... --accept               write down how the listed differences look now (known-prints.json)
 
 import fs from 'node:fs';
@@ -33,6 +34,7 @@ const { values } = parseArgs({
   options: {
     full: { type: 'boolean', default: false },
     browser: { type: 'boolean', default: false },
+    show: { type: 'boolean', default: false },
     speed: { type: 'boolean', default: false },
     random: { type: 'string' },
     seed: { type: 'string', default: '1' },
