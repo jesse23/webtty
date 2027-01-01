@@ -1,0 +1,65 @@
+/// Signs that take a cell of their own in `vt`, such as the vowel signs of Hindi, Tamil and Bengali, and
+/// are drawn and picked with the letter before them. The cells of `vt` stay as they are, and with them
+/// the places that a program counts on; the joining is done where a row is read.
+namespace vtwasm
+
+/// No cell, where a place is meant.
+priv const NO_CELL: u64 = 0xFFFF_FFFF
+
+/// Whether `cp` belongs to the character before it, whatever that is (UAX 29). The ranges tell most text
+/// quickly: outside of them no such character takes a cell.
+@inline(always)
+priv fn is_sign(cp: u64) -> bool {
+    if cp < 0x903 || cp > 0x1D172 { return false }
+    if cp > 0x1CF7 && cp < 0xA823 { return cp == 0x302E || cp == 0x302F }
+    if cp > 0xABEC && cp < 0xFF9E { return false }
+    joins_any(cp)
+}
+
+/// Asks the tables of `std` with an `a` before it, written by hand as this runs for every letter of the
+/// scripts that have signs.
+priv fn joins_any(cp: u64) -> bool {
+    let raw: [u8; 5] = ['a', 0, 0, 0, 0]
+    let n = if cp < 0x1_0000 { 4u64 } else { 5 }
+    for i in 2..n { raw[n + 1 - i] = (0x80 | cp >> (i - 2) * 6 & 63).to_u8() }
+    raw[1] = (if n == 4 { 0xE0 | cp >> 12 } else { 0xF0 | cp >> 18 }).to_u8()
+    std.text.next_grapheme_bytes(raw[0..n], 0) == n
+}
+
+priv fn cell_at(s: vt.Screen, row: u64, col: u64) -> vt.Cell {
+    let loc = s.pages.locate(row)
+    vt.Cell.from_raw(std.buf.get<u64>(s.pages.pages[loc.page_id.to_u64()].cells, loc.cell_off + col))
+}
+
+/// The first character of a cell, 0 for none.
+priv fn first_char(s: vt.Screen, row: u64, col: u64) -> u64 {
+    let cell = cell_at(s, row, col)
+    if cell.tag_bits() == vt.TAG_CODEPOINT { return cell.codepoint().to_u64() }
+    if cell.tag_bits() != vt.TAG_GRAPHEME { return 0 }
+    let g = s.pages.pages[s.pages.locate(row).page_id.to_u64()].graphemes.get(cell.grapheme_index())
+    if g.len() > 0 { g[0].to_u64() } else { 0 }
+}
+
+/// Whether the cell is the second half of a wide character.
+priv fn is_half(s: vt.Screen, row: u64, col: u64) -> bool {
+    let wide = cell_at(s, row, col).width_bits()
+    wide != vt.WIDE_PRIMARY && wide != vt.WIDE_NARROW && wide != vt.WIDE_HEAD
+}
+
+/// The column of the letter that the cell is a sign of, or `col` itself.
+priv fn letter_of(s: vt.Screen, row: u64, col: u64) -> u64 {
+    let at = col
+    while at > 0 && (is_half(s, row, at) || is_sign(first_char(s, row, at))) { at -= 1 }
+    if first_char(s, row, at) == 0 { col } else { at }
+}
+
+/// The last column of the signs after the character at `col`, or `col` itself.
+priv fn last_sign(s: vt.Screen, row: u64, col: u64) -> u64 {
+    if first_char(s, row, letter_of(s, row, col)) == 0 { return col }
+    let (at, last) = (col + 1, col)
+    while at < s.cols {
+        if is_sign(first_char(s, row, at)) { last = at } else if !is_half(s, row, at) { break }
+        at += 1
+    }
+    last
+}

@@ -79,7 +79,11 @@ const FOUND: Record<string, readonly Step[]> = {
   'a wide character at the edge without wrapping': [`\x1b[?7l${'x'.repeat(39)}漢`],
   'a link before a wide character that wraps': [`\x1b]8;;http://a.b/c\x07${'x'.repeat(39)}漢`],
   'a joiner at the edge': [`${'x'.repeat(40)}\u200dy`],
+  'vowel signs': ['नमस्ते हि की को தமிழ் கொ বি কো\r\nน้ำ ນ້ຳ កា မြ ਕੀ કો କି కూ ಕಿ മലയാളം සිං'],
   'an Indic cluster': ['क्षि x'],
+  'an Indic cluster of one cell': ['ক্ষ క్ష ക്ഷ x'],
+  'output over a vowel sign': ['कीx\x1b[1;2Hy'],
+  'a vowel sign over the edge': [`${'x'.repeat(39)}कीy`],
   // Sequences
   'a screen scrolled away (ED 22)': ['one\r\ntwo\x1b[22Jx'],
   'the other screen scrolled away (ED 22)': ['\x1b[?1049h\x1b[Hone\r\ntwo\x1b[22Jx'],

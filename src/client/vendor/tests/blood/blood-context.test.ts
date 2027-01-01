@@ -13,7 +13,7 @@ describe('BloodContext', () => {
     expect(ctx.take(0)).toHaveLength(0);
     expect(ctx.take(NONE)).toHaveLength(0);
     ctx.callWith('vtw_write', new TextEncoder().encode('e\u0301'));
-    expect(ctx.takeText(ctx.call('vtw_grapheme', 0, 0))).toBe('e\u0301');
+    expect(ctx.takeText(ctx.call('vtw_graphemes', 0))).toBe('e\u0301\0');
   });
 
   test('can be freed twice', async () => {

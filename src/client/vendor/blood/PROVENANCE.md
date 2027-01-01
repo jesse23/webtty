@@ -4,7 +4,7 @@ Blood's terminal package `pkg/vt`, built to wasm with a C wrapper of webtty's. T
 
 - **`blood-vt.wasm`:** built from [anomalyco/blood](https://github.com/anomalyco/blood) **0.0.30**, commit `c28f09053cb2fdabfd3bd6ee6aa8222ad3614309`, with the compiler of the same release, `--release` and no other flags.
 - **`blood-vt.wasm.json`:** the sidecar: release, commit, compiler flags, the versions of compiler and linker, size and sha256 of the wasm, and one sha256 over `wrapper/`.
-- **`wrapper/`:** webtty's own. The package `vtwasm`, which exports `pkg/vt` as the C functions `vtw_*` that the TypeScript here calls (`vtw.blood`) and does what `pkg/vt` leaves to its host (`host.blood`).
+- **`wrapper/`:** webtty's own. The package `vtwasm`, which exports `pkg/vt` as the C functions `vtw_*` that the TypeScript here calls (`vtw.blood`) and does what `pkg/vt` leaves to its host (`host.blood`, `signs.blood`, `colors.blood`). The colour names in `colors.blood` are those of `rgb.txt` from X11 (X.Org, MIT licence).
 
 All of it is checked offline by `src/client/vendor/tests/blood/blood-vt.test.ts` on every `bun test` and by `bun scripts/build-blood-vt.ts --verify`. `scripts/build.ts` refuses a wasm that does not match.
 
