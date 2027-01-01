@@ -33,7 +33,11 @@ interface Setup {
   port: number;
 }
 
-async function cli(s: Setup, args: string[], env: Record<string, string> = {}): Promise<Result> {
+async function cli(
+  s: Setup,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+): Promise<Result> {
   const p = Bun.spawn([...CLIS[s.name], ...args], {
     cwd: s.home,
     env: { ...process.env, HOME: s.home, SHELL: '/bin/sh', WEBTTY_NO_OPEN: '1', ...env },
@@ -209,15 +213,25 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
       fs.rmSync(path.join(s.home, '.config'), { recursive: true });
       const editor = path.join(s.home, 'my editor');
       fs.writeFileSync(editor, '#!/bin/sh\necho "edit $1"; cat "$1"; exit 3\n', { mode: 0o755 });
+      fs.mkdirSync(path.join(s.home, 'bin'));
+      fs.copyFileSync(editor, path.join(s.home, 'bin/vi'));
     }
-    const run = (env: (s: Setup) => Record<string, string>) =>
+    const run = (env: (s: Setup) => Record<string, string | undefined>) =>
       Promise.all(pair.map((s) => cli(s, ['config'], env(s))));
     for (const env of [
       (s: Setup) => ({ VISUAL: path.join(s.home, 'my editor'), EDITOR: 'false' }),
       (s: Setup) => ({ VISUAL: 'no-such-editor', EDITOR: path.join(s.home, 'my editor') }),
+      (s: Setup) => ({ VISUAL: undefined, EDITOR: path.join(s.home, 'my editor') }),
+      (s: Setup) => ({
+        VISUAL: undefined,
+        EDITOR: undefined,
+        PATH: `${path.join(s.home, 'bin')}:${process.env.PATH}`,
+      }),
     ]) {
       const [node, native] = await run(env);
       expect(native).toEqual(node);
+      const isMissing = env(pair[0]).VISUAL === 'no-such-editor';
+      expect(native.out).toBe(isMissing ? '' : 'edit HOME/.config/webtty/config.json\n{}\n');
     }
     await stop(pair);
   }, 20000);
@@ -298,10 +312,11 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
 
   test('logs writes the server log', async () => {
     const pair = await both({ logs: true });
-    await same(pair, [['start'], ['stop']]);
+    await same(pair, [['start'], ['stop'], ['start'], ['stop']]);
     for (const s of pair) {
       const log = fs.readFileSync(path.join(s.home, '.config/webtty/server.log'), 'utf8');
-      expect(log).toContain(`listening on http://127.0.0.1:${s.port}`);
+      // The second start adds to what the first one wrote
+      expect(log.split(`listening on http://127.0.0.1:${s.port}`)).toHaveLength(3);
     }
     await stop(pair);
   }, 20000);
@@ -330,7 +345,19 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
           },
         );
         await until(() => text.includes('─'));
-        for (const keys of ['a', '\x1b[1;5A', '\x01', '\r', '\t', '"', '\\', ' ', '\x7f', 'é']) {
+        for (const keys of [
+          'a',
+          '\x1b[1;5A',
+          '\x01',
+          '\r',
+          '\t',
+          '"',
+          '\\',
+          ' ',
+          '\x7f',
+          'é',
+          'qq',
+        ]) {
           // Keys that come together are shown as one, so each waits for the line of the one before
           const shown = text.split('→').length;
           p.terminal?.write(keys);
@@ -346,6 +373,30 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
     expect(native).toContain('code 0\r\nrestored');
     expect(native).toBe(node);
   }, 20000);
+
+  test.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+    'key gives the terminal back on %s',
+    async (signal) => {
+      const s = await setup('native');
+      let text = '';
+      const script = `before=$(stty -g); sh -c 'echo "pid $$."; exec "$0" key' "$0"
+echo "code $?"; [ "$(stty -g)" = "$before" ] && echo restored`;
+      const p = Bun.spawn(['/bin/sh', '-c', script, NATIVE], {
+        env: { ...process.env, HOME: s.home },
+        terminal: {
+          data: (_t, d) => {
+            text += Buffer.from(d).toString();
+          },
+        },
+      });
+      await until(() => text.includes('─'));
+      process.kill(Number(text.match(/pid (\d+)\./)?.[1]), signal);
+      await p.exited;
+      await until(() => text.includes('restored'));
+      fs.rmSync(s.home, { recursive: true, force: true });
+      expect(text).toContain('code 0\r\nrestored');
+    },
+  );
 });
 
 describe.skipIf(!ready)('each CLI works with the other server', () => {
