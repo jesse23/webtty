@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { NATIVE, NODE_CLI, ready, tempHome } from './servers';
+import { NATIVE, NODE_CLI, ready, tempHome, VERSION } from './servers';
 
 setDefaultTimeout(30000);
 
@@ -18,6 +18,11 @@ const CLIS = { node: ['node', NODE_CLI], native: [NATIVE] };
 type Replies = Record<string, [status: number, body: unknown] | null>;
 
 const LIST = 'GET /api/sessions';
+/** What only the native CLI asks: whether the server is of its version (old-server.test.ts). */
+const CHECKS: Replies = {
+  'GET /dist/client-browser.js': [200, ''],
+  'GET /api/server/status': [200, { version: VERSION.native }],
+};
 
 /** Runs the CLI against a server with these replies: what it prints, its exit code, its requests. */
 async function ask(name: keyof typeof CLIS, args: string[], replies: Replies, config: object = {}) {
@@ -26,8 +31,8 @@ async function ask(name: keyof typeof CLIS, args: string[], replies: Replies, co
     let sent = '';
     for await (const chunk of req) sent += chunk;
     const route = `${req.method} ${req.url}`;
-    if (route !== LIST) requests.push(`${route} ${sent}`.trim());
-    const reply = replies[route];
+    if (route !== LIST && !(route in CHECKS)) requests.push(`${route} ${sent}`.trim());
+    const reply = route in CHECKS ? CHECKS[route] : replies[route];
     if (reply === null) return req.socket.destroy();
     const [status, body] = reply ?? (route === LIST ? [200, []] : [404, {}]);
     res.writeHead(status).end(typeof body === 'string' ? body : JSON.stringify(body));
