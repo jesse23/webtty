@@ -2,7 +2,7 @@
 // What an option set after open() changes (util): the engine's default cursor, the
 // renderer's font, the theme, or the grid size; xterm.js lets options change at runtime (ADR 061).
 
-import type { GhosttyTerminal } from '../engine/engine-types';
+import type { GhosttyTerminal } from '../../engine/engine-types';
 import type { ITheme } from '../interfaces';
 import { type TerminalOptionValues, toEngineConfig, unfilledBackground } from './options-proxy';
 

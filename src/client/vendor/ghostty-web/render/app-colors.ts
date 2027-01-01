@@ -3,7 +3,7 @@
 // reverse screen) into the theme every painter draws with, takes them out again when they
 // are reset, follows a change of the theme, and tells the embedder, which colours the space around the canvas.
 
-import type { ColorOverrides } from '../engine/engine-types';
+import type { ColorOverrides } from '../../engine/engine-types';
 import { EventEmitter } from '../event-emitter';
 import type { ITheme } from '../interfaces';
 import type { Disposable } from '../lifecycle/disposable-store';

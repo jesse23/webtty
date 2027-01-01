@@ -11,14 +11,14 @@ import {
   type GhosttyCell,
   type PlaceholderCell,
   type RenderStateCursor,
-} from './cell-types';
+} from '../../engine/cell-types';
 import { type ConfigSlot, configSlots, EngineConfig } from './engine-config';
 import { EngineContext } from './engine-context';
 import { type EffectsSlot, EngineEffects, effectsSlots } from './engine-effects';
+import type { EngineHost } from './engine-host';
 import type {
   ColorOverrides,
   ConfigColors,
-  EngineHost,
   GhosttyTerminal,
   GhosttyTerminalConfig,
   MouseGeometry,
@@ -27,7 +27,7 @@ import type {
   ScreenRange,
   SearchState,
   TerminalEffects,
-} from './engine-types';
+} from '../../engine/engine-types';
 import { type GridRefSlot, GridRefs, gridRefSlots } from './grid-refs';
 import {
   type MouseEncoderSlot,

@@ -4,7 +4,7 @@
 // the terminal info read once per generation, and the mode reads and sets. Memory views are built
 // per call, never stored.
 
-import type { EngineHost } from './engine-types';
+import type { EngineHost } from './engine-host';
 import type { OfficialLayout } from './official-layout';
 import { Scratch } from './scratch';
 import type { OfficialWasmExports } from './wasm-exports';

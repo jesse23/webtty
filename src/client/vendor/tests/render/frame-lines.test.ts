@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyCell } from '../../ghostty-web/engine/cell-types';
+import type { GhosttyCell } from '../../engine/cell-types';
 import {
   frameLines,
   type RowSource,

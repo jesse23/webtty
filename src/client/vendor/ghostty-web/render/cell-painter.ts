@@ -3,7 +3,7 @@
 // decorations, on the context it is given, with the colour precedence in two pure
 // functions. The per-cell hot path: no allocation per cell beyond the colour string (ADR 061).
 
-import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../engine/cell-types';
+import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
 import type { ITheme } from '../interfaces';
 import { highlightAt } from '../search';
 import { cellInRange } from './cell-range';

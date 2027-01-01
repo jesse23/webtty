@@ -31,7 +31,7 @@ describe('limitFor', () => {
     [`${V}engine/official-terminal.ts`, 500],
     [`${V}engine/render-state.ts`, 700],
     [`${V}input/key-map.ts`, Number.POSITIVE_INFINITY],
-    [`${V}input/key-types.ts`, Number.POSITIVE_INFINITY],
+    ['src/client/vendor/engine/key-types.ts', Number.POSITIVE_INFINITY],
     [`${V}engine/official-layout.ts`, Number.POSITIVE_INFINITY],
   ];
   for (const [file, max] of cases) {

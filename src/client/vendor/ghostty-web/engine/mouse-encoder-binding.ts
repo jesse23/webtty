@@ -4,7 +4,7 @@
 // app's tracking mode and format. Not to be confused with input/mouse-report.ts.
 
 import type { EngineContext } from './engine-context';
-import type { MouseGeometry, MouseInput } from './engine-types';
+import type { MouseGeometry, MouseInput } from '../../engine/engine-types';
 import type { OfficialLayout } from './official-layout';
 
 /** Room for one mouse report; the longest, SGR-pixels, is under 32 bytes. */

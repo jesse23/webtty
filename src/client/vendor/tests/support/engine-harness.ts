@@ -3,7 +3,7 @@
 // facade's do, and a host that records the callbacks a binding installs and releases.
 
 import { EngineContext, type SlotSpec } from '../../ghostty-web/engine/engine-context';
-import type { EngineHost } from '../../ghostty-web/engine/engine-types';
+import type { EngineHost } from '../../ghostty-web/engine/engine-host';
 import { type RenderStateSlot, renderStateSlots } from '../../ghostty-web/engine/render-state';
 import type { InstalledFn } from '../../ghostty-web/fn-table';
 import type { Ghostty } from '../../ghostty-web/ghostty';

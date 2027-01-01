@@ -3,8 +3,8 @@
 // and bit field the official binding uses, resolved from the manifest once per instance,
 // with a named type per feature so each part of the binding takes only its own.
 
-import type { MouseButton } from './engine-types';
-import type { RenderStateCursor } from './cell-types';
+import type { MouseButton } from '../../engine/engine-types';
+import type { RenderStateCursor } from '../../engine/cell-types';
 import type { VtLayout } from './vt-layout';
 
 /** Enum values, offsets and bit fields the official binding uses, resolved once per instance. */

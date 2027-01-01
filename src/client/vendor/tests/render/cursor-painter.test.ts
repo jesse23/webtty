@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { GhosttyCell } from '../../ghostty-web/engine/cell-types';
+import type { GhosttyCell } from '../../engine/cell-types';
 import {
   CURSOR_BLINK_INTERVAL_MS,
   CursorBlink,

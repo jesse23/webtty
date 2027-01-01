@@ -3,8 +3,7 @@
 // container, the input element and the document, and hands each event to the key encoding,
 // the text-input echo guard or the mouse reporter in input/ (ADR 047, ADR 049, ADR 061);
 // dispose() removes every listener (ADR 065).
-import type { KeyEncoder } from './engine/engine-types';
-import type { Ghostty } from './ghostty';
+import type { KeyEncoder, TerminalEngine } from '../engine/engine-types';
 import {
   encodeKeyPress,
   isPrintableKey,
@@ -30,8 +29,8 @@ export type InputSink = (data: string, mouseReport?: boolean) => void;
 
 /** What an InputHandler is built from. */
 export interface InputHandlerOptions {
-  /** Creates the key encoder (the Ghostty factory). */
-  ghostty: Pick<Ghostty, 'createKeyEncoder'>;
+  /** Creates the key encoder (the engine). */
+  ghostty: Pick<TerminalEngine, 'createKeyEncoder'>;
   /** The element the keyboard, composition and press listeners go on. */
   container: HTMLElement;
   /** Receives terminal data (escape sequences to send to the PTY). */

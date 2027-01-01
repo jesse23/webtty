@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  CellFlags,
-  type GhosttyCell,
-  KITTY_PLACEHOLDER,
-} from '../../ghostty-web/engine/cell-types';
+import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
 import {
   CellPainter,
   cellBackground,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
-import { Mods } from '../../ghostty-web/input/key-types';
+import { Mods } from '../../engine/key-types';
 import {
   MOUSE_BUTTONS,
   type MouseEventReport,

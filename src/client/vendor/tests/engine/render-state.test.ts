@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { CellFlags, DirtyState } from '../../ghostty-web/engine/cell-types';
+import { CellFlags, DirtyState } from '../../engine/cell-types';
 import { RenderState } from '../../ghostty-web/engine/render-state';
 import type { Ghostty, GhosttyTerminal, OfficialTerminal } from '../../ghostty-web/ghostty';
 import { freeContext, renderContext, writeVt } from '../support/engine-harness';

@@ -3,9 +3,9 @@
 // webtty took (Shift), and sends each press, release and motion as Ghostty's mouse
 // encoder reports it (ADR 049, ADR 051, ADR 061).
 
-import type { MouseButton, MouseInput } from '../engine/engine-types';
+import type { MouseButton, MouseInput } from '../../engine/engine-types';
 import { pressToApp } from '../mouse-route';
-import { Mods } from './key-types';
+import { Mods } from '../../engine/key-types';
 
 /** A mouse event to report, at a client (viewport) position. (webtty, ADR 049) */
 export type MouseEventReport = Omit<MouseInput, 'x' | 'y'> & { clientX: number; clientY: number };

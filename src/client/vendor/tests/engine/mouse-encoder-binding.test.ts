@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { Mods } from '../../engine/key-types';
 import {
   MOUSE_REPORT_MAX,
   MouseEncoderBinding,
@@ -10,7 +11,6 @@ import type {
   MouseInput,
   OfficialTerminal,
 } from '../../ghostty-web/ghostty';
-import { Mods } from '../../ghostty-web/input/key-types';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
 import { countedGhostty, loadGhostty } from '../support/wasm';

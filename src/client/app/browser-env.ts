@@ -7,6 +7,7 @@ import {
   type ITerminalOptions,
   type ListenerTarget,
   Terminal,
+  type TerminalEngine,
 } from '../vendor/ghostty-web';
 
 /** The window as the root uses it: its URL, pixel ratio, close and focus, and its listeners. */
@@ -31,7 +32,7 @@ export interface ClientEnv {
   requestAnimationFrame(callback: FrameRequestCallback): number;
   cancelAnimationFrame(id: number): void;
   /** Loads libghostty-vt from the URL the server serves it at (ADR 041, ADR 047). */
-  loadEngine(url: string): Promise<Ghostty>;
+  loadEngine(url: string): Promise<TerminalEngine>;
   /** Builds the vendored terminal; a test returns a fake. */
   createTerminal(options: ITerminalOptions): Terminal;
 }
