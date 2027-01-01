@@ -29,7 +29,7 @@ Each point makes `pkg/vt` answer as libghostty-vt does, or gives the wrapper wha
 | `protocol/osc_ext.blood` | OSC 52 also takes base64 without its padding |
 | `screen.blood` | The cursor keeps the DECSCUSR number, so that "default" can be told from "blinking block" |
 | `modes.blood` | The mouse mode set last is the one in use, and resetting any of them turns reports off |
-| `ops.blood` | Answers to DECID, DA3, DECXCPR, the DEC device status requests, `CSI 14/16/19 t` and DECRQM of five more modes; colour names in OSC 4, 10, 11 and 12 |
+| `ops.blood` | Answers to DECID, DA3, DECXCPR, the DEC device status requests, `CSI 14/16/19 t` and DECRQM of five more modes; colour names in OSC 4, 10, 11 and 12; an OSC that is no clipboard write, text size, notification, drop or status is dropped from 2048 bytes on, so a title or a link cannot grow with the longest OSC |
 | `host.blood` (new) | Trimming the scrollback to a number of rows, pushing rows into it, and a search that ignores case |
 
-Four of Blood's own tests expect the old behaviour and fail on the patched tree: the two on mouse modes, the one on strict OSC 52 padding, and the one that wants no answer to `CSI 14 t` without a pixel size.
+Eight of Blood's own tests expect the old behaviour and fail on the patched tree: the two on mouse modes, the one on strict OSC 52 padding, the one that wants no answer to `CSI 14 t` without a pixel size, and four that send a title, a link or a colour query of more than 2048 bytes.

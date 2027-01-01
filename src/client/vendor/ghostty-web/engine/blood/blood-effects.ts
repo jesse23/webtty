@@ -26,7 +26,23 @@ const SCHEME_REPLY = /^\x1b\[\?997;/;
 
 /** The answer to XTGETTCAP for the name: pkg/vt says `xterm-ghostty`, Ghostty says nothing. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ESC starts every reply
-const NAME_REPLY = /^\x1bP1\+r544E=/i;
+const NAME_REPLY = /\x1bP1\+r544E=[0-9A-F]*\x1b\\/g;
+
+/**
+ * The answers to APC (Kitty images and glyphs) and OSC 7501 (program status): they say that
+ * the terminal shows these. webtty draws images itself and not the others.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: ESC starts every reply
+const CLAIM_REPLY = /^\x1b(?:_|\]7501;)/;
+
+/** The most bytes of a title, as in Ghostty. */
+const MAX_TITLE = 1024;
+
+/** A reply without the terminal's name; one reply can answer several XTGETTCAP names. */
+function withoutName(data: Uint8Array, reply: string): Uint8Array {
+  const rest = reply.replace(NAME_REPLY, '');
+  return rest === reply ? data : new TextEncoder().encode(rest);
+}
 
 const nothing = (): TerminalEffects => ({
   bell: false,
@@ -67,14 +83,14 @@ export class BloodEffects {
     switch (kind) {
       case Kind.REPLY:
         if (!this.isUnasked(text()) && !isKeyProtocolReply(data)) {
-          this.replies.push(correctModeReply(data));
+          this.reply(correctModeReply(withoutName(data, text())));
         }
         break;
       case Kind.BELL:
         effects.bell = true;
         break;
       case Kind.TITLE:
-        effects.title = text();
+        effects.title = this.decoder.decode(data.subarray(0, MAX_TITLE));
         break;
       case Kind.CLIPBOARD: {
         const bytes = config.clipboardWrite === false ? null : fromBase64(text());
@@ -98,9 +114,9 @@ export class BloodEffects {
     }
   }
 
-  /** Whether a reply is one Ghostty does not give: a scheme that is not set, or its name. */
+  /** Whether a reply is one Ghostty does not give: a scheme that is not set, or a false claim. */
   private isUnasked(reply: string): boolean {
-    return NAME_REPLY.test(reply) || (!this.reportScheme && SCHEME_REPLY.test(reply));
+    return CLAIM_REPLY.test(reply) || (!this.reportScheme && SCHEME_REPLY.test(reply));
   }
 
   /** Queues bytes for the program. */

@@ -47,6 +47,8 @@ pub fn new(rows: u32, cols: u32, lines: u32) -> u64 {
     let config = vt.Config { size: vt.GridSize.new(rows.to_u64(), cols.to_u64()), scrollback: .Bytes(SCROLLBACK_BYTES) }
     let t = vt.Terminal.with_config(config)
     t.modes.grapheme_cluster = true
+    // The host draws images itself, so none are kept here.
+    t.sink.kitty.max_bytes = 0
     let x = Term { t: move t, out: std.bytes.Bytes.new(), lines: lines.to_u64(), shape: 0, blink: false, find: .None, hits: [] }
     match std.hot.try_box_new<Term>(move x) {
         .Ok(h) => h,
@@ -67,8 +69,10 @@ priv fn cursor_look(x: Term) -> (u64, bool) {
     if ps == 0 { (x.shape, x.blink) } else { ((ps - 1) >> 1, (ps & 1) == 1) }
 }
 
-/// What holds after every write: the limit of the scrollback, and mode 12 as the cursor looks.
+/// What holds after every write: the limit of the scrollback, no glyphs that a program defined (the
+/// host does not draw them), and mode 12 as the cursor looks.
 priv fn settle(mut x: Term) {
+    if x.t.sink.glyphs.len() > 0 { x.t.sink.glyphs.clear_all() }
     if x.lines > 0 && x.t.primary.scrollback_len() > x.lines + SLACK { x.t.trim_scrollback(x.lines) }
     let (_, blink) = cursor_look(x)
     x.t.modes.cursor_blink = blink

@@ -101,7 +101,7 @@ index 1d7ca2abc..2640a1dc0 100644
  
  /// Return whether one DEC mouse encoding mode bit (`1005`, `1006`, `1015`, `1016`) is set.
 diff --git a/pkg/vt/ops.blood b/pkg/vt/ops.blood
-index 8eb3f70ec..3b73094ff 100644
+index 8eb3f70ec..9de6b6897 100644
 --- a/pkg/vt/ops.blood
 +++ b/pkg/vt/ops.blood
 @@ -2534,6 +2534,7 @@ priv fn screen_dispatch_esc(mut s: Screen, mut modes: Modes, csi: CsiParams, mut
@@ -218,6 +218,16 @@ index 8eb3f70ec..3b73094ff 100644
              palette.set(target, rgb)
              sink.push_event(.PaletteChanged { target, color: .Some(rgb) })
          }
+@@ -3627,6 +3639,9 @@ priv fn screen_dispatch_osc(mut s: Screen, modes: Modes, mut sink: TermSink, mut
+     }
+     let has_rest: bool = semi < n
+     let rest: [u8] = if has_rest { payload[semi + 1u64..n] } else { payload[n..n] }
++    // Only these may be long, as in Ghostty; the others fit its fixed buffer or are dropped.
++    let may_be_long: bool = match cmd { 52u64 | 66u64 | 72u64 | 99u64 | 5522u64 | 7501u64 => true, _ => false }
++    if rest.len() >= 2048u64 && !may_be_long { return }
+     if cmd == 0u64 || cmd == 1u64 || cmd == 2u64 {
+         if !has_rest { return }
+         if cmd != 1u64 && !std.bytes.eq(sink.title_str[0u64..sink.title_str.len()], rest) {
 diff --git a/pkg/vt/page/pool.blood b/pkg/vt/page/pool.blood
 index 5fe9da08c..2be3106c6 100644
 --- a/pkg/vt/page/pool.blood
