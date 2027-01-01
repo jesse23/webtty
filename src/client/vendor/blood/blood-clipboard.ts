@@ -28,6 +28,12 @@ const MAX_ID = 512;
 const MAX_NAME = 256;
 const MAX_PASSWORD = 128;
 
+/**
+ * The engine's word for a packet it had to drop. The write then fails; Ghostty would end it
+ * with DONE, without that part.
+ */
+const LOST = 'lost';
+
 const BEL = '\x07';
 const ST = '\x1b\\';
 
@@ -85,11 +91,12 @@ export class KittyClipboard {
       return allowed ? {} : answer('write', 'ENOSYS', id);
     }
     const { write } = this;
-    if (!write || (type !== 'wdata' && type !== 'walias')) return {};
+    if (!write || (type !== 'wdata' && type !== 'walias' && type !== LOST)) return {};
     const finish = (status: string) => {
       this.write = null;
       return answer('write', status, write.id);
     };
+    if (type === LOST) return finish('EFBIG');
     if (!valid) return finish('EINVAL');
     const mime = textFromBase64(metadata.get('mime') ?? '') ?? '';
     if (type === 'wdata' && mime === '') {

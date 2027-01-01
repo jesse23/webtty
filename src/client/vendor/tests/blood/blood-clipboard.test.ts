@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { KittyClipboard, parsePacket } from '../../blood/blood-clipboard';
 import { askBoth } from '../support/engine-pair';
 import { ID_ASKS, IDS, TEXT, WRITES } from '../support/hostile';
+import { loadBlood } from '../support/wasm';
 
 describe('OSC 5522 as Ghostty takes it', () => {
   for (const clipboardWrite of [true, false]) {
@@ -18,6 +19,35 @@ describe('OSC 5522 as Ghostty takes it', () => {
       expect(blood).toEqual(ghostty);
     });
   }
+});
+
+describe('data that did not arrive is never answered with DONE', () => {
+  const osc = (text: string) => `\x1b]5522;${text}\x1b\\`;
+  const piece = (base64: string, more = '') => osc(`type=wdata:${more}mime=${TEXT};${base64}`);
+  const LOST: Record<string, string> = {
+    'a piece over the 8 MiB of one sequence': piece('QUJD'.repeat(3 << 20)),
+    'one just at it': piece('QUJD'.repeat(2 << 20)),
+    'metadata over 15 KB': piece('QUJD', `x=${'y'.repeat(20_000)}:`),
+    'a piece after more events than one write keeps': `${'\x07'.repeat(70_000)}${piece('QUJD')}`,
+  };
+  test.each(Object.entries(LOST))('%s', async (_, lost) => {
+    const term = (await loadBlood()).createTerminal(20, 5, {});
+    for (const output of [osc('type=write:id=w'), piece('QUJD'), lost, osc('type=wdata')]) {
+      term.write(output);
+    }
+    expect(term.readResponse()).toBe(osc('type=write:status=EFBIG:id=w'));
+    expect(term.readEffects().clipboard).toBeNull();
+    // The next write is not harmed
+    term.write(osc('type=write') + piece('QUJD') + osc('type=wdata'));
+    expect(term.readResponse()).toBe(osc('type=write:status=DONE'));
+    expect(term.readEffects().clipboard).toBe('ABC');
+  });
+
+  test('without an open write nothing is answered', async () => {
+    const term = (await loadBlood()).createTerminal(20, 5, {});
+    term.write(LOST['a piece over the 8 MiB of one sequence']);
+    expect(term.readResponse()).toBeNull();
+  });
 });
 
 describe('the id of an OSC 5522 packet', () => {

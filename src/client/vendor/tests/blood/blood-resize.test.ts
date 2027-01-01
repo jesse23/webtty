@@ -16,6 +16,15 @@ function screenText(term: GhosttyTerminal): string[] {
   );
 }
 
+/** The background of each row's cells, each colour with the column it ends at. */
+function backgrounds(term: GhosttyTerminal): string[] {
+  const cells = term.getViewport().map(({ bg_r, bg_g, bg_b }) => `${bg_r},${bg_g},${bg_b}`);
+  return Array.from({ length: term.rows }, (_, y) => {
+    const row = cells.slice(y * term.cols, (y + 1) * term.cols);
+    return [...new Set(row)].map((bg) => `${bg} x${row.lastIndexOf(bg) + 1}`).join(' ');
+  });
+}
+
 describe('a resize as Ghostty does it', () => {
   const lines = (count: number, width: number) =>
     Array.from({ length: count }, (_, i) => `l${i}`.padEnd(width, '.')).join('\r\n');
@@ -36,6 +45,8 @@ describe('a resize as Ghostty does it', () => {
       [20, 9],
       '\x1b[?1049l',
     ],
+    'taller with a background colour on': [20, 6, `${lines(12, 18)}\x1b[44m`, [20, 11], 'x'],
+    'wider with a background colour on': [10, 6, `${lines(12, 18)}\x1b[44m`, [20, 8], 'x'],
     'tab stops that were cleared, and a new height': [20, 4, '\x1b[3g', [20, 6], 'a\tb'],
   };
 
@@ -51,7 +62,8 @@ describe('a resize as Ghostty does it', () => {
             }
             term.update();
             const { x, y } = term.getCursor();
-            return { x, y, scrollback: term.getScrollbackLength(), text: screenText(term) };
+            const scrollback = term.getScrollbackLength();
+            return { x, y, scrollback, text: screenText(term), colours: backgrounds(term) };
           },
           { cols, rows, config: { scrollbackLines: 1000, resizePullScrollback } },
         );

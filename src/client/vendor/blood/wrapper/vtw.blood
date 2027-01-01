@@ -18,7 +18,7 @@ priv struct Term {
     priv blinks: u64,
     /// What the output asked for and the host has not taken yet.
     priv events: Vec<vt.Event>,
-    /// The start of a long OSC 52 that is still coming in.
+    /// The start of a long clipboard write that is still coming in.
     priv clip: std.bytes.Bytes,
     priv hits: Vec<vt.SearchMatch>,
 }
@@ -82,6 +82,11 @@ priv fn cursor_look(x: Term) -> (u64, bool) {
 priv fn settle(mut x: Term) {
     if x.t.sink.glyphs.len() > 0 { x.t.sink.glyphs.clear_all() }
     if x.lines > 0 && x.t.primary.scrollback_len() > x.lines + SLACK { trim_scrollback(mut x.t, x.lines) }
+    tell_blink(mut x)
+}
+
+/// Mode 12, as a program may ask for it, says what the cursor does.
+priv fn tell_blink(mut x: Term) {
     let (_, blink) = cursor_look(x)
     x.t.modes.cursor_blink = blink
 }
@@ -113,21 +118,13 @@ pub fn write_ground(h: u64, data: [u8]) -> u32 {
     })
 }
 
-/// With `pull` 0 the scrollback stays above the primary screen: rows that the resize brought back
-/// go there again. The row at the top of the screen is followed through the reflow as the start of
-/// a selection, which the host does not use otherwise.
+/// With `pull` 0 the scrollback stays above the primary screen, for a pty that keeps its own rows.
 @export("vtw_resize")
 pub fn resize(h: u64, rows: u32, cols: u32, width_px: u32, height_px: u32, pull: u32) -> u32 {
     with_term(h, { mut x =>
         let px: Option<vt.PixelSize> = if width_px == 0 || height_px == 0 { .None } else { .Some(vt.PixelSize.new(width_px, height_px)) }
-        let top = vt.AbsPoint.new(x.t.primary.scrollback_len(), 0)
-        if pull == 0 { x.t.primary.selection = .Some(vt.Selection { anchor: top, focus: top, kind: .Char }) }
-        x.t.resize_with_pixels(vt.GridSize.new(rows.to_u64(), cols.to_u64()), px)
-        if x.t.primary.selection is .Some(sel) {
-            x.t.primary.selection = .None
-            let above = x.t.primary.scrollback_len()
-            if sel.anchor.abs_row > above { push_to_scrollback(mut x.t, sel.anchor.abs_row - above) }
-        }
+        let size = vt.GridSize.new(rows.to_u64(), cols.to_u64())
+        if pull == 0 { resize_unpulled(mut x.t, size, px) } else { x.t.resize_with_pixels(size, px) }
         settle(mut x)
         0u32
     })
@@ -425,8 +422,8 @@ priv fn is_standard(selection: str) -> bool {
 
 /// What the output asked for since the last call: records of kind, length (4 bytes) and bytes. Kinds:
 /// 1 reply, 2 bell, 3 title, 4 clipboard text in base64, 5 notification (title, NUL, body), 6 colours
-/// changed, 7 kitty clipboard (kind, metadata as key=value, payload if any, each ended by NUL, then
-/// the terminator).
+/// changed, 7 kitty clipboard (kind, or "lost" for a packet that was dropped, metadata as key=value,
+/// payload if any, each ended by NUL, then the terminator).
 @export("vtw_events")
 pub fn events(h: u64) -> u32 {
     with_term(h, { mut x =>

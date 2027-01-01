@@ -47,7 +47,18 @@ const OUTPUTS: Record<string, string> = {
   'more questions than the queue of pkg/vt holds': '\x1b[5n'.repeat(1000),
   'a title over the limit': `\x1b]2;${'t'.repeat(3000)}\x07after`,
   'a cleared screen at a prompt': 'out\r\n\x1b]133;A\x07$ \x1b]133;B\x07ls\x1b[H\x1b[2J',
+  'the same with a carriage return inside the sequence':
+    'out\r\n\x1b]133;A\x07$ \x1b]133;B\x07ls\x1b[H\x1b[2\rJ',
+  'the same with a bell inside the sequence':
+    'out\r\n\x1b]133;A\x07$ \x1b]133;B\x07ls\x1b[H\x1b[2\x07J',
   'the size of a cell': '\x1b[16t',
+  'a short clipboard write without padding, ended by another sequence': '\x1b]52;c;aGk\x1b[31mx',
+  'the screen scrolled away (ED 22)': 'one\r\ntwo\r\nthree\x1b[1;2H\x1b[22Jx',
+  'the same in margins and with a background': 'one\r\n\x1b[44m\x1b[2;4r\x1b[3;9Htwo\x1b[22Jx',
+  'the same with nothing on the screen': '\x1b[3;3H\x1b[22Jx',
+  'the same at the edge of a row': `${'x'.repeat(20)}\x1b[?22Jy`,
+  'the other screen with another mode before it': '\x1b[3 q\x1b[?25;1049h\x1b[Hx',
+  'the first screen with another mode before it': '\x1b[?47h\x1b[3 q\x1b[?7;47l',
 };
 
 describe('the wrapper does as Ghostty does', () => {
@@ -87,6 +98,18 @@ describe('the cursor that a program sets', () => {
     expect(blood).toEqual(ghostty);
   });
 });
+
+test.each(['\x1b[3 q\x1b[0 q', '\x1b[2 q\x1b[!p', '\x1b[2 q', '\x1b[1 q', '\x1bc'])(
+  'the report of mode 12 says how the cursor looks now: %j',
+  async (set) => {
+    const ask = (term: GhosttyTerminal) => {
+      term.write(`${set}\x1b[?12$p`);
+      return term.readResponse();
+    };
+    const { blood, ghostty } = await askBoth(ask, { config: { cursorBlink: true } });
+    expect(blood).toBe(ghostty);
+  },
+);
 
 test('text that looks like the end of a sequence stays text', async () => {
   const term = (await loadBlood()).createTerminal(40, 3, {});

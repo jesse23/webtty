@@ -8,10 +8,12 @@ priv const PIECE: u64 = 512
 priv const MAX_EVENTS: u64 = 65_536
 /// The longest OSC that is no clipboard write, about as in Ghostty: a title or a link cannot grow on.
 priv const MAX_OSC: u64 = 2048
-/// The longest text in base64 that a program can put on the clipboard.
+/// The longest text in base64 that one OSC can put on the clipboard.
 priv const MAX_CLIP: u64 = 8_388_608
-/// How much of an OSC 52 is left to `vt`, which takes 16 KiB.
+/// How much of a clipboard write is left to `vt`, which takes 16 KiB.
 priv const CLIP_PART: u64 = 8192
+/// The longest metadata of an OSC 5522, which `vt` takes with the payload in those 16 KiB.
+priv const MAX_META: u64 = 15_360
 
 /// Feeds `data` in pieces and looks after what `vt` leaves to its host.
 priv fn take(mut x: Term, data: [u8]) {
@@ -39,37 +41,48 @@ priv fn take(mut x: Term, data: [u8]) {
 priv fn feed_watched(mut x: Term, data: [u8]) {
     let from = 0u64
     // What an earlier piece began may end here
-    let i = if at_ground(x.t) { next_mark(data, 0) } else { 0u64 }
+    let osc = x.t.parser.state is .OscString
+    let csi = !osc && !at_ground(x.t)
+    let i = if csi { 0u64 } else { next_mark(data, 0) }
+    if x.t.parser.state is .Escape && data.len() > 0 && (data[0] == '[' || data[0] == ']') {
+        osc = data[0] == ']'
+        csi = !osc
+        i = if osc { next_mark(data, 1) } else { 1u64 }
+    }
     while i < data.len() {
-        let b = data[i]
-        if b == 0x1B && i + 1 < data.len() {
-            if data[i + 1] == '[' {
-                i += 2
-                continue
-            }
-            if data[i + 1] == 'c' { i += 1 } else if data[i + 1] != 0x5C {
+        if csi {
+            // The parameters, and control characters among them, which do not end a CSI
+            while i < data.len() && data[i] < 0x40 && data[i] != 0x1B { i += 1 }
+            if i == data.len() { break }
+            let b = data[i]
+            if b == 0x7F { i += 1; continue }
+            if b != 0x1B {
+                csi = false
+                if may_end(b) {
+                    x.t.feed(data[from..i])
+                    from = i
+                    before_final(mut x, b)
+                }
                 i = next_mark(data, i + 1)
                 continue
             }
-            b = data[i]
         }
-        // Inside the parameters of a CSI, or before them
-        if b >= 0x20 && b < 0x40 || i == 0 && b == '[' {
-            i += 1
-            continue
-        }
-        if may_end(b) {
+        // At an ESC or a BEL. Whatever follows the ESC, it ends an OSC
+        if osc {
             x.t.feed(data[from..i])
             from = i
-            before_final(mut x, b)
+            if x.t.parser.state is .OscString { pad_clip(mut x.t.parser.osc_buf) }
         }
-        i = next_mark(data, i + 1)
+        let next: u8 = if data[i] == 0x1B && i + 1 < data.len() { data[i + 1] } else { 0 }
+        csi = next == '[' || next == 'c'
+        osc = next == ']'
+        i = if next == '[' { i + 2 } else if next == 'c' { i + 1 } else { next_mark(data, i + 1) }
     }
     x.t.feed(data[from..data.len()])
 }
 
 priv fn may_end(b: u8) -> bool {
-    match b { 'q' | 'J' | 'p' | 'c' | 't' | 'h' | 'l' | 0x07 | 0x1B => true, _ => false }
+    match b { 'q' | 'J' | 'p' | 'c' | 't' | 'h' | 'l' => true, _ => false }
 }
 
 /// The next ESC or BEL from `i` on, or the end.
@@ -78,13 +91,9 @@ priv fn next_mark(data: [u8], i: u64) -> u64 {
 }
 
 /// What the host does at the last byte of a sequence, before `vt` has it: the cursor's look (DECSCUSR,
-/// DECSTR, RIS, and with the cursor to the other screen), ED 2 at a prompt, the size of a cell, and the
-/// padding that an OSC 52 lacks.
+/// DECSTR, RIS, and with the cursor to the other screen) and the report of it, ED 2 at a prompt, ED 22,
+/// and the size of a cell.
 priv fn before_final(mut x: Term, b: u8) {
-    if b == 0x07 || b == 0x1B {
-        if x.t.parser.state is .OscString { pad_clip(mut x.t.parser.osc_buf) }
-        return
-    }
     if b == 'c' {
         if x.t.parser.state is .Escape { x.style = (0, 0); x.blinks = 0 }
         return
@@ -93,19 +102,34 @@ priv fn before_final(mut x: Term, b: u8) {
     if p.overflow { return }
     let ps = p.primary_val(0, 0)
     if x.t.parser.state is .CsiIntermediate {
-        if p.private_prefix != 0 || p.inter_len != 1 { return }
+        if p.inter_len != 1 { return }
+        if b == 'p' && p.intermediates[0] == '$' { tell_blink(mut x) }
+        if p.private_prefix != 0 { return }
         if b == 'p' && p.intermediates[0] == '!' { set_style(mut x, 0) }
         if b == 'q' && p.intermediates[0] == ' ' && ps <= 6 { set_style(mut x, ps) }
         return
     }
-    if !(x.t.parser.state is .CsiParam) { return }
+    if !(x.t.parser.state is .CsiParam || x.t.parser.state is .CsiEntry) { return }
+    if b == 'J' && (p.private_prefix == 0 || p.private_prefix == '?') {
+        if ps == 2 && p.private_prefix == 0 { keep_at_prompt(mut x.t) }
+        if ps == 22 { scroll_away(mut x.t) }
+        forget_marks(mut x.t, ps)
+    }
     if p.private_prefix == '?' {
-        let alt = x.t.modes.screen is .Alternate
-        if b == 'h' && !alt && (ps == 47 || ps == 1047 || ps == 1049) { x.style = (x.style.0, x.style.0) }
-        if b == 'l' && alt && (ps == 47 || ps == 1047) { x.style = (x.style.1, x.style.1) }
+        if b == 'h' || b == 'l' { carry_style(mut x, p, b == 'h') }
     } else if p.private_prefix == 0 {
-        if b == 'J' && ps == 2 { keep_at_prompt(mut x.t) }
         if b == 't' && ps == 16 { tell_cell_size(mut x) }
+    }
+}
+
+/// The cursor's look goes along to the other screen, whichever of the modes names it.
+priv fn carry_style(mut x: Term, p: vt.CsiParams, on: bool) {
+    let alt = x.t.modes.screen is .Alternate
+    for i in 0..p.len.to_u64() {
+        let mode = p.primary_val(i, 0)
+        if mode != 47 && mode != 1047 && mode != 1049 || alt == on { continue }
+        if on { x.style = (x.style.0, x.style.0) } else if mode != 1049 { x.style = (x.style.1, x.style.1) }
+        alt = on
     }
 }
 
@@ -123,33 +147,52 @@ priv fn tell_cell_size(mut x: Term) {
     x.t.sink.push_event(.Reply(move b))
 }
 
-/// Where the text of an OSC 52 starts, after the selection; 0 for another OSC.
+priv fn is_kitty(osc: [u8]) -> bool { std.bytes.starts_with(osc, b"5522;") }
+
+/// Where the text of a clipboard write starts, after the selection of an OSC 52 or the metadata of an
+/// OSC 5522; 0 when it has not come yet, and for another OSC.
 priv fn clip_start(osc: [u8]) -> u64 {
-    if !std.bytes.starts_with(osc, b"52;") { return 0 }
-    for i in 3..osc.len() { if osc[i] == ';' { return i + 1 } }
+    let from = if std.bytes.starts_with(osc, b"52;") { 3u64 } else if is_kitty(osc) { 5u64 } else { return 0 }
+    for i in from..osc.len() { if osc[i] == ';' { return i + 1 } }
     0
 }
 
-/// Programs that leave the padding out are common, and `vt` takes only text that has it.
+/// Programs that leave the padding of an OSC 52 out are common, and `vt` takes only text that has it.
 priv fn pad_clip(mut osc: std.bytes.Bytes) {
+    if is_kitty(osc.view_of()) { return }
     let from = clip_start(osc.view_of())
     if from == 0 || (osc.len() - from & 3) < 2 { return }
     while (osc.len() - from & 3) != 0 { osc.push_byte('=') }
 }
 
-/// Takes the events of `vt` over, and puts the parts of a long OSC 52 together.
+/// A packet of OSC 5522 that stands for one that was dropped, so that its write does not end well.
+priv fn lost_packet() -> vt.Event {
+    .OscExt(.KittyClipboard { clipboard: vt.KittyClipboard { kind: "lost", metadata: [], payload: .None }, term: .St })
+}
+
+/// Takes the events of `vt` over, and puts the parts of a long clipboard write together.
 priv fn collect(mut x: Term) {
     if x.t.sink.events.len() > 0 {
         let evs: Vec<vt.Event> = []
         x.t.drain_events(mut evs)
         for ev in move evs {
-            if x.events.len() >= MAX_EVENTS { break }
+            if x.events.len() >= MAX_EVENTS {
+                if x.events.len() == MAX_EVENTS && ev is .OscExt(.KittyClipboard { .. }) { x.events.push(lost_packet()) }
+                continue
+            }
             match move ev {
                 .OscExt(.Clipboard { selection, data: .Some(d), term }) if x.clip.len() > 0 => {
                     let all = std.mem.replace(mut x.clip, std.bytes.Bytes.new())
                     all.push_bytes(d.view_of())
                     if all.len() >= MAX_CLIP { continue }
                     x.events.push(.OscExt(.Clipboard { selection, data: .Some(move all), term }))
+                },
+                .OscExt(.KittyClipboard { clipboard, term }) if x.clip.len() > 0 => {
+                    let all = std.mem.replace(mut x.clip, std.bytes.Bytes.new())
+                    if clipboard.payload is .Some(rest) { all.push_bytes(rest.view_of()) }
+                    if all.len() >= MAX_CLIP { x.events.push(lost_packet()); continue }
+                    let whole = vt.KittyClipboard { payload: .Some(move all), ..clipboard }
+                    x.events.push(.OscExt(.KittyClipboard { clipboard: move whole, term }))
                 },
                 other => x.events.push(move other),
             }
@@ -166,17 +209,18 @@ priv fn osc_left(osc: [u8]) -> u64 {
     if osc.len() < most { most - osc.len() } else { 0 }
 }
 
-/// Moves the start of a long OSC 52 out of the parser, in whole groups of base64, and gives up an
-/// OSC that is too long.
+/// Moves the start of a long clipboard write out of the parser, in whole groups of base64, and gives up
+/// an OSC that is too long.
 priv fn watch_osc(mut x: Term) {
     if !(x.t.parser.state is .OscString) || osc_left(x.t.parser.osc_buf.view_of()) > 0 { return }
     let all = x.t.parser.osc_buf.view_of()
     let head = clip_start(all)
+    if (if head == 0 { all.len() } else { head }) > MAX_META { give_up(mut x); return }
     if head == 0 {
         if !may_be_long(all) { give_up(mut x) }
         return
     }
-    if all.len() <= CLIP_PART + head { return }
+    if all.len() <= CLIP_PART || all.len() < head + 4 { return }
     let n = (all.len() - head) / 4 * 4
     if x.clip.len() + all.len() >= MAX_CLIP { give_up(mut x); return }
     let rest = std.bytes.Bytes.new()
@@ -186,13 +230,14 @@ priv fn watch_osc(mut x: Term) {
     x.t.parser.osc_buf = move rest
 }
 
-/// The OSC that carry a payload: text size, drops, notifications, the clipboard of kitty.
+/// The OSC that carry a payload: text size, drops, notifications, the clipboard of kitty until its text.
 priv fn may_be_long(osc: [u8]) -> bool {
     std.bytes.starts_with(osc, b"66;") || std.bytes.starts_with(osc, b"72;") || std.bytes.starts_with(osc, b"99;")
         || std.bytes.starts_with(osc, b"5522;") || std.bytes.starts_with(osc, b"7501;")
 }
 
 priv fn give_up(mut x: Term) {
+    if is_kitty(x.t.parser.osc_buf.view_of()) && x.events.len() <= MAX_EVENTS { x.events.push(lost_packet()) }
     x.clip = std.bytes.Bytes.new()
     x.t.parser.osc_buf = std.bytes.Bytes.new()
     x.t.parser.osc_overflow = true
@@ -209,13 +254,16 @@ priv fn trim_scrollback(mut t: vt.Terminal, keep: u64) {
 }
 
 /// Scrolls the primary screen up by `n` rows into its scrollback with a `CSI n S` of its own, whatever
-/// the program has set and whatever sequence it is in. The cursor stays where it is.
+/// the program has set and whatever sequence it is in. The cursor stays where it is, and the new rows
+/// are blank, without the background that is on.
 priv fn scroll_up(mut t: vt.Terminal, n: u64) {
     let parser = vt.Parser.new()
     std.mem.swap(mut parser, mut t.parser)
     let (on, sides) = (t.modes.screen, t.modes.left_right_margin)
     let (top, bottom) = (t.primary.scroll_top, t.primary.scroll_bottom)
-    let cursor = t.primary.cursor
+    let (cursor, style) = (t.primary.cursor, t.primary.style)
+    t.primary.style = vt.Style.default()
+    t.primary.invalidate_style_cache()
     t.modes.screen = .Primary
     t.modes.left_right_margin = false
     t.primary.scroll_top = 0
@@ -224,6 +272,8 @@ priv fn scroll_up(mut t: vt.Terminal, n: u64) {
     t.primary.scroll_top = top
     t.primary.scroll_bottom = bottom
     t.primary.cursor = cursor
+    t.primary.style = style
+    t.primary.invalidate_style_cache()
     t.modes.left_right_margin = sides
     t.modes.screen = on
     std.mem.swap(mut parser, mut t.parser)
@@ -231,10 +281,29 @@ priv fn scroll_up(mut t: vt.Terminal, n: u64) {
     t.primary.mark_all_dirty()
 }
 
-/// After a resize that brought `n` rows back, this undoes it, for a pty that keeps writing at its own
-/// rows: they go to the scrollback again, and the cursors with the text.
-priv fn push_to_scrollback(mut t: vt.Terminal, n: u64) {
-    if n == 0 || n > t.primary.rows { return }
+/// A resize that leaves the scrollback where it is: what comes back goes there again. A wider window
+/// gets its columns before its rows, as in Ghostty. Through the reflow the row at the top of the screen
+/// is followed as the start of a selection, which the host does not use otherwise.
+priv fn resize_unpulled(mut t: vt.Terminal, size: vt.GridSize, px: Option<vt.PixelSize>) {
+    let wider = size.cols > t.cols()
+    let top = vt.AbsPoint.new(t.primary.scrollback_len(), 0)
+    t.primary.selection = .Some(vt.Selection { anchor: top, focus: top, kind: .Char })
+    t.resize_with_pixels(vt.GridSize.new(if wider { t.rows() } else { size.rows }, size.cols), px)
+    let first = if t.primary.selection is .Some(sel) { sel.anchor.abs_row } else { 0 }
+    t.primary.selection = .None
+    push_to_scrollback(mut t, first)
+    if !wider { return }
+    let above = t.primary.scrollback_len()
+    t.resize_with_pixels(size, px)
+    push_to_scrollback(mut t, above)
+}
+
+/// Undoes that a resize brought rows back: the scrollback has `want` rows again, and the cursors go
+/// with the text.
+priv fn push_to_scrollback(mut t: vt.Terminal, want: u64) {
+    let have = t.primary.scrollback_len()
+    if want <= have || want - have > t.primary.rows { return }
+    let n = want - have
     scroll_up(mut t, n)
     let row = t.primary.cursor.row
     t.primary.cursor.row = if row > n { row - n } else { 0 }
@@ -260,24 +329,71 @@ priv fn row_kind(s: vt.Screen, row: u64) -> (bool, bool) {
     (text, prompt)
 }
 
+/// How many rows of the primary screen there are down to the last with text, and whether that is a
+/// prompt's.
+priv fn used_rows(mut t: vt.Terminal) -> (u64, bool) {
+    t.primary.flush_sb0_ring()
+    let n = t.primary.rows
+    while n > 0 {
+        let (text, prompt) = row_kind(t.primary, n - 1)
+        if text { return (n, prompt) }
+        n -= 1
+    }
+    (0, false)
+}
+
 /// The text on the primary screen goes to the scrollback before a clear at a shell's prompt, as in
 /// Ghostty: Ctrl+L does not lose the output of the last command.
 priv fn keep_at_prompt(mut t: vt.Terminal) {
     if t.modes.screen is .Alternate { return }
     if !t.primary.has_scrollback || !in_prompt(t.primary) { return }
-    t.primary.flush_sb0_ring()
-    let n = t.primary.rows
-    let prompt = false
-    while n > 0 {
-        let (text, shown) = row_kind(t.primary, n - 1)
-        prompt = shown
-        if text { break }
-        n -= 1
-    }
+    let (n, prompt) = used_rows(mut t)
     if n == 0 || !prompt { return }
     scroll_up(mut t, n)
     if t.primary.cursor.row >= n { t.primary.cursor.row -= n } else {
         t.primary.cursor.row = 0
         t.primary.cursor.col = 0
     }
+}
+
+/// ED 22, which `vt` does not know: the text goes to the scrollback and the cursor to the top.
+priv fn scroll_away(mut t: vt.Terminal) {
+    if t.modes.screen is .Alternate { return }
+    let (n, _) = used_rows(mut t)
+    if n == 0 { return }
+    scroll_up(mut t, n)
+    t.primary.cursor.row = 0
+    t.primary.cursor.col = 0
+    t.primary.cursor.pending_wrap = false
+}
+
+/// Whether ED `ps` erases all of `row`, with the cursor in row `at` and the screen from `top` on.
+priv fn is_erased(ps: u64, row: u64, top: u64, at: u64) -> bool {
+    row >= top && (ps == 2 || ps == 0 && row > at || ps == 1 && row < at)
+}
+
+/// Before an ED, the prompt marks of the rows that it erases go, which `vt` would keep: a jump to a
+/// prompt must not land on other text. The cursor's own row keeps its marks unless all is erased.
+priv fn forget_marks(mut t: vt.Terminal, ps: u64) {
+    if ps > 2 || t.modes.screen is .Alternate { return }
+    let top = t.primary.live_abs_row(0)
+    let at = top + t.primary.cursor.row
+    // The newest are last, and most have none on the screen that goes
+    let n = t.primary.marks.len()
+    let from = n
+    let any = false
+    while from > 0 && !any {
+        let Some(m) = t.primary.marks.get(from - 1) else { break }
+        if m.abs_row < top { break }
+        any = is_erased(ps, m.abs_row, top, at)
+        from -= 1
+    }
+    if !any { return }
+    let kept: Vec<Option<vt.MarkTarget>> = []
+    for i in 0..n {
+        let Some(m) = t.primary.marks.get(i) else { return }
+        let target = vt.MarkTarget { abs_row: m.abs_row, col: m.col, row_id: m.row_id }
+        kept.push(if is_erased(ps, m.abs_row, top, at) { .None } else { .Some(target) })
+    }
+    t.primary.marks.remap(kept[..])
 }

@@ -45,6 +45,9 @@ const osc = (metadata: string, payload?: string) =>
 const b64 = (text: string) => Buffer.from(text).toString('base64');
 /** `text/plain` as a packet names it. */
 export const TEXT = b64('text/plain');
+/** One piece of `length` characters of base64. */
+const piece = (length: number) =>
+  osc(`type=wdata:mime=${TEXT}`, 'QUJD'.repeat(length / 4 + 1).slice(0, length));
 const data = (mime: string, text = '') => osc(`type=wdata:mime=${b64(mime)}`, b64(text));
 const aliases = (target: string, names: string) =>
   osc(`type=walias:mime=${b64(target)}`, b64(names));
@@ -116,6 +119,23 @@ export const WRITES: Record<string, string[]> = {
     data('text/plain', 'a'),
     ...write(data('text/plain', 'b')),
   ],
+  'a piece of 16,383 characters': write(piece(16_383)),
+  'a piece of 16,384 characters': write(piece(16_384)),
+  'a piece of 1 MB': write(piece(1 << 20)),
+  'long pieces that end inside a group': write(
+    piece(20_001),
+    osc(`type=wdata:mime=${TEXT}`, 'UJD'),
+  ),
+  'a long piece that is no base64': write(osc(`type=wdata:mime=${TEXT}`, `${'A'.repeat(20_000)}!`)),
+  'a long piece broken off by CAN': write(piece(20_000).replace('\x1b\\', '\x18')),
+  'a long piece ended by another sequence': write(piece(20_000).replace('\x1b\\', '\x1b[1m')),
+  'long metadata': write(
+    osc(`type=wdata:x=${'y'.repeat(15_000)}:mime=${TEXT}`, 'QUJD'.repeat(9000)),
+  ),
+  'a long list of aliases': write(
+    data('a/b', 'x'),
+    aliases('a/b', `${'n '.repeat(20_000)}text/plain`),
+  ),
 };
 
 /** Ids as a hostile file may hold them: what comes back is typed at the prompt. */
