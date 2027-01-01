@@ -10,16 +10,22 @@ import {
 import { INPUT_NAMES } from './inputs';
 
 describe('parseBase', () => {
+  test('a URL keeps its query, which can name the engine', () => {
+    expect(parseBase('b=http://localhost:1/?vt=blood').query).toBe('?vt=blood');
+  });
+
   test('a labelled URL keeps its label and origin', () => {
     expect(parseBase('after=http://localhost:3002/')).toEqual({
       label: 'after',
       url: 'http://localhost:3002',
+      query: '',
     });
   });
   test('a bare URL is labelled by host and port', () => {
     expect(parseBase('http://localhost:3001')).toEqual({
       label: 'localhost:3001',
       url: 'http://localhost:3001',
+      query: '',
     });
   });
   test('rejects what is not an http URL', () => {
@@ -52,7 +58,7 @@ describe('USAGE', () => {
 describe('parseBenchArgs', () => {
   test('defaults the inputs, runs and CDP port', () => {
     expect(parseBenchArgs(['--base', 'http://localhost:1', '--scenarios', 's.json'])).toEqual({
-      bases: [{ label: 'localhost:1', url: 'http://localhost:1' }],
+      bases: [{ label: 'localhost:1', url: 'http://localhost:1', query: '' }],
       scenariosFile: 's.json',
       inputs: INPUT_NAMES,
       runs: DEFAULT_RUNS,

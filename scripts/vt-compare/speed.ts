@@ -17,6 +17,8 @@ const SIZE = [120, 40] as const;
 const CONFIG = { scrollbackLines: 10000, colorScheme: 'dark' as const };
 
 const [vendor, ...rest] = process.argv.slice(2);
+if (!vendor) throw new Error('give the vendor folder, src/client/vendor');
+
 const inputsAt = rest.indexOf('--inputs');
 const inputsDir = inputsAt < 0 ? null : rest.splice(inputsAt, 2)[1];
 const files: [name: string, file: string][] = [
@@ -25,8 +27,11 @@ const files: [name: string, file: string][] = [
   ...rest.map((arg) => arg.split('=') as [string, string]),
 ];
 
-const load = (name: string, file: string) =>
-  name === 'ghostty' ? Ghostty.load(file) : Blood.load(file);
+// As a data URL: Node has no fetch for files
+const load = (name: string, file: string) => {
+  const url = `data:application/wasm;base64,${fs.readFileSync(file).toString('base64')}`;
+  return name === 'ghostty' ? Ghostty.load(url) : Blood.load(url);
+};
 const contenders: Contender[] = [];
 for (const [name, file] of files) {
   const engine = await load(name, file);

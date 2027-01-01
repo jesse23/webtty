@@ -23,7 +23,7 @@
 // theme is assumed: the stream test finds the bottom by stream.sh's bright inverse bar.
 
 import path from 'node:path';
-import { type BenchArgs, basesForRun, parseBenchArgs, USAGE } from './bench-args';
+import { type BaseTarget, type BenchArgs, basesForRun, parseBenchArgs, USAGE } from './bench-args';
 import { type Cdp, connectCdp, sleep } from './cdp';
 import { writeDump } from './dump';
 import { INPUT_PROFILES, type InputName } from './inputs';
@@ -36,7 +36,7 @@ import { type Result, resultLine, summaryTable } from './summary';
 /** Runs one scenario with one input in a fresh session and returns its result. */
 async function runOne(
   cdp: Cdp,
-  base: { label: string; url: string },
+  base: BaseTarget,
   scenario: Scenario,
   input: InputName,
   run: number,
@@ -46,7 +46,7 @@ async function runOne(
   const sink: RecordSink | undefined = dump ? (record) => writeDump(dump, id, record) : undefined;
   const session = await createSession(base.url, id);
   try {
-    await startScenario(cdp, session.url, scenario);
+    await startScenario(cdp, `${session.url}${base.query}`, scenario);
     const key = {
       base: base.label,
       scenario: scenario.name,
