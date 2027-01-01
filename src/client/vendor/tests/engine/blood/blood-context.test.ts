@@ -55,4 +55,44 @@ describe('the wasm memory', () => {
     buffer.free();
     expect([buffer.ptr, buffer.size]).toEqual([0, 0]);
   });
+
+  describe('with no memory left', () => {
+    /** The wasm with an allocator that fails, and what its start holds. */
+    async function full() {
+      const real = await bloodExports();
+      const start = () => [...new Uint8Array(real.memory.buffer, 0, 64)];
+      return { ex: { ...real, blood_alloc: () => 0 }, real, start, before: start() };
+    }
+
+    test('withBytes throws before it writes or calls', async () => {
+      const { ex, start, before } = await full();
+      const use = () => {
+        throw new Error('called');
+      };
+      expect(() => withBytes(ex, new Uint8Array(64).fill(7), use)).toThrow(
+        'no memory for 64 bytes',
+      );
+      expect(start()).toEqual(before);
+    });
+
+    test('a buffer throws, and is empty afterwards', async () => {
+      const { ex } = await full();
+      const buffer = new BloodBuffer(ex);
+      expect(() => buffer.resize(64)).toThrow('no memory for 64 bytes');
+      expect([buffer.ptr, buffer.size]).toEqual([0, 0]);
+    });
+
+    test('taking an answer throws', async () => {
+      const { ex, real } = await full();
+      const ctx = new BloodContext({ ...ex, blood_alloc: real.blood_alloc }, 10, 2, 100);
+      ctx.callWith('vtw_write', new TextEncoder().encode('\x1b[c'));
+      ctx.ex.blood_alloc = ex.blood_alloc;
+      expect(() => ctx.take(ctx.call('vtw_events'))).toThrow('no memory for');
+    });
+
+    test('the real allocator gives 0 when it has none', async () => {
+      const ex = await bloodExports();
+      expect(() => new BloodBuffer(ex).resize(3 * 1024 ** 3)).toThrow('no memory for');
+    });
+  });
 });

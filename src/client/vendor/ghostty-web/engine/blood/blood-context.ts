@@ -29,6 +29,13 @@ export async function instantiateBlood(module: WebAssembly.Module): Promise<Bloo
   return ex;
 }
 
+/** `size` bytes of the wasm memory. Throws when there are none left: 0 is a place in use. */
+function alloc(ex: BloodExports, size: number): number {
+  const ptr = ex.blood_alloc(size, ALIGN) >>> 0;
+  if (ptr === 0) throw new Error(`Blood pkg/vt: no memory for ${size} bytes`);
+  return ptr;
+}
+
 /** Calls `use` with `data` copied into the wasm memory, and frees the copy. */
 export function withBytes<T>(
   ex: BloodExports,
@@ -36,7 +43,7 @@ export function withBytes<T>(
   use: (ptr: number, len: number) => T
 ): T {
   const size = Math.max(data.length, 1);
-  const ptr = ex.blood_alloc(size, ALIGN);
+  const ptr = alloc(ex, size);
   new Uint8Array(ex.memory.buffer).set(data, ptr);
   try {
     return use(ptr, data.length);
@@ -55,7 +62,8 @@ export class BloodBuffer {
   resize(size: number): void {
     if (size === this.size) return;
     this.free();
-    this.ptr = this.ex.blood_alloc(size, ALIGN);
+    if (size === 0) return;
+    this.ptr = alloc(this.ex, size);
     this.size = size;
   }
 
@@ -110,7 +118,7 @@ export class BloodContext {
   /** A copy of the `len` bytes that the last call left for the client. */
   take(len: number): Uint8Array<ArrayBuffer> {
     if (len === 0 || len === NONE) return new Uint8Array(0);
-    const ptr = this.ex.blood_alloc(len, ALIGN);
+    const ptr = alloc(this.ex, len);
     this.call('vtw_copy', ptr, len);
     const out = new Uint8Array(this.ex.memory.buffer, ptr, len).slice();
     this.ex.blood_free(ptr, len);
