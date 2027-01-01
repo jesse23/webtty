@@ -1,6 +1,7 @@
 // Terminals for the comparison tests (test support): a client that keeps what it is sent, and a
 // shell without prompt and echo, so the output is the same each time.
-import { WebSocket } from 'ws';
+import crypto from 'node:crypto';
+import net from 'node:net';
 import { type Running, until } from './servers';
 
 // The server types a line end first. It is read before echo goes off, so that it is echoed every time.
@@ -23,18 +24,18 @@ export class Client {
     this.acks = acks;
     this.ws = new WebSocket(`ws://127.0.0.1:${s.port}${pathAndQuery}`);
     let chars = 0;
-    this.ws.on('message', (d) => {
-      const t = d.toString();
+    this.ws.addEventListener('message', (e) => {
+      const t = String(e.data);
       this.messages.push(t);
       this.text += t;
       chars += t.length;
       if (this.acks) this.ws.send(JSON.stringify({ type: 'ack', chars }));
     });
-    this.ws.on('close', (code, reason) => {
-      this.code = code;
-      this.reason = reason.toString();
+    this.ws.addEventListener('close', (e) => {
+      this.code = e.code;
+      this.reason = e.reason;
     });
-    this.ws.on('error', () => {
+    this.ws.addEventListener('error', () => {
       if (!this.code) this.code = -1;
     });
   }
@@ -65,4 +66,44 @@ export async function open(s: Running, id: string, query = 'cols=80&rows=24&flow
   const tab = new Client(s, `/ws/${id}/pty?${query}`);
   await tab.has('READY');
   return tab;
+}
+
+/** The request that opens a WebSocket by hand. */
+export const upgrade = (path: string) =>
+  `GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+  'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';
+
+/** A client frame; `mask: false` and other first bytes make it a broken one. */
+export function frame(
+  first: number,
+  body: Buffer | string,
+  { mask = true, length = -1 } = {},
+): Buffer {
+  const data = Buffer.from(body);
+  const n = length < 0 ? data.length : length;
+  const bit = mask ? 0x80 : 0;
+  const head =
+    n < 126
+      ? Buffer.from([first, bit | n])
+      : n < 65536
+        ? Buffer.from([first, bit | 126, n >> 8, n & 255])
+        : Buffer.concat([Buffer.from([first, bit | 127]), big(n)]);
+  if (!mask) return Buffer.concat([head, data]);
+  const key = crypto.randomBytes(4);
+  return Buffer.concat([head, key, data.map((b, i) => b ^ key[i % 4])]);
+}
+
+function big(n: number) {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64BE(BigInt(n));
+  return b;
+}
+
+/** Sends `frames` through a WebSocket opened by hand; what ends it again. */
+export async function sendFrames(s: Running, path: string, frames: Buffer[]): Promise<() => void> {
+  const socket = net.connect(s.port, '127.0.0.1');
+  socket.write(upgrade(path));
+  await new Promise((resolve, reject) => socket.once('data', resolve).once('error', reject));
+  for (const f of frames) socket.write(f);
+  return () => socket.destroy();
 }

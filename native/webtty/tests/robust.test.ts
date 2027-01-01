@@ -17,35 +17,10 @@ import {
   tempHome,
   until,
 } from './servers';
+import { frame, upgrade } from './terminals';
 
 // A busy machine can take seconds to start a program.
 setDefaultTimeout(30000);
-
-const UPGRADE = (path: string) =>
-  `GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
-  'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';
-
-/** A client frame; `mask: false` and other first bytes make it a broken one. */
-function frame(first: number, body: Buffer | string, { mask = true, length = -1 } = {}): Buffer {
-  const data = Buffer.from(body);
-  const n = length < 0 ? data.length : length;
-  const bit = mask ? 0x80 : 0;
-  const head =
-    n < 126
-      ? Buffer.from([first, bit | n])
-      : n < 65536
-        ? Buffer.from([first, bit | 126, n >> 8, n & 255])
-        : Buffer.concat([Buffer.from([first, bit | 127]), big(n)]);
-  if (!mask) return Buffer.concat([head, data]);
-  const key = crypto.randomBytes(4);
-  return Buffer.concat([head, key, data.map((b, i) => b ^ key[i % 4])]);
-}
-
-function big(n: number) {
-  const b = Buffer.alloc(8);
-  b.writeBigUInt64BE(BigInt(n));
-  return b;
-}
 
 /** Opens a WebSocket by hand, sends `frames` and reads until the server ends; its close code. */
 function wsRaw(port: number, path: string, frames: Buffer[], ms = 1500): Promise<string> {
@@ -86,7 +61,7 @@ function wsRaw(port: number, path: string, frames: Buffer[], ms = 1500): Promise
     });
     socket.on('error', () => end('dropped'));
     socket.on('close', () => end('dropped'));
-    socket.on('connect', () => socket.write(UPGRADE(path)));
+    socket.on('connect', () => socket.write(upgrade(path)));
   });
 }
 
@@ -192,7 +167,7 @@ describe.skipIf(!ready)('bad input', () => {
   });
 
   test('a WebSocket handshake without its headers is refused', async () => {
-    const whole = UPGRADE('/ws/x/pty');
+    const whole = upgrade('/ws/x/pty');
     for (const [from, to] of [
       ['Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n', ''],
       ['dGhlIHNhbXBsZSBub25jZQ==', 'short'],
@@ -226,7 +201,7 @@ describe.skipIf(!ready)('bad input', () => {
         const s = net.connect(native.port, '127.0.0.1');
         s.on('error', () => {});
         const upgraded = new Promise((resolve) => s.once('data', resolve));
-        s.write(UPGRADE('/ws/x/events'));
+        s.write(upgrade('/ws/x/events'));
         await upgraded;
         s.write(frame(0x82, 'x'.repeat(1000), { length: 100_000_000 }));
         return s;
@@ -273,7 +248,7 @@ describe.skipIf(!ready)('bad input', () => {
       const s = net.connect(native.port, '127.0.0.1');
       s.on('error', () => {});
       if (i % 3 === 1) s.write('GET / HTTP/1.1\r\nHost: loc');
-      if (i % 3 === 2) s.write(UPGRADE('/ws/x/events'));
+      if (i % 3 === 2) s.write(upgrade('/ws/x/events'));
       return s;
     });
     await until(() => files() > before + 400);
