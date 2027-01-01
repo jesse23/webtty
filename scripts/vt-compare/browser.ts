@@ -1,4 +1,4 @@
-// The same steps in this webtty and in webtty 2, in a Chrome window with a profile of its own
+// The same steps in this webtty and in webtty 2, in Chrome with a profile of its own
 // (service, ADR 079, ADR 081). This one is the native program (ADR 080) with the page of a new build.
 // A fake shell takes the place of a real one, so that both pages get the same bytes and what
 // they send can be compared.
