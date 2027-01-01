@@ -83,7 +83,9 @@ priv fn file(mut c: Conn, id: u32, kind: str) needs { std.sys.Clock, Native } {
     respond(mut c, 200, "Content-Type: $kind\r\n", asset(id))
 }
 
-priv fn redirect(mut c: Conn, name: str) needs { std.sys.Clock } { respond(mut c, 302, "Location: /s/$name\r\n", b"") }
+priv fn redirect(mut c: Conn, name: str, query: str) needs { std.sys.Clock } {
+    respond(mut c, 302, "Location: /s/$name$query\r\n", b"")
+}
 
 priv fn session_json(s: Session, conns: Vec<Conn>) -> str {
     let connected = false
@@ -162,7 +164,9 @@ pub fn route(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, pat
             to = "main"
             if find_named(srv.sessions, to) is .None { create_session(mut srv, to, home_dir()) }
         }
-        redirect(mut c, to)
+        // The query is the client's, which may choose something with it.
+        let from = head.target.off.to_u64()
+        redirect(mut c, to, url_query(std.text.from_utf8_lossy(rx[from..from + head.target.len.to_u64()])))
     } else if get && segment(path, "/s/", "") is .Some(_) {
         let id = decode_id(path[3..path.len()].clone()) ?? ""
         if find_named(srv.sessions, id) is .None { not_found(mut c) } else { file(mut c, HTML, "text/html") }
@@ -176,7 +180,7 @@ pub fn route(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, pat
         let pid = std.num.parse_u64(path[3..path.len()]) ?? 0
         let name = ""
         for s in srv.sessions { if s.running && pid != 0 && s.pid == pid && name == "" { name = s.name.clone() } }
-        if name == "" { not_found(mut c) } else { redirect(mut c, name) }
+        if name == "" { not_found(mut c) } else { redirect(mut c, name, "") }
     } else if path.starts_with("/dist/") {
         if dist_file(path[6..path.len()].clone()) is .Some(f) { file(mut c, f.0, f.1) } else { not_found(mut c) }
     } else if path == "/ghostty-vt-small.wasm" {

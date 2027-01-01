@@ -147,6 +147,10 @@ const CASES: Case[] = [
   ['looks like localhost', 'GET', '/api/server/status', ['Origin: http://localhost.evil.example']],
   ['looks like loopback', 'GET', '/api/server/status', ['Origin: http://127.0.0.1.evil.example']],
   ['user in the origin', 'GET', '/api/server/status', ['Origin: http://localhost@evil.example']],
+  ['two origins', 'GET', '/api/server/status', [LOCAL, 'Origin: https://evil.example']],
+  ['the same origin twice', 'GET', '/api/server/status', [LOCAL, LOCAL]],
+  ['origin in Punycode', 'GET', '/api/server/status', ['Origin: https://xn--bcher-kva.example']],
+  ['origin not in ASCII', 'GET', '/api/server/status', ['Origin: https://bücher.example']],
   ['cross-site load', 'GET', '/', ['Sec-Fetch-Site: cross-site', 'Sec-Fetch-Mode: no-cors']],
   ['cross-site navigation', 'GET', '/', ['Sec-Fetch-Site: cross-site', 'Sec-Fetch-Mode: navigate']],
   ['same-site load', 'GET', '/', ['Sec-Fetch-Site: same-site', 'Sec-Fetch-Mode: no-cors']],
@@ -182,7 +186,13 @@ const CASES: Case[] = [
 
 const CONFIG = JSON.stringify({
   host: '127.0.0.1',
-  allowedOrigins: ['https://app.example.com', 'http://my-box:2346', '*', 7],
+  allowedOrigins: [
+    'https://app.example.com',
+    'http://my-box:2346',
+    'https://bücher.example',
+    '*',
+    7,
+  ],
   shellIntegration: 'none',
 });
 
@@ -242,6 +252,28 @@ describe.skipIf(!ready)('native HTTP', () => {
     });
   }
 
+  test('/ keeps the query when it redirects', async () => {
+    // The TypeScript server here drops the query; once it keeps it, the two are compared.
+    const location = async (target: string) =>
+      (await both([`GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n`])).map(
+        (r) => r.headers.location,
+      );
+    const [plain] = await location('/');
+    const keeps = (await location('/?x=1'))[0] !== plain;
+    for (const [target, query] of [
+      ['/', ''],
+      ['/?', ''],
+      ['/?vt=blood', '?vt=blood'],
+      ['/index.html?a=1&b=%20?/../', '?a=1&b=%20?/../'],
+      ["/?q='[a]'", '?q=%27[a]%27'],
+      ['/?u=http://evil.example/%0d%0aX:1', '?u=http://evil.example/%0d%0aX:1'],
+    ]) {
+      const [node, native] = await location(target);
+      expect([target, native]).toEqual([target, plain + query]);
+      expect([target, node]).toEqual([target, keeps ? plain + query : plain]);
+    }
+  });
+
   // Known differences: the native HTTP parser refuses these before any route sees them.
   const STRICTER: [target: string, status: number, native: number][] = [
     ['GET /s/%zz', 404, 400],
@@ -249,6 +281,9 @@ describe.skipIf(!ready)('native HTTP', () => {
     ['POST /s/%zz/publish', 400, 400],
     ['GET /dist/..\\..\\package.json', 404, 400],
     ['get /api/config', 400, 501],
+    ['GET /?"', 302, 400],
+    ['GET /?%zz', 302, 400],
+    ['GET /#x', 302, 400],
   ];
   for (const [line, node, native] of STRICTER) {
     test(`stricter: ${line}`, async () => {
