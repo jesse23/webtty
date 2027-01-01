@@ -26,10 +26,12 @@ Each point makes `pkg/vt` answer as libghostty-vt does, or gives the wrapper wha
 | File | Change |
 |------|--------|
 | `page/pool.blood` | The longest OSC is 8 MiB instead of 16 KiB, for clipboard writes |
+| `terminal.blood` | One write can hold 65,536 events instead of 1024, so that the title after a long replay is not lost |
 | `protocol/osc_ext.blood` | OSC 52 also takes base64 without its padding |
 | `screen.blood` | The cursor keeps the DECSCUSR number, so that "default" can be told from "blinking block" |
 | `modes.blood` | The mouse mode set last is the one in use, and resetting any of them turns reports off |
 | `ops.blood` | Answers to DECID, DA3, DECXCPR, the DEC device status requests, `CSI 14/16/19 t` and DECRQM of five more modes; colour names in OSC 4, 10, 11 and 12; an OSC that is no clipboard write, text size, notification, drop or status is dropped from 2048 bytes on, so a title or a link cannot grow with the longest OSC |
+| `ops.blood`, `screen/reflow.blood` | A new width sets the tab stops again, and both screens share them |
 | `host.blood` (new) | Trimming the scrollback to a number of rows, pushing rows into it, and a search that ignores case |
 
-Eight of Blood's own tests expect the old behaviour and fail on the patched tree: the two on mouse modes, the one on strict OSC 52 padding, the one that wants no answer to `CSI 14 t` without a pixel size, and four that send a title, a link or a colour query of more than 2048 bytes.
+Ten of Blood's own tests expect the old behaviour and fail on the patched tree: the two on mouse modes, the one on strict OSC 52 padding, the one that wants no answer to `CSI 14 t` without a pixel size, the one that fills the event queue, the one that keeps a tab stop through a new width, and four that send a title, a link or a colour query of more than 2048 bytes.

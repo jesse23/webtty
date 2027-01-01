@@ -101,7 +101,7 @@ index 1d7ca2abc..2640a1dc0 100644
  
  /// Return whether one DEC mouse encoding mode bit (`1005`, `1006`, `1015`, `1016`) is set.
 diff --git a/pkg/vt/ops.blood b/pkg/vt/ops.blood
-index 8eb3f70ec..9de6b6897 100644
+index 8eb3f70ec..d67b067ca 100644
 --- a/pkg/vt/ops.blood
 +++ b/pkg/vt/ops.blood
 @@ -2534,6 +2534,7 @@ priv fn screen_dispatch_esc(mut s: Screen, mut modes: Modes, csi: CsiParams, mut
@@ -228,6 +228,25 @@ index 8eb3f70ec..9de6b6897 100644
      if cmd == 0u64 || cmd == 1u64 || cmd == 2u64 {
          if !has_rest { return }
          if cmd != 1u64 && !std.bytes.eq(sink.title_str[0u64..sink.title_str.len()], rest) {
+@@ -4075,7 +4090,8 @@ priv fn screen_resize_with_scroll(
+     if width_changed {
+         let new_words: u64 = (new_cols + 63u64) / 64u64
+         let new_tabs: Vec<u64> = Vec.filled<u64>(new_words, 0u64)
+-        let keep_c: u64 = copy_cols
++        // A new width sets the tab stops again, as in Ghostty.
++        let keep_c: u64 = 0u64
+         let c: u64 = 0u64
+         while c < keep_c {
+             if s.has_tab(c) {
+@@ -4136,6 +4152,8 @@ priv fn copy_scroll_margins(mut dst: Screen, src: Screen) {
+     dst.scroll_bottom = src.scroll_bottom
+     dst.scroll_left = src.scroll_left
+     dst.scroll_right = src.scroll_right
++    // So are the tab stops.
++    dst.tabs = src.tabs.clone()
+ }
+ 
+ /// Apply a pending `ScreenAction` (alt-screen swap or `RIS` hard reset) on `Terminal`.
 diff --git a/pkg/vt/page/pool.blood b/pkg/vt/page/pool.blood
 index 5fe9da08c..2be3106c6 100644
 --- a/pkg/vt/page/pool.blood
@@ -282,3 +301,30 @@ index 66d2bf00f..8f2790329 100644
      }
  }
  
+diff --git a/pkg/vt/screen/reflow.blood b/pkg/vt/screen/reflow.blood
+index 0631a5112..abe35c875 100644
+--- a/pkg/vt/screen/reflow.blood
++++ b/pkg/vt/screen/reflow.blood
+@@ -1653,7 +1653,8 @@ priv fn rf_remap_saved(
+ }
+ 
+ priv fn rf_update_tabs(mut s: Screen, old_cols: u64, dst_cols: u64) {
+-    let copy_cols: u64 = if dst_cols < old_cols { dst_cols } else { old_cols }
++    // A new width sets the tab stops again, as in Ghostty.
++    let copy_cols: u64 = if dst_cols == old_cols { dst_cols } else { 0u64 }
+     let new_words: u64 = (dst_cols + 63u64) / 64u64
+     let new_tabs: Vec<u64> = Vec.filled<u64>(new_words, 0u64)
+     let c: u64 = 0u64
+diff --git a/pkg/vt/terminal.blood b/pkg/vt/terminal.blood
+index 617aa9491..8b2580027 100644
+--- a/pkg/vt/terminal.blood
++++ b/pkg/vt/terminal.blood
+@@ -129,7 +129,7 @@ impl std.Show for Event {
+     }
+ }
+ 
+-pub const MAX_QUEUED_EVENTS: u64 = 1024u64
++pub const MAX_QUEUED_EVENTS: u64 = 65536u64
+ pub const MAX_QUEUED_REPLIES: u64 = 256u64
+ pub const MAX_QUEUED_TMUX: u64 = 65_536u64
+ /// Aggregate payload-byte budget for undrained `Event.Reply` entries (1 MiB), keeping coalesced

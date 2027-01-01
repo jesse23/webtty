@@ -3,8 +3,8 @@
   "version": "0.0.30",
   "commit": "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309",
   "flags": [],
-  "sources": "50948e85ba97ae769b6e56a12ef577a4cabd89aa49704a2ce34613b05fbe117b",
+  "sources": "d007c201b32fd4d783f163cc57a15388b6147cd1e8743d7dc9c7e4fd2a244d29",
   "file": "blood-vt.wasm",
-  "size": 986960,
-  "sha256": "f07fb0e9d9cc2abebe7c37464f695b9dd26a29ffd600ddf0763fc17919ef0490"
+  "size": 987204,
+  "sha256": "da22dcfe0e3e82146090ccbbad8eeac5deebc1550cef30f2fbd7372a0976b70a"
 }

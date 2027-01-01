@@ -105,16 +105,21 @@ pub fn write_ground(h: u64, data: [u8]) -> u32 {
     })
 }
 
-/// With `pull` 0 the cursor of the primary screen stays on its row: rows that the resize brought
-/// back from the scrollback go there again.
+/// With `pull` 0 the scrollback stays above the primary screen: rows that the resize brought back
+/// go there again. The row at the top of the screen is followed through the reflow as the start of
+/// a selection, which the host does not use otherwise.
 @export("vtw_resize")
 pub fn resize(h: u64, rows: u32, cols: u32, width_px: u32, height_px: u32, pull: u32) -> u32 {
     with_term(h, { mut x =>
         let px: Option<vt.PixelSize> = if width_px == 0 || height_px == 0 { .None } else { .Some(vt.PixelSize.new(width_px, height_px)) }
-        let before = x.t.primary.cursor.row
+        let top = vt.AbsPoint.new(x.t.primary.scrollback_len(), 0)
+        if pull == 0 { x.t.primary.selection = .Some(vt.Selection { anchor: top, focus: top, kind: .Char }) }
         x.t.resize_with_pixels(vt.GridSize.new(rows.to_u64(), cols.to_u64()), px)
-        let after = x.t.primary.cursor.row
-        if pull == 0 && after > before { x.t.push_to_scrollback(after - before) }
+        if x.t.primary.selection is .Some(sel) {
+            x.t.primary.selection = .None
+            let above = x.t.primary.scrollback_len()
+            if sel.anchor.abs_row > above { x.t.push_to_scrollback(sel.anchor.abs_row - above) }
+        }
         settle(mut x)
         0u32
     })

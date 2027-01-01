@@ -102,4 +102,14 @@ describe('what the output can make the terminal keep', () => {
     });
     expect(blood).toBe(ghostty);
   });
+
+  test('the last title and clipboard text of a long replay', async () => {
+    const prompt =
+      '\x1b]133;A\x07\x1b]7;file:///\x07$ \x1b]133;B\x07\x1b]133;C\x07\x1b]133;D;0\x07\x07';
+    const { blood, ghostty } = await askBoth((term) => {
+      term.write(`${prompt.repeat(1000)}\x1b]2;last\x07\x1b]52;c;aGk=\x07`);
+      return term.readEffects();
+    });
+    expect(blood).toEqual(ghostty);
+  });
 });
