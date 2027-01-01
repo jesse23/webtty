@@ -161,6 +161,29 @@ describe.skipIf(!ready)('the native CLI prints what the TypeScript one prints', 
     20000,
   );
 
+  test('go opens the browser with the URL, unless told not to', async () => {
+    const pair = await both();
+    const opened = await Promise.all(
+      pair.map(async (s) => {
+        // A stand-in found first in PATH, so no browser opens.
+        const bin = path.join(s.home, 'bin');
+        fs.mkdirSync(bin);
+        for (const name of ['open', 'xdg-open'])
+          fs.writeFileSync(path.join(bin, name), '#!/bin/sh\necho "$@" >> "$HOME/opened"\n', {
+            mode: 0o755,
+          });
+        const PATH = `${bin}:${process.env.PATH}`;
+        await cli(s, ['go', 'x'], { PATH, WEBTTY_NO_OPEN: '', NODE_ENV: '' });
+        await cli(s, ['go', 'no'], { PATH, WEBTTY_NO_OPEN: '1', NODE_ENV: '' });
+        await cli(s, ['go', 'test'], { PATH, WEBTTY_NO_OPEN: '', NODE_ENV: 'test' });
+        await Bun.sleep(300);
+        return fs.readFileSync(path.join(s.home, 'opened'), 'utf8').replaceAll(`${s.port}`, 'PORT');
+      }),
+    );
+    expect(opened).toEqual(Array(2).fill('http://127.0.0.1:PORT/s/x\n'));
+    await stop(pair);
+  }, 20000);
+
   test('config creates the file and runs the editor on it', async () => {
     const pair = await both();
     for (const s of pair) {

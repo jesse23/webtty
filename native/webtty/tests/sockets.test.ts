@@ -486,6 +486,20 @@ describe.skipIf(!ready)('the two servers send the same', () => {
     });
   });
 
+  test('a tab that falls far behind is closed, the others go on', async () => {
+    const got = await same(async (s) => {
+      const tab = await open(s, 'behind');
+      const stuck = new Client(s, '/ws/behind/pty?flow=1&sizes=1', false);
+      await stuck.has('READY');
+      tab.ws.send('yes 0123456789 | head -c 30000000; echo; echo DONE\n');
+      await tab.has('DONE\n', 15000);
+      const result = [await stuck.closed(), tab.code];
+      await tab.close();
+      return result;
+    });
+    expect(got[0]).toEqual([4003, expect.any(String)]);
+  }, 20000);
+
   test('the last output of a shell arrives before the close', async () => {
     await same(async (s) => {
       const tab = await open(s, 'last');
@@ -498,6 +512,47 @@ describe.skipIf(!ready)('the two servers send the same', () => {
       ];
     });
   });
+});
+
+describe.skipIf(!ready)('prompt marks', () => {
+  test.each([
+    ['/bin/zsh', 'detect'],
+    ['/bin/zsh', 'none'],
+    ['/bin/bash', 'detect'],
+    ['/bin/bash', 'none'],
+  ])(
+    '%s with shellIntegration %s',
+    async (shell, shellIntegration) => {
+      if (!fs.existsSync(shell)) return;
+      const config = JSON.stringify({ shell, shellIntegration });
+      const marks = await Promise.all(
+        (['node', 'native'] as const).map(async (name) => {
+          const s = await startServer(name, config);
+          fs.writeFileSync(
+            path.join(s.home, shell.endsWith('zsh') ? '.zshrc' : '.bashrc'),
+            'MINE=rc\n',
+          );
+          await create(s, 'keep');
+          await create(s, 'm');
+          const tab = new Client(s, '/ws/m/pty?flow=1');
+          await tab.has('help');
+          await sleep(700);
+          for (const line of ['echo "<$MINE>"', 'false', '']) {
+            tab.ws.send(`${line}\r`);
+            await sleep(200);
+          }
+          const found = tab.text.match(/\]133;[A-Z][;\w=]*|<rc>/g) ?? [];
+          await tab.close();
+          await s.stop();
+          return found;
+        }),
+      );
+      expect(marks[1]).toEqual(marks[0]);
+      expect(marks[1]).toContain('<rc>');
+      expect(marks[1].length > 5).toBe(shellIntegration === 'detect');
+    },
+    15000,
+  );
 });
 
 describe.skipIf(!ready)('only the native server', () => {
