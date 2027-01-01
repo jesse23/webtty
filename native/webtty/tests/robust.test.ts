@@ -9,15 +9,14 @@ import net from 'node:net';
 import {
   freePort,
   NATIVE,
-  NODE_SERVER,
   type Running,
   raw,
+  ready,
   sleep,
   startServer,
   tempHome,
 } from './servers';
 
-const ready = fs.existsSync(NATIVE) && fs.existsSync(NODE_SERVER);
 const UPGRADE = (path: string) =>
   `GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
   'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';

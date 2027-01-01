@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NATIVE, type Reply, type Running, raw, sleep, startBoth } from './servers';
+import { type Reply, type Running, raw, ready, sleep, startBoth } from './servers';
 
 setDefaultTimeout(30000);
 
@@ -219,7 +219,7 @@ const CONFIGS: [name: string, text: string][] = [
   ['repeated keys', '{"cols":5,"cols":6,"theme":{"red":"a","red":"b"}}'],
 ];
 
-describe.skipIf(!fs.existsSync(NATIVE))('native HTTP', () => {
+describe.skipIf(!ready)('native HTTP', () => {
   let servers: Running[] = [];
   beforeAll(async () => {
     servers = await startBoth(CONFIG);

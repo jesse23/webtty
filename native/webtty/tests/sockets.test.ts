@@ -6,9 +6,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { NATIVE, NODE_SERVER, type Running, raw, sleep, startServer } from './servers';
+import { type Running, raw, ready, sleep, startServer } from './servers';
 
-const ready = fs.existsSync(NATIVE) && fs.existsSync(NODE_SERVER);
 const SHELL = `#!/bin/sh
 stty -echo -opost
 printf 'READY'

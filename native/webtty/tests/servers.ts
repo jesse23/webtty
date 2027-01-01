@@ -11,6 +11,16 @@ export const NATIVE = process.env.WEBTTY_NATIVE || path.join(root, 'native/webtt
 export const NODE_SERVER = path.join(root, 'dist/server/index.js');
 export const NODE_CLI = path.join(root, 'dist/cli/index.js');
 
+/**
+ * Whether both are built; the comparison tests are skipped without. With WEBTTY_NATIVE set, as
+ * CI does, they fail instead.
+ */
+export const ready = [NATIVE, NODE_SERVER, NODE_CLI].every((file) => {
+  if (fs.existsSync(file)) return true;
+  if (process.env.WEBTTY_NATIVE) throw new Error(`not built: ${file}`);
+  return false;
+});
+
 export interface Running {
   name: 'node' | 'native';
   port: number;

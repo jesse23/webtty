@@ -3,11 +3,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { freePort, NATIVE, NODE_CLI, type Running, startServer, tempHome } from './servers';
+import { freePort, NATIVE, NODE_CLI, type Running, ready, startServer, tempHome } from './servers';
 
 const CLIS = { node: ['node', NODE_CLI], native: [NATIVE] };
 type Name = keyof typeof CLIS;
-const ready = fs.existsSync(NATIVE) && fs.existsSync(NODE_CLI);
 
 interface Result {
   out: string;
