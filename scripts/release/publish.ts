@@ -12,6 +12,7 @@ import path from 'node:path';
 import { checkSums } from '../npm-packages/checksums';
 import { MAIN_PACKAGE, packageOf, SYSTEMS } from '../npm-packages/packages';
 import { distTags, integrityOf, published } from './npm-state';
+import { compareVersions, parseVersion } from './version';
 
 /** How long npm may take to show a package that it has accepted. */
 const PATIENCE = Number(process.env.WEBTTY_NPM_PATIENCE ?? 300_000);
@@ -64,6 +65,12 @@ async function publish(name: string): Promise<void> {
 }
 
 checkSums(folder, process.env.WEBTTY_CHECKSUM);
+const tagsBefore = await distTags(MAIN_PACKAGE);
+// An old run that is started again must not take people back
+const [mine, current] = [version, tagsBefore[npmTag] ?? ''].map(parseVersion);
+if (mine && current && compareVersions(mine, current) < 0)
+  throw new Error(`npm's ${npmTag} is ${tagsBefore[npmTag]} already, newer than ${version}`);
+
 const systems = SYSTEMS.map(packageOf);
 // All of them first: with one wrong file, nothing may go out
 const there = await Promise.all([...systems, MAIN_PACKAGE].map(isThere));
@@ -72,7 +79,7 @@ if (what === 'systems') {
 } else {
   const missing = systems.filter((_, i) => !there[i]);
   if (missing.length) throw new Error(`not on npm yet: ${missing.join(', ')}`);
-  const before = (await distTags(MAIN_PACKAGE)).latest;
+  const before = tagsBefore.latest;
   await publish(MAIN_PACKAGE);
   const tags = await distTags(MAIN_PACKAGE);
   console.log(`npm's tags of ${MAIN_PACKAGE}: ${JSON.stringify(tags)}`);

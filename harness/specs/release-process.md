@@ -56,6 +56,7 @@ Until the last job is done, `npx webtty` gives the version before.
 - **The same files.** Each job compares the packages with the checksum from `ci`.
 - **Again after a fault.** What is there is skipped if it is the same file; if one of the five is another file, nothing is published. npm's answer does not count, only what npm then has.
 - **`plan` finishes first what is open.** If the last tag of the branch has no `webtty` on npm, the run publishes that one, with the files of its GitHub release, and nothing else. If there are packages of a version without a tag, it stops and names the run to start again.
+- **Never back.** If npm's tag is on a newer version, as when an old run is started again, nothing is published.
 - **One release at a time,** and none is ended by a newer one.
 - **No dependency is installed** in the jobs that may publish or write.
 

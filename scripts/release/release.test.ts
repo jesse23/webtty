@@ -96,8 +96,12 @@ describe.skipIf(!BUILT)('a release', () => {
 
   release('a version that is given up is passed over', async (here) => {
     here.npm.faults.set(SYSTEM_PACKAGES[2], 'refused');
-    await here.release('next');
+    const old = await here.release('next');
     expect((await here.release('next', { skip: BETA })).story).toBe(DONE);
+    expect(await here.tags()).toEqual({ latest: '2.3.2', next: '3.0.0-beta.2' });
+    // Its run, started again now, would take people back
+    expect((await old.go()).story).toContain('systems failure');
+    expect(old.jobs.systems.log).toContain("npm's next is 3.0.0-beta.2 already");
     expect(await here.tags()).toEqual({ latest: '2.3.2', next: '3.0.0-beta.2' });
   });
 
