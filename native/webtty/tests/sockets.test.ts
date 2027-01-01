@@ -26,6 +26,35 @@ function isWhole({ messages: [first, ...rest] }: Client): boolean {
   return rest.join('').length >= parts.reduce((sum, [length]) => sum + length, 0);
 }
 
+/** Prints its size each time it changes, and once more at the end: when a line is typed. */
+// By the system call, as `stty size` can take longer to start than the smaller size lasts
+const SHOW_SIZES = `$| = 1; sub size { my $s = "\\0" x 8;
+  ioctl(STDOUT, $^O eq "darwin" ? 0x40087468 : 0x5413, $s); print "<", join(" ", unpack("S2", $s)), ">"; }
+$SIG{WINCH} = \\&size; print eval(qq("$ARGV[0]")), "on\\n";
+my $b; while (!defined sysread(STDIN, $b, 1)) {} size(); print "end\\n";`;
+
+/**
+ * Joins at the size the session has until the program saw the smaller one, which lasts a tenth of
+ * a second: on a busy machine a program can wake up after it. Returns the last tab that joined.
+ */
+async function joinUntilSmaller(s: Running, id: string, tab: Client): Promise<Client> {
+  for (let tries = 1; ; tries++) {
+    const joined = new Client(s, `/ws/${id}/pty?cols=80&rows=24&flow=1&sizes=1`);
+    await until(() => joined.messages.length > 1);
+    await until(() => tab.text.includes('<23 80>'), 400);
+    if (tab.text.includes('<23 80>') || tries === 10) return joined;
+    await joined.close();
+  }
+}
+
+function alive(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 let count = 0;
 /** Writes `data` to a file in both homes and returns the command that prints it. */
 function file(s: Running, data: string | Buffer): string {
@@ -140,6 +169,8 @@ describe.skipIf(!ready)('the two servers send the same', () => {
         at('/ws/none/events'),
         at('/ws/no-shell/events'),
         at('/ws/a/b/pty'),
+        at('/ws/%E0%A4/pty'),
+        at('/ws/%E0%A4/events'),
         at('/ws/none'),
         at('/'),
       ]);
@@ -259,15 +290,109 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..50;`,
       );
       tab.ws.send('perl full.pl\n');
       await tab.has('on\n');
-      const joined = new Client(s, '/ws/full/pty?cols=80&rows=24&flow=1&sizes=1');
-      await until(() => joined.messages.length > 1);
-      const text = () => tab.text.slice(tab.text.indexOf('on\n'));
+      const joined = await joinUntilSmaller(s, 'full', tab);
+      const text = () => tab.text.slice(tab.text.indexOf('<23 80>'));
       await until(() => text().includes('<24 80>'));
       await Promise.all([tab.close(), joined.close()]);
       return text().match(/<[^>]*>/g);
     });
     expect(sizes).toEqual(['<23 80>', '<24 80>']);
   });
+
+  test('a tab that joins elsewhere, or is resized meanwhile, leaves its size', async () => {
+    const sizes = await same(async (s) => {
+      fs.writeFileSync(path.join(s.home, 'sizes.pl'), SHOW_SIZES);
+      const all: unknown[] = [];
+      for (const [id, screen, cols, then] of [
+        ['size-prompt', '', 80, 0],
+        ['size-other', '\\e[?1049h', 100, 0],
+        ['size-moved', '\\e[?1049h', 80, 120],
+      ] as const) {
+        const tab = await open(s, id);
+        tab.ws.send(`perl sizes.pl '${screen}'\n`);
+        await tab.has('on\n');
+        const joined = then
+          ? await joinUntilSmaller(s, id, tab)
+          : new Client(s, `/ws/${id}/pty?cols=${cols}&rows=24&flow=1&sizes=1`);
+        await until(() => joined.messages.length > 1);
+        if (then) {
+          joined.ws.send(JSON.stringify({ type: 'resize', cols: then, rows: 30 }));
+        }
+        // Longer than the smaller size lasts
+        await sleep(300);
+        joined.ws.send('\n');
+        await tab.has('end');
+        const seen = tab.text.match(/<[^>]*>/g);
+        all.push([id, then ? seen?.at(-1) : seen]);
+        await Promise.all([tab.close(), joined.close()]);
+      }
+      // A shell that ends while its size is the smaller one takes nothing else with it
+      const tab = await open(s, 'size-ended');
+      tab.ws.send("exec perl sizes.pl '\\e[?1049h'\n");
+      await tab.has('on\n');
+      const joined = await joinUntilSmaller(s, 'size-ended', tab);
+      tab.ws.send('\n');
+      const ended = [await tab.closed(), await joined.closed()];
+      await sleep(150);
+      all.push(ended, (await fetch(`${s.base}/api/server/status`)).status);
+      return all;
+    });
+    expect(sizes).toEqual([
+      ['size-prompt', ['<24 80>']],
+      ['size-other', ['<24 100>', '<24 100>']],
+      ['size-moved', '<30 120>'],
+      Array(2).fill([4001, 'shell exited']),
+      200,
+    ]);
+  });
+
+  test('characters of several bytes stay whole, however the output is read', async () => {
+    const got = await same(async (s) => {
+      const tab = await open(s, 'bytes');
+      const from = tab.text.length;
+      // One byte first, so that a block of the program ends inside a character
+      tab.ws.send(file(s, `x${'─'.repeat(100_000)}😀END`));
+      await tab.has('END');
+      const text = tab.text.slice(from);
+      await tab.close();
+      return [text.split('─').length - 1, text.includes('\uFFFD'), text.endsWith('😀END')];
+    });
+    expect(got).toEqual([100_000, false, true]);
+  });
+
+  test.each(['deleted', 'stopped'])(
+    'a session that is %s ends its shell, the program in it, and its clients',
+    async (how) => {
+      const got = await same(async (running) => {
+        const config = fs.readFileSync(
+          path.join(running.home, '.config/webtty/config.json'),
+          'utf8',
+        );
+        const s = how === 'stopped' ? await startServer(running.name, config) : running;
+        const tab = await open(s, 'end');
+        const sub = new Client(s, '/ws/end/events');
+        await until(() => sub.ws.readyState === WebSocket.OPEN);
+        // The program does not listen to the signal that asks it to end
+        tab.ws.send(`sh -c 'trap "" TERM; echo "pids $PPID $$."; while :; do sleep 0.1; done'\n`);
+        await tab.has('.\n');
+        const pids = (tab.text.match(/pids (\d+) (\d+)\./) ?? []).slice(1).map(Number);
+        const [method, target] =
+          how === 'stopped' ? ['POST', '/api/server/stop'] : ['DELETE', '/api/sessions/end'];
+        const { status } = await fetch(`${s.base}${target}`, { method });
+        const codes = [await tab.closed(), await sub.closed()];
+        const left = () => pids.filter(alive);
+        await until(() => left().length === 0);
+        const result = [pids.length, status, codes, left().length];
+        for (const pid of left()) process.kill(pid, 'SIGKILL');
+        if (s !== running) await s.stop();
+        return result;
+      });
+      const [, status, codes, left] = got;
+      expect([status, left]).toEqual([how === 'stopped' ? 200 : 204, 0]);
+      const end = how === 'stopped' ? [1001, 'server stopped'] : [4001, 'session deleted'];
+      expect(codes).toEqual([end, end]);
+    },
+  );
 
   test('events: publish reaches the subscribers, and the shell exit closes them', async () => {
     await same(async (s) => {
@@ -364,6 +489,7 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..50;`,
         sh('seq 1 30000; echo é─😀'),
         sh('printf "\\377\\303"'),
         sh('cat', 'x'.repeat(50000)),
+        sh('cat; echo its input ends'),
         sh('exit 255'),
         sh('sleep 0.2 & echo now'),
         { cmd: 'no-such-command', args: [] },
@@ -399,15 +525,8 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..50;`,
       const first = await reply.body?.getReader().read();
       const pid = Number(JSON.parse(new TextDecoder().decode(first?.value).split('\n')[0]).data);
       client.abort();
-      const alive = () => {
-        try {
-          return process.kill(pid, 0);
-        } catch {
-          return false;
-        }
-      };
-      await until(() => !alive());
-      const left = alive();
+      await until(() => !alive(pid));
+      const left = alive(pid);
       if (left) process.kill(pid, 'SIGKILL');
       await tab.close();
       return left;
@@ -417,7 +536,9 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..50;`,
   test('/p/:pid finds the session of a shell', async () => {
     await same(async (s) => {
       const tab = await open(s, 'by-pid');
-      const info = (await (await fetch(`${s.base}/api/sessions/by-pid`)).json()) as { pid: number };
+      type Info = { pid: number; connected: boolean };
+      const info = (await (await fetch(`${s.base}/api/sessions/by-pid`)).json()) as Info;
+      expect(info.connected).toBe(true);
       const at = async (p: unknown) => {
         const r = await fetch(`${s.base}/p/${p}`, { redirect: 'manual' });
         return [r.status, r.headers.get('location')];
@@ -517,4 +638,22 @@ describe.skipIf(!ready)('only the native server', () => {
     expect((await fetch(`${s.base}/api/sessions/bg`)).status).toBe(404);
     await s.stop();
   });
+
+  test('kills the shell of a deleted session that does not hang up', async () => {
+    const s = await startServer('native', JSON.stringify({ shell: '/bin/sh' }));
+    await create(s, 'keep');
+    await create(s, 'stubborn');
+    const tab = new Client(s, '/ws/stubborn/pty?flow=1');
+    await tab.has('help');
+    tab.ws.send(`trap '' HUP; echo "pid $$."\n`);
+    await until(() => /pid \d+\./.test(tab.text));
+    const pid = Number(tab.text.match(/pid (\d+)\./)?.[1]);
+    await fetch(`${s.base}/api/sessions/stubborn`, { method: 'DELETE' });
+    expect(await tab.closed()).toEqual([4001, 'session deleted']);
+    expect(alive(pid)).toBe(true);
+    // After five seconds, but a machine that sleeps in between makes it longer
+    await until(() => !alive(pid), 40_000);
+    expect(alive(pid)).toBe(false);
+    await s.stop();
+  }, 60_000);
 });

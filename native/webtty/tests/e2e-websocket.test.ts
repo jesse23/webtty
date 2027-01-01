@@ -359,6 +359,16 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     await closeWs(ws);
     expect(await redirect()).toBe('/s/ws-test-last-used');
 
+    // What happens to another session changes nothing
+    await fetch(`${baseUrl}/api/sessions`, { method: 'POST', body: '{"id":"ws-test-other"}' });
+    await fetch(`${baseUrl}/api/sessions/ws-test-other`, {
+      method: 'PATCH',
+      body: '{"id":"ws-test-other-2"}',
+    });
+    expect(await redirect()).toBe('/s/ws-test-last-used');
+    await fetch(`${baseUrl}/api/sessions/ws-test-other-2`, { method: 'DELETE' });
+    expect(await redirect()).toBe('/s/ws-test-last-used');
+
     await fetch(`${baseUrl}/api/sessions/ws-test-last-used`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

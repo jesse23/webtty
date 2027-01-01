@@ -133,3 +133,47 @@ test "a shell gets a UTF-8 locale when nothing names one" {
         }
     }
 }
+
+/// What reading the config file gives: its port, or what is wrong with it.
+priv fn loaded() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, Native } {
+    try { "port ${load_config()?.port}" } catch { BadConfig { text } => text }
+}
+
+test "the config file is written once, read each time, and named when it cannot be used" {
+    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Stdio.Capture, Native } {
+        std.sys.Env.TestControl.set("HOME", "/home/u")
+        let path = "/home/u/.config/webtty/config.json"
+        assert loaded() == "port 2346.0"
+        assert std.text.from_utf8_lossy(std.sys.Fs.read(path)?) == "{\n  \"port\": 2346,\n  \"host\": \"127.0.0.1\"\n}"
+        for c in [
+            ("{\"port\":7000}", "port 7000.0"), ("{}", "port 2346.0"), ("{\"port\":", "webtty: invalid JSON in config file $path"),
+            ("", "webtty: invalid JSON in config file $path"),
+        ] {
+            std.sys.Fs.write(path, std.bytes.of_str(c.0))?
+            assert loaded() == c.1
+        }
+        // A folder there is no file to read, and a file in place of the folder none to write.
+        std.sys.Env.TestControl.set("HOME", "/home/v")
+        std.sys.Fs.make_dir_all("/home/v/.config/webtty/config.json")?
+        assert loaded().starts_with("webtty: failed to read config at /home/v/.config/webtty/config.json: ")
+        std.sys.Env.TestControl.set("HOME", "/home/w")
+        std.sys.Fs.make_dir_all("/home/w/.config")?
+        std.sys.Fs.write("/home/w/.config/webtty", b"a file")?
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+        assert loaded() == "port 2346.0"
+        assert std.sys.Stdio.Capture.stderr_text()?.starts_with("webtty: failed to write default config to /home/w/.config/webtty/config.json: ")
+    }
+}
+
+test "a HOME that is no whole path is not used" {
+    provide { std.sys.Env.Test, Native } {
+        let system = home_dir()
+        assert system.starts_with("/")
+        for home in ["", "relative/home", "undefined"] {
+            std.sys.Env.TestControl.set("HOME", home)
+            assert home_dir() == system && config_path() == std.path.join(system, ".config/webtty/config.json")
+        }
+        std.sys.Env.TestControl.set("HOME", "/home/u")
+        assert config_path() == "/home/u/.config/webtty/config.json"
+    }
+}
