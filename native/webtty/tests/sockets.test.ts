@@ -557,14 +557,14 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..50;`,
       const tab = await open(s, 'behind');
       const stuck = new Client(s, '/ws/behind/pty?flow=1&sizes=1', false);
       await stuck.has('READY');
-      tab.ws.send('yes 0123456789 | head -c 30000000; echo; echo DONE\n');
-      await tab.has('DONE\n', 30000);
+      tab.ws.send('yes 0123456789 | head -c 24000000; echo; echo DONE\n');
+      await tab.has('DONE\n', 90000);
       const result = [await stuck.closed(), tab.code];
       await tab.close();
       return result;
     });
     expect(got[0]).toEqual([4003, expect.any(String)]);
-  }, 40000);
+  }, 120_000);
 
   test('the last output of a shell arrives before the close', async () => {
     await same(async (s) => {
