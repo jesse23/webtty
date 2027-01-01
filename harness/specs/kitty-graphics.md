@@ -142,7 +142,7 @@ reuses the same image id.
 
 The replay carries no image data. The server keeps kitty graphics commands out
 of the scrollback it stores ([ADR 072](../adrs/072.webtty.scrollback-without-images.md),
-`src/server/sessions/kitty-stripper.ts`); live output is sent as it is. For an
+`native/webtty/images.blood`); live output is sent as it is. For an
 image shown with `a=T` and `C=0`, a short command stays that moves the cursor
 as the image did and draws nothing. A client that joins in the middle of a
 graphics command is sent `ESC _ X` after the replay, so the splitter drops the

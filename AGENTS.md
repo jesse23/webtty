@@ -21,8 +21,8 @@ webtty/
 │   ├── adrs/                    # architecture decision records, one flat sequence
 │   └── references/              # development.md, the process; synced, do not edit here
 ├── docs/                        # public pages and images
-├── src/                         # cli/, server/, pty/, config/, client/ (tree in specs/architecture.md)
-├── native/webtty/               # the same server and CLI as one native program (ADR 080)
+├── src/client/                  # the page, in TypeScript (tree in specs/architecture.md)
+├── native/webtty/               # the server and CLI, one native program in Blood (ADR 080)
 ├── scripts/                     # build, architecture and coverage checks, comparison with webtty 2
 └── README.md
 ```
@@ -35,11 +35,13 @@ Tests do not show that a change works in the browser. Check it there, and report
 - Run your build beside it, with its own port and home, so it has its own config:
 
   ```
-  bun run build && HOME=$(mktemp -d) PORT=12346 bun dist/server/index.js
+  bun run build && HOME=$(mktemp -d) PORT=12346 bun run server:native
   ```
 
+  It needs the program: `bun run get:native` gets one from CI, `bun run build:native` builds your code in `native/`.
+
 - Open `http://localhost:12346`, and stop that process when done. It also stops by itself when its last shell exits.
-- Restart it after each build: a running server keeps the old code.
+- After a build of the page, reload the tab. After one of the program, restart it.
 
 ## Rules
 

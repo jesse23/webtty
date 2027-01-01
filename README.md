@@ -23,28 +23,39 @@ npx webtty go [id]
 npx webtty help
 ```
 
-> **Windows**: use `npx` — `bunx` is not supported on Windows because `Bun.spawn({ terminal })` does not implement PTY on Windows yet.
+> This branch, `next`, is where version 3 is made. It is not on npm yet: the commands above start version 2, from [`main`](https://github.com/jesse23/webtty/tree/main). To try version 3, run it from the repository.
+
+## Run version 3 from the repository
+
+It is one program for macOS (15 or later) and Linux, which needs no Node or Bun to run. Bun only builds the page, and the [GitHub CLI](https://cli.github.com), which has to be logged in, gets the program that CI built last for your system.
+
+```sh
+git clone -b next https://github.com/jesse23/webtty && cd webtty
+bun install
+bun run get:native
+native/webtty/webtty       # the same commands as above: go, ls, stop, help ...
+```
+
+It uses the same config and port as version 2, so stop that first with `webtty stop`, which closes its sessions. CI keeps a program for 7 days. If there is none, build it, as below.
+
+There is no version 3 for Windows yet.
 
 ## Development
 
-Build emits source maps (`dist/**/*.js.map`), so you can debug against the built output directly — no minification, original TypeScript line numbers preserved.
+`native/webtty/` is the server and the CLI, in [Blood](https://blood-lang.org); `src/client/` is the page, in TypeScript.
+
+**The page.** With any program from above, in a home and on a port of its own:
 
 ```sh
-bun run build
-bun --inspect run dist/server/index.js
-# or
-node --inspect dist/server/index.js
-```
-
-### The native program
-
-`native/webtty/webtty` is an experimental native version of the server and CLI for macOS and Linux. To work on the page with it, you need no compiler: this gets the newest one that CI built for your system, through the [GitHub CLI](https://cli.github.com), which has to be logged in.
-
-```sh
-bun run get:native
 bun run build && HOME=$(mktemp -d) PORT=12346 bun run server:native
 ```
 
-It then serves the page from `dist/`: after the next `bun run build`, reload the tab. The program can be older than the code in `native/` (the command prints its commit), and CI keeps it for 7 days.
+It serves the page from `dist/`: after the next `bun run build`, reload the tab. The program can be older than the code in `native/`; `get:native` prints its commit.
 
-`bun run build:native` builds it from your code, with the [Blood](https://blood-lang.org) compiler 0.0.30. Either one also lets `bun test` compare it with webtty 2.
+**The program.** With the Blood compiler 0.0.30, which `BLOOD` names if it is not in the `PATH`:
+
+```sh
+bun run build && bun run build:native
+```
+
+The page is then built in. `bun test` compares the program with webtty 2.

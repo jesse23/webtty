@@ -12,7 +12,7 @@ The CLI communicates with the server over HTTP, plus the session's WebSocket whe
 
 ## A server of another version
 
-After an update without `webtty stop` the old server keeps running. The native program says so on stderr when `start`, `go` (also without arguments) or `run <id>` finds a server that runs already:
+After an update without `webtty stop` the old server keeps running. The CLI says so on stderr when `start`, `go` (also without arguments) or `run <id>` finds a server that runs already:
 
 | The server | It says | `go` |
 |---|---|---|
@@ -37,9 +37,10 @@ A second line names the way out, `webtty stop` and then `webtty start`, and that
 | `webtty stop` | `POST /api/server/stop` — server cleans up and exits |
 | `webtty start` | Fork server, wait for `GET /api/sessions` to respond |
 | `webtty` | No-arg entry point — start server if not running, then delegate to `webtty go main` |
-| `webtty config` | Open `~/.config/webtty/config.json` in `$VISUAL` (falls back to `$EDITOR`, then `vi` on Unix / `notepad` on Windows) |
+| `webtty config` | Open `~/.config/webtty/config.json` in `$VISUAL` (falls back to `$EDITOR`, then `vi`) |
 | `webtty help` | Show help — all commands |
-| `webtty --version` | Print the version from `package.json` and exit. Alias: `-v` |
+| `webtty --version` | Print the version and exit. Alias: `-v` |
+| `webtty --licenses` | Print the licences of webtty and of what is built into it |
 
 ## No-arg entry point
 
@@ -54,17 +55,17 @@ This is the canonical quickstart: `npx webtty` or `bunx webtty` goes from zero t
 
 `webtty help` prints all commands. The `-h` / `--help` flag is not advertised but still works if users reach for it.
 
-This makes the welcome banner's call-to-action (`Run \`bunx webtty help\` for more information.`) functional.
+This makes the welcome banner's call-to-action (`Run \`npx webtty help\` for more information.`) functional.
 
 ## Version flag
 
-`webtty --version` (or `-v`) prints the version and exits; it is listed in `webtty help`. The version is read from the nearest `package.json` named `webtty` at runtime — not inlined at build time, because the release workflow builds before semantic-release bumps `package.json`. Dev checkouts report `0.0.0-development`. The same value is served by `GET /api/server/status` (see [webtty spec](webtty.md)).
+`webtty --version` (or `-v`) prints the version and exits; it is listed in `webtty help`. It is the version in `package.json` when the program was built; a build of a checkout says `0.0.0-development`. The same value is served by `GET /api/server/status` (see [webtty spec](webtty.md)).
 
 ## Config command
 
 `webtty config` opens `~/.config/webtty/config.json` in the user's preferred editor:
 
-1. Resolve editor: `$VISUAL` → `$EDITOR` → `vi` (Unix) / `notepad` (Windows)
+1. Resolve editor: `$VISUAL` → `$EDITOR` → `vi`
 2. Ensure the config file exists (first-run write happens on server startup, but `webtty config` may run before the server has ever started)
 3. Spawn the editor with the config path, inheriting stdio so the terminal is fully handed off
 
@@ -72,9 +73,7 @@ The command exits when the editor exits.
 
 ## Code structure
 
-`src/cli/index.ts` is the entry and `main.ts` the composition root; each command is a module under `src/cli/commands/` that takes its dependencies (`CliDeps`: the API client, config, output, exit, version, server control, browser opener, editor and TTY) as an argument ([ADR 063](../adrs/063.cli.command-modules.md)). See the [architecture SPEC](architecture.md) for the repo-wide layout and conventions.
-
-The native build in `native/webtty/` has the same commands and output ([ADR 080](../adrs/080.architecture.native-program.md)).
+The CLI is part of the native program: `native/webtty/main.blood` hands everything but `serve` to `cli.blood`, which has the commands; `client.blood` is its HTTP and WebSocket client and `key.blood` is `webtty key` ([ADR 080](../adrs/080.architecture.native-program.md), [architecture SPEC](architecture.md)).
 
 ## Features
 
@@ -87,5 +86,5 @@ The native build in `native/webtty/` has the same commands and output ([ADR 080]
 | Help formatting | Description first, all-caps headings, aligned params, frequency-ordered commands, annotated usage lines | [ADR 011](../adrs/011.cli.config-and-help.md) | ✅ |
 | Stop on last rm | `webtty rm` auto-stops the server when the last session is removed | [ADR 011](../adrs/011.cli.config-and-help.md) | ✅ |
 | Run | `webtty run <id>` — start PTY without browser (auto-starts server + session); `webtty run <id> <cmd> [args...]` — run command headlessly, stream stdout/stderr, forward exit code | [ADR 029](../adrs/029.cli.exec.md) | ✅ |
-| Version flag | `webtty --version` / `-v` — print the package version | — | ✅ |
-| Server of another version | `start`, `go` and `run <id>` say when the running server is not of this version, and `go` opens no page it has lost; native program only | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |
+| Version flag | `webtty --version` / `-v` — print the version | — | ✅ |
+| Server of another version | `start`, `go` and `run <id>` say when the running server is not of this version, and `go` opens no page it has lost | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |
