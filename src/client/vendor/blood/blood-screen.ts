@@ -245,9 +245,9 @@ export class BloodScreen {
   private readGraphemes(row: number, cells: EngineCell[], base: number): RowRef['graphemes'] {
     const { ctx } = this;
     const graphemes = new Map<number, string>();
-    for (let x = 0; x < ctx.cols; x++) {
-      if (cells[base + x].grapheme_len === 0) continue;
-      graphemes.set(x, ctx.takeText(ctx.call('vtw_grapheme', row, x)));
+    const texts = ctx.takeText(ctx.call('vtw_graphemes', row)).split('\0');
+    for (let x = 0, i = 0; x < ctx.cols; x++) {
+      if (cells[base + x].grapheme_len > 0) graphemes.set(x, texts[i++]);
     }
     return graphemes;
   }

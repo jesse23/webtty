@@ -24,9 +24,10 @@
   "a soft reset at the edge": "d61f746d938b",
   "a soft reset with an open link": "20771fcac577",
   "a tab back at the edge": "0c3e3be5ed92",
-  "an Indic cluster": "ba82661be81b",
+  "a vowel sign over the edge": "441a72b09521",
+  "an Indic cluster": "4943b13498e5",
+  "an Indic cluster of one cell": "14714571751c",
   "an alignment test in margins": "874280a7ad7a",
-  "colours by number and name": "722fe8099814",
   "endless: a DCS without an end": "80513cd2bd02",
   "endless: a character with many accents": "2da863242ccc",
   "endless: parameters without an end": "a372b71f31a3",
@@ -39,6 +40,7 @@
   "hostile text: prompt marks": "486a4e222b7e",
   "one of two mouse modes is turned off": "bd254fd4f4e4",
   "output in the row of a prompt": "69094eece5df",
+  "output over a vowel sign": "f51130e61224",
   "paste \"a\\r\\nb\"": "3794fa86738b",
   "paste \"世界z\"": "4d91f9d72c5f",
   "paste \"世界z\" bracketed": "509898ac6173",
