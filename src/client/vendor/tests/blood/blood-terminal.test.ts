@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { Blood } from '../../blood/blood';
-import { bloodExports, loadBlood } from '../support/wasm';
+import { bloodExports, loadEngine } from '../support/wasm';
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}\r\n`).join('');
 
 describe('the Blood terminal', () => {
   test('keeps about the configured number of scrollback lines', async () => {
-    const term = (await loadBlood()).createTerminal(20, 5, { scrollbackLines: 300 });
+    const term = (await loadEngine()).createTerminal(20, 5, { scrollbackLines: 300 });
     term.write(lines(5000));
     expect(term.getScrollbackLength()).toBeWithin(300, 300 + 129);
   });
 
   test('follows a row through output and a reflow, and knows when it has gone', async () => {
-    const term = (await loadBlood()).createTerminal(20, 5, { scrollbackLines: 300 });
+    const term = (await loadEngine()).createTerminal(20, 5, { scrollbackLines: 300 });
     term.write(`${'wide text that wraps over\r\n'.repeat(20)}HERE\r\n${lines(10)}`);
     const row = term.getScrollbackLength() - 7 + 1;
     const start = [...Array(row + 5).keys()].find(
@@ -29,7 +29,7 @@ describe('the Blood terminal', () => {
   });
 
   test('a pin replaces the one before, and without a pin the view is at the top', async () => {
-    const term = (await loadBlood()).createTerminal(20, 5);
+    const term = (await loadEngine()).createTerminal(20, 5);
     term.write(lines(50));
     term.pinViewport(3);
     term.pinViewport(10);

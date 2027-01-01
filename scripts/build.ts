@@ -1,13 +1,11 @@
-// Builds dist/: the server and CLI bundles for Node, the minified browser bundles, the page
-// and stylesheet, the verified libghostty-vt and Blood wasm, the shell integration scripts and
-// THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074, ADR 079). The output names are fixed;
+// Builds dist/: the server and CLI bundles for Node, the minified browser bundle, the page and
+// stylesheet, the verified wasm of the engine, the shell integration scripts and
+// THIRD_PARTY_LICENSES (entry, ADR 074, ADR 079, ADR 081). The output names are fixed;
 // package.json and the server serve them by name.
 
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LICENSE_FILES, verifiedWasm } from './blood-vt/pin';
-import { buildClientBundles } from './client-bundles';
 
 const serverResult = await Bun.build({
   entrypoints: ['./src/server/index.ts', './src/cli/index.ts'],
@@ -25,39 +23,26 @@ if (!serverResult.success) {
   process.exit(1);
 }
 
-const clientResults = await buildClientBundles('./dist');
+const clientResult = await Bun.build({
+  entrypoints: ['./src/client/index.ts'],
+  outdir: './dist',
+  target: 'browser',
+  format: 'esm',
+  minify: true,
+  naming: 'client-browser.js',
+});
 
-for (const { success, logs } of clientResults) {
-  if (success) continue;
+if (!clientResult.success) {
   console.error('Client build failed:');
-  for (const log of logs) console.error(log);
+  for (const log of clientResult.logs) console.error(log);
   process.exit(1);
 }
 
 fs.copyFileSync(path.resolve('./src/client/client.html'), path.resolve('./dist/client.html'));
 fs.copyFileSync(path.resolve('./src/client/index.css'), path.resolve('./dist/client.css'));
 
-// The vendored ghostty-web TypeScript is bundled into client-browser.js; the official
-// libghostty-vt wasm it runs (ADR 042, ADR 047) ships next to it in dist/ so the
-// published package needs nothing outside dist/. Nothing is fetched: the committed
-// wasm is copied only if it matches its sidecar's size and sha256.
-const officialDir = './src/client/vendor/ghostty-vt';
-const officialSidecar = JSON.parse(
-  fs.readFileSync(path.resolve(officialDir, 'ghostty-vt-small.wasm.json'), 'utf8'),
-) as { file: string; size: number; sha256: string };
-const officialWasm = fs.readFileSync(path.resolve(officialDir, officialSidecar.file));
-const officialSha256 = createHash('sha256').update(officialWasm).digest('hex');
-if (officialWasm.byteLength !== officialSidecar.size || officialSha256 !== officialSidecar.sha256) {
-  console.error(
-    `${officialDir}/${officialSidecar.file} does not match its sidecar: ` +
-      `${officialWasm.byteLength} bytes, sha256 ${officialSha256}; ` +
-      `expected ${officialSidecar.size} bytes, sha256 ${officialSidecar.sha256}`,
-  );
-  process.exit(1);
-}
-fs.writeFileSync(path.resolve('./dist', officialSidecar.file), officialWasm);
-
-// The other engine's wasm, which a page loads only when its address asks for it (ADR 079).
+// Nothing is fetched: the committed wasm of the engine is copied, only if it matches its
+// sidecar, so the published package needs nothing outside dist/.
 const bloodDir = path.resolve('./src/client/vendor/blood');
 const blood = verifiedWasm(bloodDir);
 fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
@@ -69,29 +54,15 @@ fs.rmSync(shellIntegrationDir, { recursive: true, force: true });
 fs.cpSync(path.resolve('./src/pty/shell-integration'), shellIntegrationDir, { recursive: true });
 
 // The vendored TS has no licence headers, so nothing survives minification; the
-// MIT notices for the code in the client bundles and the wasm ship here instead.
-const vendorDir = './src/client/vendor/ghostty-web';
+// MIT notices for the code in the client bundle and the wasm ship here instead.
+const vendorDir = './src/client/vendor/terminal';
 fs.writeFileSync(
   path.resolve('./dist/THIRD_PARTY_LICENSES'),
   [
-    'ghostty-web (TypeScript bundled in client-browser.js and client-blood.js)',
+    'ghostty-web (TypeScript bundled in client-browser.js)',
     'https://github.com/coder/ghostty-web',
     '',
     fs.readFileSync(path.resolve(vendorDir, 'LICENSE'), 'utf8').trim(),
-    '',
-    '---',
-    '',
-    `Ghostty libghostty-vt (${officialSidecar.file}, unmodified official build)`,
-    'https://github.com/ghostty-org/ghostty',
-    '',
-    fs.readFileSync(path.resolve(officialDir, 'LICENSE'), 'utf8').trim(),
-    '',
-    '---',
-    '',
-    'ghostty-vt-js (fn-table.ts, bundled in client-browser.js)',
-    'https://github.com/gkoreli/ghostty-vt-js',
-    '',
-    fs.readFileSync(path.resolve(vendorDir, 'LICENSE.ghostty-vt-js'), 'utf8').trim(),
     '',
     '---',
     '',
@@ -105,6 +76,5 @@ fs.writeFileSync(
   ].join('\n'),
 );
 
-const clientFiles = clientResults.flatMap(({ outputs }) => outputs).length;
-const totalFiles = serverResult.outputs.length + clientFiles + 7;
+const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 6;
 console.log(`✓ Build complete (${totalFiles} files)`);

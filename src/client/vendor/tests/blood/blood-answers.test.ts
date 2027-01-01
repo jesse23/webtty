@@ -2,11 +2,11 @@
 // get the same sequences, and no answer may hold text that came from the output.
 
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
 import { EVIL, FORMS, QUESTIONS } from '../support/hostile';
 
-function ask(term: GhosttyTerminal, bytes: string): string {
+function ask(term: EngineTerminal, bytes: string): string {
   term.write(bytes);
   return term.readResponse() ?? '';
 }

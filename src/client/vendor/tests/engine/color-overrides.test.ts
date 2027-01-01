@@ -1,17 +1,17 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type {
-  GhosttyTerminal,
-  GhosttyTerminalConfig,
+  EngineTerminal,
+  EngineTerminalConfig,
   TerminalEngine,
-} from '../../ghostty-web/ghostty';
+} from '../../engine/engine-types';
 import { loadEngine } from '../support/wasm';
 
 // The default colours an app changes (ADR 073), read from the real wasm's render state:
 // OSC 10/11/12 and their resets, reverse screen, RIS and the alternate screen.
 
-let ghostty: TerminalEngine;
+let engine: TerminalEngine;
 beforeAll(async () => {
-  ghostty = await loadEngine();
+  engine = await loadEngine();
 });
 
 const CONFIG = { fgColor: 0xcccccc, bgColor: 0x1f2021, cursorColor: 0xffffff };
@@ -22,9 +22,9 @@ const ALL = { foreground: 0xaabbcc, background: 0x112233, cursor: 0x010203 };
 /** The overrides after `writes`, on a terminal of `config`. */
 function after(
   writes: readonly (string | Uint8Array)[],
-  config: GhosttyTerminalConfig | undefined = CONFIG,
+  config: EngineTerminalConfig | undefined = CONFIG,
 ) {
-  const term = ghostty.createTerminal(10, 3, config);
+  const term = engine.createTerminal(10, 3, config);
   for (const data of writes) term.write(data);
   const overrides = term.getColorOverrides();
   term.free();
@@ -83,7 +83,7 @@ describe('getColorOverrides', () => {
   });
 
   test('a RIS keeps the text around it as the output says', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     term.write('gone\x1bckept');
     const text = term.getLine(0)?.map((c) => String.fromCodePoint(c.codepoint || 32));
     expect(text?.join('').trim()).toBe('kept');
@@ -92,7 +92,7 @@ describe('getColorOverrides', () => {
   });
 
   test('a RIS finished by an until-ground write resets the colours', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     term.write(`${SET}\x1b`);
     expect(term.writeUntilGround(new TextEncoder().encode('cab'))).toBe(1);
     expect(term.getColorOverrides()).toEqual(NONE);
@@ -104,7 +104,7 @@ describe('getColorOverrides', () => {
   });
 
   test('is the same object until a colour changes', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     const first = term.getColorOverrides();
     term.write('text\x1b]4;1;#123456\x07');
     expect(term.getColorOverrides()).toBe(first);
@@ -114,7 +114,7 @@ describe('getColorOverrides', () => {
   });
 
   test('colour queries are answered with the colours now set', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     term.write('\x1b]10;?\x07\x1b]11;?\x07');
     expect(term.readResponse()).toBe(
       '\x1b]10;rgb:cccc/cccc/cccc\x07\x1b]11;rgb:1f1f/2020/2121\x07',
@@ -129,13 +129,13 @@ describe('getColorOverrides', () => {
 
 describe('setColors (ADR 078)', () => {
   const LIGHT = { fgColor: 0x2a2a2c, bgColor: 0xf3f3f4, cursorColor: 0xca437e };
-  const ask = (term: GhosttyTerminal, query: string) => {
+  const ask = (term: EngineTerminal, query: string) => {
     term.write(query);
     return term.readResponse();
   };
 
   test('OSC 10, 11 and 12 queries get the new colours, and RIS goes back to them', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     term.setColors(LIGHT);
     const light = '\x1b]11;rgb:f3f3/f3f3/f4f4\x07';
     expect(ask(term, '\x1b]11;?\x07')).toBe(light);
@@ -148,7 +148,7 @@ describe('setColors (ADR 078)', () => {
   });
 
   test('a colour the app set stays, and is an override of the new colours', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     term.write('\x1b]11;#112233\x07');
     expect(term.getColorOverrides()).toEqual({ ...NONE, background: 0x112233 });
     term.setColors(LIGHT);
@@ -160,10 +160,10 @@ describe('setColors (ADR 078)', () => {
   });
 
   test('cells on screen and in the scrollback take the new palette; unset entries are built in', () => {
-    const term = ghostty.createTerminal(10, 3, { ...CONFIG, palette: [1, 2, 3] });
-    const builtIn = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, { ...CONFIG, palette: [1, 2, 3] });
+    const builtIn = engine.createTerminal(10, 3, CONFIG);
     for (const t of [term, builtIn]) t.write('\x1b[31mA\x1b[32mB\r\n\n\n\n\x1b[31mA\x1b[32mB');
-    const cells = (t: GhosttyTerminal) =>
+    const cells = (t: EngineTerminal) =>
       [t.getScrollbackLine(0), t.getLine(2)].map((line) =>
         (line ?? []).slice(0, 2).map((c) => (c.fg_r << 16) | (c.fg_g << 8) | c.fg_b),
       );
@@ -184,7 +184,7 @@ describe('setColors (ADR 078)', () => {
   });
 
   test('without a cursor colour the cursor has none again', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     term.setColors({ ...LIGHT, cursorColor: undefined });
     expect(term.getColorOverrides()).toEqual(NONE);
     term.free();
@@ -193,7 +193,7 @@ describe('setColors (ADR 078)', () => {
 
 describe('the colour scheme (ADR 078)', () => {
   test('CSI ? 996 n is answered only with a scheme', () => {
-    const term = ghostty.createTerminal(10, 3, CONFIG);
+    const term = engine.createTerminal(10, 3, CONFIG);
     const ask = () => {
       term.write('\x1b[?996n');
       return term.readResponse();
@@ -204,14 +204,14 @@ describe('the colour scheme (ADR 078)', () => {
     term.setColorScheme('dark');
     expect(ask()).toBe('\x1b[?997;1n');
     term.free();
-    const configured = ghostty.createTerminal(10, 3, { ...CONFIG, colorScheme: 'light' });
+    const configured = engine.createTerminal(10, 3, { ...CONFIG, colorScheme: 'light' });
     configured.write('\x1b[?2031h\x1b[?996n');
     expect(configured.readResponse()).toBe('\x1b[?997;2n');
     configured.free();
   });
 
   test('a change is reported once to an app with mode 2031 on', () => {
-    const term = ghostty.createTerminal(10, 3, { ...CONFIG, colorScheme: 'dark' });
+    const term = engine.createTerminal(10, 3, { ...CONFIG, colorScheme: 'dark' });
     term.setColorScheme('light');
     expect(term.readResponse()).toBeNull();
     term.write('\x1b[?2031h');

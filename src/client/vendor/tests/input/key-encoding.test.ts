@@ -9,8 +9,8 @@ import {
   keyForCode,
   keyMods,
   plainKeySequence,
-} from '../../ghostty-web/input/key-encoding';
-import { KEY_MAP } from '../../ghostty-web/input/key-map';
+} from '../../terminal/input/key-encoding';
+import { KEY_MAP } from '../../terminal/input/key-map';
 import { loadEngine } from '../support/wasm';
 
 // The DOM key to bytes path of the InputHandler (ADR 047, ADR 061).
@@ -146,7 +146,7 @@ describe('encodeKeyPress', () => {
     expect(encoder.events[0].utf8).toBeUndefined();
   });
 
-  test('the official encoder gives the xterm bytes', async () => {
+  test("the engine's encoder gives the xterm bytes", async () => {
     const encoder = (await loadEngine()).createKeyEncoder();
     expect(encodeKeyPress(encoder, Key.UP, Mods.NONE, 'ArrowUp', false)).toBe('\x1b[A');
     expect(encodeKeyPress(encoder, Key.UP, Mods.NONE, 'ArrowUp', true)).toBe('\x1bOA');

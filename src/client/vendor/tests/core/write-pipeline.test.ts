@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { WriteEngine, WriteHost } from '../../ghostty-web/core/host-types';
-import { WritePipeline } from '../../ghostty-web/core/write-pipeline';
-import type { TerminalEffects } from '../../ghostty-web/ghostty';
+import type { TerminalEffects } from '../../engine/engine-types';
+import type { WriteEngine, WriteHost } from '../../terminal/core/host-types';
+import { WritePipeline } from '../../terminal/core/write-pipeline';
 import { loadEngine } from '../support/wasm';
 
 // The write pipeline: one write's fixed order against a recording engine and host
@@ -272,8 +272,8 @@ describe('WritePipeline dispose', () => {
 describe('WritePipeline clear at ground', () => {
   // Ghostty's clear_screen written to the terminal (ADR 054), on a real 20x5 engine.
   async function engine() {
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(20, 5);
+    const loaded = await loadEngine();
+    const term = loaded.createTerminal(20, 5);
     const calls: string[] = [];
     const pipeline = new WritePipeline(recordingHost(calls, () => term, {}));
     const sent = () => calls.filter((c) => c.startsWith('send'));

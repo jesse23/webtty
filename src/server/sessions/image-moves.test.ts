@@ -120,9 +120,9 @@ describe('in the client', () => {
   });
 
   test('text drawn beside an image lands on the same rows of a real terminal', async () => {
-    const ghostty = await loadEngine();
+    const engine = await loadEngine();
     const screenOf = (chunks: string[]): string[] => {
-      const vt = ghostty.createTerminal(40, 10);
+      const vt = engine.createTerminal(40, 10);
       const { g, written, cursor } = graphicsHarness();
       for (const chunk of chunks) {
         Object.assign(cursor, vt.getCursor());

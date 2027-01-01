@@ -10,8 +10,8 @@ import {
   pointerCell,
   setStylePx,
   viewportRowToBufferRow,
-} from '../../ghostty-web/core/terminal-geometry';
-import type { ILink } from '../../ghostty-web/link-types';
+} from '../../terminal/core/terminal-geometry';
+import type { ILink } from '../../terminal/link-types';
 
 // Terminal's pixel and row maths: one mapping for the mouse, the links and the textarea.
 

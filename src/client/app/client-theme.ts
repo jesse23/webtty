@@ -8,7 +8,7 @@ import {
   EventEmitter,
   type IEvent,
   listen,
-} from '../vendor/ghostty-web';
+} from '../vendor/terminal';
 import type { ClientWindow } from './browser-env';
 import type { ClientConfig, Theme } from './client-config';
 import { toTerminalTheme } from './terminal-theme';
@@ -22,7 +22,7 @@ export interface ThemeSource {
   readonly scheme: 'light' | 'dark' | undefined;
   /** The config's theme for it, `padding` included. */
   readonly config: Theme;
-  /** The same in ghostty-web's names (ADR 036). */
+  /** The same in the terminal's names (ADR 036). */
   readonly terminal: Record<string, string>;
   /** Fires after the three above changed. */
   readonly onChange: IEvent<void>;

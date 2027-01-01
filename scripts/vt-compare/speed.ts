@@ -8,8 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { loadBlood } from '../../src/client/vendor/blood/load-blood';
-import { Ghostty } from '../../src/client/vendor/ghostty-web';
+import { Blood } from '../../src/client/vendor/blood/blood';
+import { loadGhostty, WEBTTY_2_DIST } from '../../src/client/vendor/tests/support/ghostty';
 import { madeInputs, recordedInputs } from './inputs';
 import { type Contender, compare } from './speed-run';
 
@@ -24,16 +24,16 @@ if (!vendor) throw new Error('give the vendor folder, src/client/vendor');
 const inputsAt = rest.indexOf('--inputs');
 const inputsDir = inputsAt < 0 ? null : rest.splice(inputsAt, 2)[1];
 const files: [name: string, file: string][] = [
-  ['ghostty', path.join(vendor, 'ghostty-vt/ghostty-vt-small.wasm')],
+  ['ghostty', path.join(WEBTTY_2_DIST, 'ghostty-vt-small.wasm')],
   ['blood', path.join(vendor, 'blood/blood-vt.wasm')],
   ...rest.map((arg) => arg.split('=') as [string, string]),
 ];
 
 // As a data URL: Node has no fetch for files
-const load = (name: string, file: string) => {
-  const url = `data:application/wasm;base64,${fs.readFileSync(file).toString('base64')}`;
-  return name === 'ghostty' ? Ghostty.load(url) : loadBlood(url);
-};
+const load = (name: string, file: string) =>
+  name === 'ghostty'
+    ? loadGhostty()
+    : Blood.load(`data:application/wasm;base64,${fs.readFileSync(file).toString('base64')}`);
 const contenders: Contender[] = [];
 for (const [name, file] of files) {
   const engine = await load(name, file);

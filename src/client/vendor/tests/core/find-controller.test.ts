@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { FindController } from '../../ghostty-web/core/find-controller';
-import type { FindHost } from '../../ghostty-web/core/host-types';
-import { FIND_READ_BACKOFF } from '../../ghostty-web/core/terminal-constants';
-import type { SearchState } from '../../ghostty-web/ghostty';
-import type { SearchHighlights } from '../../ghostty-web/search';
+import type { SearchState } from '../../engine/engine-types';
+import { FindController } from '../../terminal/core/find-controller';
+import type { FindHost } from '../../terminal/core/host-types';
+import { FIND_READ_BACKOFF } from '../../terminal/core/terminal-constants';
+import type { SearchHighlights } from '../../terminal/search';
 import { loadEngine } from '../support/wasm';
 
-// Find on libghostty-vt's search, stepped frame by frame as the render loop does (ADR 055):
+// Find on the engine's search, stepped frame by frame as the render loop does (ADR 055):
 // the count, the highlights, the view taken to a match and kept on it, and the read backoff.
 
 /** A FindController on a real 20x4 engine; the host records what it is handed. */
 async function finder() {
-  const ghostty = await loadEngine();
-  const engine = ghostty.createTerminal(20, 4, { scrollbackLines: 1000 });
+  const loaded = await loadEngine();
+  const engine = loaded.createTerminal(20, 4, { scrollbackLines: 1000 });
   const highlights: (SearchHighlights | null)[] = [];
   const states: SearchState[] = [];
   const view = { y: 0 };

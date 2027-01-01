@@ -2,7 +2,8 @@
 // an app sees it, on screen and in scrollback, the 0xRRGGBB of a decoded cell, and the
 // theme most engine tests create their terminals with.
 
-import type { GhosttyCell, GhosttyTerminal } from '../../ghostty-web/ghostty';
+import type { EngineCell } from '../../engine/cell-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 
 /** The theme's default foreground. */
 export const FG = 0xd4d4d4;
@@ -19,7 +20,7 @@ export const THEME = {
   palette: [0x000000, RED, 0x0dbc79, 0xe5e510, BLUE],
 };
 
-function cellsText(cells: GhosttyCell[], grapheme: (x: number) => string): string {
+function cellsText(cells: EngineCell[], grapheme: (x: number) => string): string {
   return cells
     .map((c, x) => {
       if (c.width === 0) return '';
@@ -31,13 +32,13 @@ function cellsText(cells: GhosttyCell[], grapheme: (x: number) => string): strin
 }
 
 /** The text of a row as an app would see it: graphemes joined, spacer cells skipped. */
-export function rowText(t: GhosttyTerminal, y: number): string {
+export function rowText(t: EngineTerminal, y: number): string {
   const line = t.getLine(y);
   return line ? cellsText(line, (x) => t.getGraphemeString(y, x)) : '';
 }
 
 /** The text of scrollback row `offset` (0 is the oldest), as `rowText` reads it. */
-export function scrollbackText(t: GhosttyTerminal, offset: number): string {
+export function scrollbackText(t: EngineTerminal, offset: number): string {
   const line = t.getScrollbackLine(offset);
   return line ? cellsText(line, (x) => t.getScrollbackGraphemeString(offset, x)) : '';
 }

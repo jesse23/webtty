@@ -1,4 +1,4 @@
-// Kitty graphics protocol on top of ghostty-web, whose WASM core discards the APC
+// Kitty graphics protocol on top of the terminal, whose WASM core discards the APC
 // sequences (facade, ADR 032): it routes each command to the image store, the decoder and
 // the placement table, answers it, and owns the overlay they are drawn on.
 
@@ -142,7 +142,7 @@ export class KittyGraphics implements OverlaySource {
 
   private writeText(text: string): void {
     this.term.write(text);
-    // Size queries (CSI 14/16/18 t) are answered by Ghostty (OPT_SIZE). See ADR 042
+    // Size queries (CSI 14/16/18 t) are answered by the engine. See ADR 042
     // and ADR 047.
     if (this.scanner.scan(text)) this.clear();
   }

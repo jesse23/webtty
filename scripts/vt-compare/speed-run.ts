@@ -1,7 +1,7 @@
 // The measurements of the speed comparison: output with a screen update in between, small
 // writes as a full-screen program makes them, and the wasm memory (util, ADR 079).
 
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 
 /** From this size an input is output that streams; below it, a full-screen program. */
 export const STREAM_BYTES = 1_000_000;
@@ -11,7 +11,7 @@ const SMALL_WRITE = 2000;
 /** One engine build under its name; `make` is a new terminal on it. */
 export interface Contender {
   name: string;
-  make(): GhosttyTerminal;
+  make(): EngineTerminal;
 }
 
 export function median(values: readonly number[]): number {
@@ -21,7 +21,7 @@ export function median(values: readonly number[]): number {
 
 /** Feeds `data` with a screen update after each `step` bytes; the milliseconds it took. */
 export function feed(
-  term: GhosttyTerminal,
+  term: EngineTerminal,
   data: Uint8Array,
   step: number,
   now: () => number = () => performance.now(),

@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run test
-      # Both engines after the same output, and the client's tests on Blood's engine (ADR 079)
+      # Blood and the Ghostty of webtty 2 after the same output (ADR 081)
       - run: bun run test:ab
 
   # The native program (ADR 080), built for every system it is released for. The tests below run

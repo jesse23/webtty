@@ -27,15 +27,17 @@ import { ConptyResize } from '../layout/conpty-resize';
 import { EdgeExtender } from '../layout/edge-extender';
 import { applyPaddingColor, installLayout, type LayoutFeature } from '../layout/layout-feature';
 import { installRepaintOnVisible } from '../layout/repaint-on-visible';
-import { type Disposable, DisposableStore } from '../vendor/ghostty-web';
+import { type Disposable, DisposableStore } from '../vendor/terminal';
 import { type ClientEnv, frameWindow } from './browser-env';
 import { loadClientConfig } from './client-config';
 import type { ClientContext } from './client-context';
 import { ClientTheme } from './client-theme';
 import { connectPty } from './connect-pty';
-import { engineChoice } from './engine-choice';
 import { detectMac } from './platform';
 import { toTerminalOptions } from './terminal-options';
+
+/** Where the server serves the engine's wasm. */
+const WASM_URL = '/dist/blood-vt.wasm';
 
 /** What step 1 leaves for the rest: the context, the session and the objects built before the wasm. */
 interface Bootstrap {
@@ -134,15 +136,11 @@ async function bootstrap(env: ClientEnv, store: DisposableStore): Promise<Bootst
   const tabTitle = new TabTitle(sessionId, config.bellTitle, replay, (title) => {
     doc.title = title;
   });
-  // The vendored ghostty-web is bundled into /dist/client-browser.js, so its default wasm
-  // lookup (relative to its own module URL) would depend on where the bundle sits. Load
-  // the wasm from the path the server serves it at instead (ADR 041). It is Ghostty's
-  // official libghostty-vt wasm (ADR 042, ADR 047), or Blood's pkg/vt if the page's address
-  // asks for it (ADR 079).
-  const ghostty = await env.loadEngine(engineChoice(env.window.location.search));
+  // Blood's pkg/vt, whatever the address says: a `?vt=` of version 2 has no meaning (ADR 081)
+  const engine = await env.loadEngine(WASM_URL);
   // The config's theme, or its light or dark one as the scheme says (ADR 078)
   const theme = store.add(new ClientTheme(config, env.window));
-  const term = store.add(env.createTerminal(toTerminalOptions(config, theme, ghostty)));
+  const term = store.add(env.createTerminal(toTerminalOptions(config, theme, engine)));
   // The first to hear of a change: the terminal's next frame paints it, padding included.
   // The scheme comes last, as a program told of it may ask for the colours
   store.add(

@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { TerminalEngine } from '../../ghostty-web/ghostty';
-import { AppColors } from '../../ghostty-web/render/app-colors';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { IRenderable, PaintSettings } from '../../ghostty-web/render/renderable';
-import type { RendererOptions } from '../../ghostty-web/renderer';
+import type { TerminalEngine } from '../../engine/engine-types';
+import { AppColors } from '../../terminal/render/app-colors';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { IRenderable, PaintSettings } from '../../terminal/render/renderable';
+import type { RendererOptions } from '../../terminal/renderer';
 import { COLS, ROWS, rasterRenderer, scrollbackOf } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';
 
@@ -83,9 +83,9 @@ describe('AppColors', () => {
 });
 
 describe('the canvas follows the app colours', () => {
-  let ghostty: TerminalEngine;
+  let loaded: TerminalEngine;
   beforeAll(async () => {
-    ghostty = await loadEngine();
+    loaded = await loadEngine();
   });
 
   const THEME = { background: '#1f2021', foreground: '#cccccc', cursor: '#fefefe' };
@@ -93,7 +93,7 @@ describe('the canvas follows the app colours', () => {
 
   /** A terminal with scrollback, drawn by a live renderer with `theme`. */
   function live(options: RendererOptions = { theme: THEME }) {
-    const term = ghostty.createTerminal(COLS, ROWS, CONFIG);
+    const term = loaded.createTerminal(COLS, ROWS, CONFIG);
     for (let i = 0; i < 20; i++) term.write(`line ${i} \x1b[41mred\x1b[0m g\r\n`);
     const provider = scrollbackOf(term);
     const t = rasterRenderer(1, options);
@@ -183,7 +183,7 @@ describe('the canvas follows the app colours', () => {
     expect(new Set(t.shown())).toEqual(new Set(['#112233']));
     t.r.resize(COLS, ROWS);
     expect(new Set(t.shown())).toEqual(new Set(['#112233']));
-    const next = ghostty.createTerminal(COLS, ROWS, CONFIG);
+    const next = loaded.createTerminal(COLS, ROWS, CONFIG);
     t.r.render(next, false, 0, scrollbackOf(next), 0);
     expect(t.shown()).not.toContain('#112233');
     expect(t.r.appColors.current.background).toBeUndefined();

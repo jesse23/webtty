@@ -1,23 +1,19 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { CellFlags, DirtyState } from '../../engine/cell-types';
-import { RenderState } from '../../ghostty-web/engine/render-state';
-import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
-import { freeContext, renderContext, writeVt } from '../support/engine-harness';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { BG, BLUE, bgRgb, FG, RED, rgb, rowText, THEME } from '../support/terminal-text';
-import { countedGhostty, loadEngine, loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
-// The render-state binding (ADR 042, ADR 061): cells decoded from Ghostty's render state,
+// The screen as the engine gives it (ADR 042, ADR 061): cells decoded from its render state,
 // the dirty rows, and the once-per-generation refresh, through the facade and directly.
 
-let vt: Ghostty;
 let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
@@ -111,9 +107,9 @@ describe('render state: dirty rows and colours', () => {
     t.free();
   });
 
-  // Ghostty marks no row dirty when only the default colours change; the binding bakes
+  // Ghostty marks no row dirty when only the default colours change; the engine bakes
   // them into every cell, so it must redecode every row itself.
-  const everyCell = (t: GhosttyTerminal, rows: number, f: (c: never) => number) =>
+  const everyCell = (t: EngineTerminal, rows: number, f: (c: never) => number) =>
     Array.from({ length: rows }, (_, y) => (t.getLine(y) ?? []).map((c) => f(c as never)));
 
   test('recolours every row when OSC 10/11 change only the default colours', () => {
@@ -158,117 +154,6 @@ describe('render state: dirty rows and colours', () => {
     expect(everyCell(t, 3, bgRgb).flat()).toEqual(Array(30).fill(BG));
     expect(everyCell(t, 3, rgb).flat()).toEqual(Array(30).fill(FG));
     t.free();
-  });
-});
-
-describe('RenderState', () => {
-  test('refreshes once per generation, however many reads a frame makes', async () => {
-    const { ghostty, calls } = await countedGhostty(['ghostty_render_state_update']);
-    const ctx = renderContext(ghostty, 10, 3);
-    const render = new RenderState(ctx);
-    writeVt(ctx, 'abc');
-    render.update();
-    render.getCursor();
-    render.isRowDirty(0);
-    render.getViewport();
-    expect(calls.ghostty_render_state_update).toBe(1);
-    ctx.generation++;
-    render.update();
-    expect(calls.ghostty_render_state_update).toBe(2);
-    render.free();
-    freeContext(ctx);
-  });
-
-  test('reads the cursor and the active rows of the copy', () => {
-    const ctx = renderContext(vt, 10, 3);
-    const render = new RenderState(ctx);
-    writeVt(ctx, 'ab\r\ncd\x1b[4 q');
-    render.refresh();
-    expect(render.getCursor()).toEqual({
-      x: 2,
-      y: 1,
-      viewportX: 2,
-      viewportY: 1,
-      visible: true,
-      blinking: false,
-      style: 'underline',
-    });
-    const row = render.viewRow(1);
-    expect(row.base).toBe(10);
-    expect(String.fromCodePoint(row.cells[row.base + 1].codepoint)).toBe('d');
-    writeVt(ctx, '\x1b[6 q');
-    expect(render.getCursor().style).toBe('bar');
-    render.free();
-    freeContext(ctx);
-  });
-
-  test('markAllDirty makes the next frame full; markClean forgets it', () => {
-    const ctx = renderContext(vt, 10, 3);
-    const render = new RenderState(ctx);
-    writeVt(ctx, 'a');
-    render.update();
-    render.markClean();
-    expect(render.update()).toBe(DirtyState.NONE);
-    render.markAllDirty();
-    expect(render.update()).toBe(DirtyState.FULL);
-    expect(render.isRowDirty(2)).toBe(true);
-    render.markClean();
-    expect(render.isRowDirty(2)).toBe(false);
-    render.free();
-    freeContext(ctx);
-  });
-
-  test('resized sizes the copy to the new grid and redecodes every row', () => {
-    const ctx = renderContext(vt, 10, 3);
-    const render = new RenderState(ctx);
-    writeVt(ctx, 'one\r\ntwo');
-    render.update();
-    render.markClean();
-    ctx.cols = 12;
-    ctx.rows = 4;
-    expect(ctx.ex.ghostty_terminal_resize(ctx.term, 12, 4, 0, 0)).toBe(0);
-    ctx.generation++;
-    render.resized();
-    expect(render.getViewport().length).toBe(48);
-    expect(render.update()).toBe(DirtyState.FULL);
-    expect(String.fromCodePoint(render.viewRow(1).cells[12 + 2].codepoint)).toBe('o');
-    render.free();
-    freeContext(ctx);
-  });
-
-  test('a grapheme longer than the scratch buffer is read through its own allocation', () => {
-    const ctx = renderContext(vt, 10, 3);
-    const render = new RenderState(ctx);
-    const marks = '́'.repeat(40);
-    writeVt(ctx, `e${marks}x`);
-    render.refresh();
-    const row = render.viewRow(0);
-    expect(row.cells[0].grapheme_len).toBe(40);
-    expect(row.graphemes?.get(0)).toBe(`e${marks}`);
-    expect(String.fromCodePoint(row.cells[1].codepoint)).toBe('x');
-    render.free();
-    freeContext(ctx);
-  });
-
-  test('decodePage reads every row of another render state into fresh rows', () => {
-    const ctx = renderContext(vt, 8, 3);
-    const render = new RenderState(ctx);
-    writeVt(ctx, 'top\r\nmid\r\nend');
-    render.refresh();
-    const rs = ctx.vt.newHandle('render_state_new', (slot) =>
-      ctx.ex.ghostty_render_state_new(0, slot),
-    );
-    expect(ctx.ex.ghostty_render_state_update(rs, ctx.term)).toBe(0);
-    const page = render.decodePage(rs);
-    expect(page.length).toBe(3);
-    expect(page.map((r) => r.base)).toEqual([0, 0, 0]);
-    expect(page[2].cells.length).toBe(8);
-    expect(String.fromCodePoint(page[2].cells[0].codepoint)).toBe('e');
-    // Fresh cells, not the active copy's.
-    expect(page[0].cells).not.toBe(render.getViewport());
-    ctx.ex.ghostty_render_state_free(rs);
-    render.free();
-    freeContext(ctx);
   });
 });
 

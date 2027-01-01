@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import { CanvasRenderer } from '../../ghostty-web/renderer';
+import { CanvasRenderer } from '../../terminal/renderer';
 import { rasterCanvas } from '../support/raster-canvas';
 import {
   COLS,
@@ -9,7 +9,6 @@ import {
   rasterRenderer,
   writtenTerminal,
 } from '../support/renderer-harness';
-import { TEST_ENGINE } from '../support/wasm';
 
 // The facade: options and deps, the frame's stale and resize triggers, the getters and
 // teardown. What it paints is tested with the painters in render/.
@@ -136,7 +135,7 @@ describe('CanvasRenderer', () => {
     t.term.write('\x1b[2;1H\x1b[2Kspinner');
     live.r.render(t.term, false, view, t.provider, 0);
     // Blood does not call the rows the cursor left and entered changed (ADR 079)
-    const rows = TEST_ENGINE === 'blood' ? Math.min(painted, 3) : painted;
+    const rows = Math.min(painted, 3);
     expect(live.drawn.length - before).toBe(rows);
     expect(live.shown()).toEqual(previousFrame(t, view, 0, 1));
     t.term.free();

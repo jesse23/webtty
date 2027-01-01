@@ -15,7 +15,7 @@ import {
   RecordingTarget,
   recordListeners,
 } from './test-support/recording-target';
-import { AT_ONCE } from './vendor/ghostty-web';
+import { AT_ONCE } from './vendor/terminal';
 
 describe('ManualClock', () => {
   test('runs timeouts in due order when time advances, with now() at each due time', () => {
@@ -378,12 +378,12 @@ describe('fakeClientEnv', () => {
     const fake = fakeClientEnv({ config: { fontSize: 20 }, platform: 'MacIntel' });
     const { env } = fake;
     expect(await (await env.fetch('/api/config')).json()).toMatchObject({ fontSize: 20 });
-    const ghostty = await env.loadEngine({ name: 'ghostty', url: '/engine.wasm' });
-    expect(env.createTerminal({ ghostty }) as object).toBe(fake.term);
+    const engine = await env.loadEngine('/engine.wasm');
+    expect(env.createTerminal({ engine }) as object).toBe(fake.term);
     expect([fake.fetched, fake.engines, fake.terminalOptions]).toEqual([
       ['/api/config'],
       ['/engine.wasm'],
-      [{ ghostty }],
+      [{ engine }],
     ]);
     expect(env.navigator.platform).toBe('MacIntel');
     expect(env.document.getElementById('terminal')).toBe(fake.container);

@@ -2,12 +2,12 @@
 // ADR 060). Handles of other parts (the connection, the fitter, the find bar) are not
 // here: the root passes them to the installers that need them, as `deps`.
 
-import type { Disposable, Terminal } from '../vendor/ghostty-web';
+import type { Disposable, Terminal } from '../vendor/terminal';
 import type { ClientWindow } from './browser-env';
 import type { ClientConfig } from './client-config';
 import type { ThemeSource } from './client-theme';
 
-export type { Disposable } from '../vendor/ghostty-web';
+export type { Disposable } from '../vendor/terminal';
 
 /** The objects the root builds once and every feature installer receives. */
 export interface ClientContext {

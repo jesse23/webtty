@@ -62,7 +62,7 @@ export class PasteService {
   }
 
   /**
-   * ghostty-web swallows Ctrl+V without sending it to the PTY (unlike xterm.js) and relies
+   * The terminal swallows Ctrl+V without sending it to the PTY (unlike xterm.js) and relies
    * on the browser `paste` event, which on macOS fires only for Cmd+V (ADR 014).
    */
   private sendCtrlV(): void {

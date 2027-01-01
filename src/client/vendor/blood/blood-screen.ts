@@ -5,7 +5,7 @@
 
 import {
   DirtyState,
-  type GhosttyCell,
+  type EngineCell,
   KITTY_PLACEHOLDER,
   type PlaceholderCell,
   type RenderStateCursor,
@@ -47,7 +47,7 @@ export class BloodScreen {
   private readonly info = new Uint32Array(INFO_WORDS);
   private infoGen = 0;
 
-  private readonly view: GhosttyCell[] = [];
+  private readonly view: EngineCell[] = [];
   private viewRows: Pick<RowRef, 'graphemes' | 'placeholders'>[] = [];
   private decodeAll = true;
   private readonly dirtyRows = new Set<number>();
@@ -140,7 +140,7 @@ export class BloodScreen {
     this.dirty = DirtyState.NONE;
   }
 
-  getViewport(): GhosttyCell[] {
+  getViewport(): EngineCell[] {
     this.refresh();
     return this.view;
   }
@@ -218,7 +218,7 @@ export class BloodScreen {
   /** Reads a screen row into `out` from `base`. */
   private decode(
     row: number,
-    out: GhosttyCell[],
+    out: EngineCell[],
     base: number,
   ): Pick<RowRef, 'graphemes' | 'placeholders'> {
     const { ctx, info, rowBuf } = this;
@@ -242,7 +242,7 @@ export class BloodScreen {
     return { graphemes, placeholders };
   }
 
-  private readGraphemes(row: number, cells: GhosttyCell[], base: number): RowRef['graphemes'] {
+  private readGraphemes(row: number, cells: EngineCell[], base: number): RowRef['graphemes'] {
     const { ctx } = this;
     const graphemes = new Map<number, string>();
     for (let x = 0; x < ctx.cols; x++) {

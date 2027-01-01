@@ -93,7 +93,7 @@ describe('parseLcov', () => {
 
 describe('coverageLayerOf', () => {
   const cases: [string, string | undefined][] = [
-    ['src/client/vendor/ghostty-web/terminal.ts', 'vendor'],
+    ['src/client/vendor/terminal/terminal.ts', 'vendor'],
     ['src/client/vendor/tests/support/wasm.ts', undefined],
     ['src/client/app/start-client.ts', 'client'],
     ['src/client/test-support/fake-socket.ts', undefined],
@@ -173,7 +173,7 @@ describe('coverageFailures', () => {
 
   test('the vendor layer passes at its lower share', () => {
     const vendor = {
-      ...covered('src/client/vendor/ghostty-web/x.ts', 100, 10),
+      ...covered('src/client/vendor/terminal/x.ts', 100, 10),
       linesHit: 90,
       functionsHit: 9,
     };

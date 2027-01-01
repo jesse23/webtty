@@ -8,7 +8,7 @@ import {
   type IEvent,
   type Pace,
   type Terminal,
-} from '../vendor/ghostty-web';
+} from '../vendor/terminal';
 
 /** What `onFindChange` reports, taken from the real terminal so the two cannot drift. */
 export type FindState = Parameters<Parameters<Terminal['onFindChange']>[0]>[0];

@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { loadBlood } from '../blood/load-blood';
-import * as barrel from '../ghostty-web';
-import { BLOOD_WASM_PATH, WASM_PATH } from './support/wasm';
+import { Blood } from '../blood/blood';
+import * as barrel from '../terminal';
+import { WASM_PATH } from './support/wasm';
 
 // The vendored layer's public barrel is the only path app code imports it through
 // (ADR 060, ADR 061). Its runtime surface is pinned here so the splits behind the
 // facades cannot drop or rename an export by accident.
 
-describe('the ghostty-web barrel', () => {
+describe('the terminal barrel', () => {
   test('exports the same runtime names', () => {
     expect(Object.keys(barrel).sort()).toEqual([
       'AT_ONCE',
@@ -18,7 +18,6 @@ describe('the ghostty-web barrel', () => {
       'EventEmitter',
       'FRAME_MS',
       'FitAddon',
-      'Ghostty',
       'Glide',
       'InputHandler',
       'Key',
@@ -27,7 +26,6 @@ describe('the ghostty-web barrel', () => {
       'LinkDetector',
       'Mods',
       'OSC8LinkProvider',
-      'OfficialTerminal',
       'SelectionManager',
       'Terminal',
       'UrlRegexProvider',
@@ -39,11 +37,8 @@ describe('the ghostty-web barrel', () => {
     ]);
   });
 
-  test.each([
-    ['the official wasm', (path: string) => barrel.Ghostty.load(path), WASM_PATH],
-    ["Blood's pkg/vt", loadBlood, BLOOD_WASM_PATH],
-  ])('loads %s from a path, as the page does, and runs a terminal', async (_, load, path) => {
-    const engine: barrel.TerminalEngine = await load(path);
+  test('the engine loads from a path, as the page does, and runs a terminal', async () => {
+    const engine: barrel.TerminalEngine = await Blood.load(WASM_PATH);
     const term = engine.createTerminal(10, 2);
     term.write('hi\r\nthere');
     const text = (y: number) =>

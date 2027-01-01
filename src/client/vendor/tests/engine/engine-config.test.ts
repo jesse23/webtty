@@ -1,37 +1,23 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import {
-  DEFAULT_SCROLLBACK_LINES,
-  FALLBACK_BACKGROUND,
-  FALLBACK_FOREGROUND,
-} from '../../engine/engine-defaults';
-import {
-  configSlots,
-  EngineConfig,
-  SCROLLBACK_CEILING_BYTES,
-  writeRgb,
-} from '../../ghostty-web/engine/engine-config';
-import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
-import { bindingContext, freeContext } from '../support/engine-harness';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { bgRgb, FG, RED, rgb, THEME } from '../support/terminal-text';
-import { loadEngine, loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The terminal config the engine applies (ADR 042, ADR 046, ADR 061): theme colours and
 // their fallbacks, the scrollback limit in lines, and the cursor blink kept in mode 12,
 // through OfficialTerminal and directly.
 
-let vt: Ghostty;
 let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
-describe('official engine: resizes behind ConPTY (ADR 077)', () => {
+describe('engine: resizes behind ConPTY (ADR 077)', () => {
   // 200 lines and a prompt, then a resize after which the pty goes on at its own row
   const lost = (cols: number, rows: number, resizePullScrollback?: boolean) => {
     const t = term(123, 28, { ...THEME, resizePullScrollback });
@@ -65,7 +51,7 @@ describe('official engine: resizes behind ConPTY (ADR 077)', () => {
   });
 });
 
-describe('official engine: theme colours', () => {
+describe('engine: theme colours', () => {
   test('uses an explicitly black theme background instead of the default', () => {
     const t = term(40, 5, { fgColor: FG, bgColor: 0 });
     t.write('\x1b]11;?\x07');
@@ -89,8 +75,8 @@ describe('official engine: theme colours', () => {
   });
 
   // Ghostty's render state copies the default colours only when both are set, so the
-  // binding always sets both, falling back to webtty's default 0xcccccc on black.
-  const defaults = (t: GhosttyTerminal) => {
+  // engine always sets both, falling back to webtty's default 0xcccccc on black.
+  const defaults = (t: EngineTerminal) => {
     t.write('\x1b[1;1HA');
     t.update();
     const cell = (t.getLine(0) ?? [])[0];
@@ -152,7 +138,7 @@ describe('official engine: theme colours', () => {
   });
 });
 
-describe('official engine: scrollback in lines (ADR 046)', () => {
+describe('engine: scrollback in lines (ADR 046)', () => {
   /** Writes `n` numbered lines and returns how many scrollback rows the terminal kept. */
   function keep(config: object | undefined, n: number, cols = 80): number {
     const t = engine.createTerminal(cols, 24, config);
@@ -187,59 +173,5 @@ describe('official engine: scrollback in lines (ADR 046)', () => {
       expect(kept).toBeGreaterThan(9000);
       expect(kept).toBeLessThanOrEqual(10000 + 200);
     }
-  });
-});
-
-describe('EngineConfig', () => {
-  test('the limits and fallbacks are the documented values', () => {
-    expect(SCROLLBACK_CEILING_BYTES).toBe(32 * 1024 * 1024);
-    expect(DEFAULT_SCROLLBACK_LINES).toBe(10000);
-    expect([FALLBACK_FOREGROUND, FALLBACK_BACKGROUND]).toEqual([0xcccccc, 0]);
-  });
-
-  test.each([
-    [0x000000, [0, 0, 0]],
-    [0xffffff, [255, 255, 255]],
-    [0x123456, [0x12, 0x34, 0x56]],
-  ])('writeRgb(%i) writes r, g and b at their offsets', (value, bytes) => {
-    const ctx = bindingContext(vt, 4, 2, configSlots(vt.L));
-    const C = ctx.L.colors;
-    writeRgb(ctx, ctx.at.palette, value);
-    const u8 = ctx.u8();
-    const at = ctx.at.palette;
-    expect([u8[at + C.r], u8[at + C.g], u8[at + C.b]]).toEqual(bytes);
-    freeContext(ctx);
-  });
-
-  test('mode 12 follows the default cursor and DECSCUSR, never mode 12 itself', () => {
-    const ctx = bindingContext(vt, 10, 3, configSlots(vt.L));
-    const config = new EngineConfig(ctx);
-    config.apply({ cursorBlink: true });
-    expect(ctx.getMode(12)).toBe(true);
-    // Grapheme clustering is on by default
-    expect(ctx.getMode(2027)).toBe(true);
-    const write = (text: string) => {
-      const bytes = new TextEncoder().encode(text);
-      const ptr = ctx.ex.ghostty_wasm_alloc(bytes.length);
-      ctx.u8().set(bytes, ptr);
-      ctx.ex.ghostty_terminal_vt_write(ctx.term, ptr, bytes.length);
-      ctx.ex.ghostty_wasm_free(ptr, bytes.length);
-      config.afterWrite(text);
-    };
-    write('\x1b[?12l');
-    expect(ctx.getMode(12)).toBe(true);
-    write('\x1b[2 q');
-    expect(ctx.getMode(12)).toBe(false);
-    // A sequence split across writes is still seen
-    write('\x1b[1');
-    write(' q');
-    expect(ctx.getMode(12)).toBe(true);
-    write('\x1b[2 q\x1b[0 q');
-    expect(ctx.getMode(12)).toBe(true);
-    const gen = ctx.generation;
-    config.setDefaultCursor('bar', false);
-    expect(ctx.getMode(12)).toBe(false);
-    expect(ctx.generation).toBe(gen + 1);
-    freeContext(ctx);
   });
 });

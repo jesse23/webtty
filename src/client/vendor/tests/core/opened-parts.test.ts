@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
-import { type DisposableParts, disposeParts } from '../../ghostty-web/core/opened-parts';
+import { type DisposableParts, disposeParts } from '../../terminal/core/opened-parts';
 
 // The teardown of what Terminal.open() made: the whole set, or the part a failed open()
 // got to.

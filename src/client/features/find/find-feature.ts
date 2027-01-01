@@ -1,9 +1,9 @@
-// Find in the scrollback with libghostty-vt's search (feature, ADR 055, ADR 060): the find
+// Find in the scrollback with the engine's search (feature, ADR 055, ADR 060): the find
 // bar, appended to the body outside the terminal's container so its keys are its own, and
 // fed the terminal's match count. Closing it ends the search and refocuses the terminal.
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore } from '../../vendor/ghostty-web';
+import { DisposableStore } from '../../vendor/terminal';
 import { FindBar } from './find-bar';
 import type { ShortcutActionOf } from './find-keys';
 

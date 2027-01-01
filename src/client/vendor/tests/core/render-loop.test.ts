@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { RenderLoopHost } from '../../ghostty-web/core/host-types';
-import { RenderLoop } from '../../ghostty-web/core/render-loop';
+import type { RenderLoopHost } from '../../terminal/core/host-types';
+import { RenderLoop } from '../../terminal/core/render-loop';
 
 // The render loop on a manual clock: each frame's fixed order (ADR 061), the first frame
 // run at once, stopping and restarting, and one frame callback reused for every frame.

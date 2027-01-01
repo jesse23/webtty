@@ -7,7 +7,7 @@ import {
   wheelArrowKey,
   wheelArrows,
   wheelTicks,
-} from '../../ghostty-web/wheel';
+} from '../../terminal/wheel';
 
 describe('wheelTicks', () => {
   const fresh = (): WheelAccumulator => ({ accum: 0, dir: 0 });

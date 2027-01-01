@@ -11,7 +11,7 @@ import {
   listen,
   toDisposable,
   watchDevicePixelRatio,
-} from '../vendor/ghostty-web';
+} from '../vendor/terminal';
 import { Fitter, type FitterHost, type GridSource } from './fitter';
 
 /** Anything that re-reads the layout after a fit. */

@@ -1,11 +1,11 @@
 // Resizes with a reflow (ADR 079): both engines go through the same steps.
 
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
 
 /** The screen's rows as text. */
-function screenText(term: GhosttyTerminal): string[] {
+function screenText(term: EngineTerminal): string[] {
   const cells = term.getViewport();
   return Array.from({ length: term.rows }, (_, y) =>
     cells
@@ -17,7 +17,7 @@ function screenText(term: GhosttyTerminal): string[] {
 }
 
 /** The background of each row's cells, each colour with the column it ends at. */
-function backgrounds(term: GhosttyTerminal): string[] {
+function backgrounds(term: EngineTerminal): string[] {
   const cells = term.getViewport().map(({ bg_r, bg_g, bg_b }) => `${bg_r},${bg_g},${bg_b}`);
   return Array.from({ length: term.rows }, (_, y) => {
     const row = cells.slice(y * term.cols, (y + 1) * term.cols);

@@ -6,10 +6,10 @@
 
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { ListenerRecord } from '../../../test-support/recording-target';
-import type { GhosttyTerminal } from '../../ghostty-web/ghostty';
-import type { ITerminalOptions } from '../../ghostty-web/interfaces';
-import type { CanvasRenderer } from '../../ghostty-web/renderer';
-import { Terminal } from '../../ghostty-web/terminal';
+import type { EngineTerminal } from '../../engine/engine-types';
+import type { ITerminalOptions } from '../../terminal/interfaces';
+import type { CanvasRenderer } from '../../terminal/renderer';
+import { Terminal } from '../../terminal/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from './fake-event-target';
 import { rowText, scrollbackText } from './terminal-text';
 import { loadEngine } from './wasm';
@@ -80,12 +80,12 @@ export function stubGlobals(): StubbedGlobals {
 
 /** Opens a terminal on fakes with `options` over a fresh engine; 20 × 5 cells by default. */
 export async function openTerminal(
-  options: Omit<ITerminalOptions, 'ghostty'> = {},
+  options: Omit<ITerminalOptions, 'engine'> = {},
 ): Promise<TerminalHarness> {
-  const ghostty = await loadEngine();
+  const loaded = await loadEngine();
   const globals = stubGlobals();
   const container = globals.element();
-  const term = new Terminal({ ghostty, cols: 20, rows: 5, ...options });
+  const term = new Terminal({ engine: loaded, cols: 20, rows: 5, ...options });
   const sent: string[] = [];
   term.onData((data) => sent.push(data));
   try {
@@ -124,7 +124,7 @@ export function scrollbackLines(term: Terminal): string[] {
 }
 
 /** The open terminal's engine; throws before open() and after dispose(). */
-export function engineOf(term: Terminal): GhosttyTerminal {
+export function engineOf(term: Terminal): EngineTerminal {
   const engine = term.wasmTerm;
   if (!engine) throw new Error('the terminal is not open');
   return engine;

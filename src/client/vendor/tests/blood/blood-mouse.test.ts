@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { BloodMouse, type MouseProtocol } from '../../blood/blood-mouse';
 import type { MouseInput } from '../../engine/engine-types';
-import { loadBlood, loadGhostty } from '../support/wasm';
+import { loadGhostty } from '../support/ghostty';
+import { loadEngine } from '../support/wasm';
 
 const GEOMETRY = {
   screenWidth: 2410,
@@ -24,7 +25,7 @@ const MOVE: MouseInput = {
 
 describe('mouse reports', () => {
   test('are the bytes of Ghostty for every mode, button, modifier and place', async () => {
-    const reports = [loadBlood(), loadGhostty()].map(async (loading) => {
+    const reports = [loadEngine(), loadGhostty()].map(async (loading) => {
       const term = (await loading).createTerminal(300, 10);
       const all: string[] = [];
       for (const tracking of [0, 9, 1000, 1002, 1003]) {

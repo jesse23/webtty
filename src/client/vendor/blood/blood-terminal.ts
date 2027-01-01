@@ -1,11 +1,11 @@
 // webtty (ADR 079), not from upstream.
-// The terminal on Blood's pkg/vt (facade): `GhosttyTerminal` over the wasm
+// The terminal on Blood's pkg/vt (facade): `EngineTerminal` over the wasm
 // beside it, so that the renderer and the rest run on either engine. Each part has a class of
 // its own in this folder.
 
 import {
   DirtyState,
-  type GhosttyCell,
+  type EngineCell,
   type PlaceholderCell,
   type RenderStateCursor,
 } from '../engine/cell-types';
@@ -17,8 +17,8 @@ import {
 import type {
   ColorOverrides,
   ConfigColors,
-  GhosttyTerminal,
-  GhosttyTerminalConfig,
+  EngineTerminal,
+  EngineTerminalConfig,
   MouseGeometry,
   MouseInput,
   ScreenCell,
@@ -43,7 +43,7 @@ const ANSI = [
 const CURSOR_SHAPES = { block: 0, underline: 1, bar: 2 } as const;
 
 /** A terminal on Blood's pkg/vt. */
-export class BloodTerminal implements GhosttyTerminal {
+export class BloodTerminal implements EngineTerminal {
   private readonly ctx: BloodContext;
   private readonly screen: BloodScreen;
   private readonly marks: BloodMarks;
@@ -58,7 +58,7 @@ export class BloodTerminal implements GhosttyTerminal {
   private readonly tracked = new Map<number, bigint>();
   private nextTracked = 1;
 
-  constructor(ex: BloodExports, cols: number, rows: number, config: GhosttyTerminalConfig = {}) {
+  constructor(ex: BloodExports, cols: number, rows: number, config: EngineTerminalConfig = {}) {
     this.ctx = new BloodContext(ex, cols, rows, config.scrollbackLines ?? DEFAULT_SCROLLBACK_LINES);
     this.screen = new BloodScreen(this.ctx);
     this.marks = new BloodMarks(this.ctx, this.screen);
@@ -134,7 +134,7 @@ export class BloodTerminal implements GhosttyTerminal {
     this.ctx.generation++;
   }
 
-  setColorScheme(scheme: GhosttyTerminalConfig['colorScheme']): void {
+  setColorScheme(scheme: EngineTerminalConfig['colorScheme']): void {
     this.effects.reportScheme = scheme !== undefined;
     if (scheme) this.ctx.call('vtw_scheme', scheme === 'light' ? 1 : 0);
     this.effects.drain();
@@ -165,10 +165,10 @@ export class BloodTerminal implements GhosttyTerminal {
   markClean(): void {
     this.screen.markClean();
   }
-  getViewport(): GhosttyCell[] {
+  getViewport(): EngineCell[] {
     return this.screen.getViewport();
   }
-  getLine(y: number): GhosttyCell[] | null {
+  getLine(y: number): EngineCell[] | null {
     if (y < 0 || y >= this.rows) return null;
     return copyRow(this.screen.rowAt(this.screen.scrollback + y), this.cols);
   }
@@ -230,7 +230,7 @@ export class BloodTerminal implements GhosttyTerminal {
   getScrollbackLength(): number {
     return this.screen.scrollback;
   }
-  getScrollbackLine(offset: number): GhosttyCell[] | null {
+  getScrollbackLine(offset: number): EngineCell[] | null {
     if (offset < 0 || offset >= this.screen.scrollback) return null;
     return this.screen.rowAt(offset).cells.slice();
   }

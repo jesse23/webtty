@@ -108,20 +108,16 @@ describe('routes golden — static assets', () => {
     }
   });
 
-  test('GET /ghostty-vt-small.wasm serves the wasm byte for byte; neighbours are 404', async () => {
-    expect(await call('GET', '/ghostty-vt-small.wasm')).toEqual({
+  test('GET /dist/blood-vt.wasm serves the wasm byte for byte; its neighbours are 404', async () => {
+    expect(await call('GET', '/dist/blood-vt.wasm')).toEqual({
       status: 200,
       headers: { ...plain(WASM_BYTES.length), 'content-type': 'application/wasm' },
       body: WASM_BYTES.toString(),
     });
-    for (const url of [
-      '/ghostty-vt.wasm',
-      '/ghostty-vt-small.wasm.json',
-      '/dist/ghostty-vt-small.wasm',
-    ]) {
+    for (const url of ['/blood-vt.wasm', '/dist/blood-vt.wasm.json', '/ghostty-vt-small.wasm']) {
       expect(await call('GET', url)).toEqual(NOT_FOUND);
     }
-    expect((await call('POST', '/ghostty-vt-small.wasm')).status).toBe(200);
+    expect((await call('POST', '/dist/blood-vt.wasm')).status).toBe(200);
   });
 
   test('unknown paths and unsupported methods are 404', async () => {

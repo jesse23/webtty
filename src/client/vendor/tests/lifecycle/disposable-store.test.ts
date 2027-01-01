@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import {
-  DisposableStore,
-  listen,
-  toDisposable,
-} from '../../ghostty-web/lifecycle/disposable-store';
+import { DisposableStore, listen, toDisposable } from '../../terminal/lifecycle/disposable-store';
 
 describe('toDisposable', () => {
   test('runs its release once', () => {

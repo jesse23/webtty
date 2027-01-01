@@ -1,27 +1,23 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { EngineEffects, effectsSlots } from '../../ghostty-web/engine/engine-effects';
-import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
-import { bindingContext, trackedHost, writeVt } from '../support/engine-harness';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { rowText, THEME } from '../support/terminal-text';
-import { loadEngine, loadGhostty, TEST_ENGINE, wrappedGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // What the engine reports back from the wasm callbacks (ADR 042, ADR 052, ADR 056, ADR 061):
 // the title, the bell, replies through WRITE_PTY, clipboard writes and desktop
 // notifications, through OfficialTerminal and directly.
 
-let vt: Ghostty;
 let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
-describe('official engine: effects and replies', () => {
+describe('engine: effects and replies', () => {
   test('reports the title and the bell once', () => {
     const t = term();
     t.write('\x1b]2;first\x07');
@@ -85,7 +81,7 @@ describe('official engine: effects and replies', () => {
   });
 });
 
-describe('official engine: clipboard writes (ADR 052)', () => {
+describe('engine: clipboard writes (ADR 052)', () => {
   const b64 = (bytes: string | Uint8Array) => Buffer.from(bytes).toString('base64');
   /** The clipboard text one write reports, or null for none. */
   function copied(seq: string, config: object = THEME): string | null {
@@ -166,7 +162,7 @@ describe('official engine: clipboard writes (ADR 052)', () => {
   });
 });
 
-describe('official engine: desktop notifications (ADR 056)', () => {
+describe('engine: desktop notifications (ADR 056)', () => {
   /** The notifications one write reports. */
   function notified(seq: string, config: object = THEME) {
     const t = term(80, 24, config);
@@ -215,9 +211,8 @@ describe('official engine: desktop notifications (ADR 056)', () => {
   });
 
   test('an OSC 9 that only looks like ConEmu is a notification, as in Ghostty', () => {
-    // pkg/vt takes a lone number for ConEmu's (ADR 079)
-    const four = TEST_ENGINE === 'blood' ? [] : [{ title: '', body: '4' }];
-    expect(notified('\x1b]9;4\x07')).toEqual(four);
+    // Ghostty takes a lone number for text, pkg/vt for ConEmu's (ADR 079)
+    expect(notified('\x1b]9;4\x07')).toEqual([]);
     expect(notified('\x1b]9;42 tests passed\x07')).toEqual([
       { title: '', body: '42 tests passed' },
     ]);
@@ -244,58 +239,5 @@ describe('official engine: desktop notifications (ADR 056)', () => {
     const off = { ...THEME, desktopNotifications: false };
     expect(notified('\x1b]9;Build done\x07', off)).toEqual([]);
     expect(notified('\x1b]777;notify;t;b\x07', off)).toEqual([]);
-  });
-});
-
-describe('EngineEffects', () => {
-  test('installs the six callbacks plus the two the config can turn off', () => {
-    for (const [on, count] of [
-      [false, 6],
-      [true, 8],
-    ] as const) {
-      const { host, installs } = trackedHost(vt);
-      const ctx = bindingContext(host, 10, 3, effectsSlots(host.L));
-      const effects = new EngineEffects(ctx, { clipboardWrite: on, desktopNotifications: on });
-      expect(installs.length).toBe(count);
-      ctx.ex.ghostty_terminal_free(ctx.term);
-      ctx.term = 0;
-      effects.free();
-      effects.free();
-      expect(installs.map((i) => i.releases)).toEqual(new Array(count).fill(1));
-      ctx.scratch.free();
-    }
-  });
-
-  test('the title is read after the write returns, and no callback re-enters the terminal', async () => {
-    let depth = 0;
-    const inside: string[] = [];
-    const names = ['ghostty_terminal_vt_write', 'ghostty_terminal_get'];
-    const ghostty = await wrappedGhostty(names, (name, fn) => (...args) => {
-      if (depth > 0) inside.push(name);
-      if (name !== 'ghostty_terminal_vt_write') return fn(...args);
-      depth++;
-      try {
-        return fn(...args);
-      } finally {
-        depth--;
-      }
-    });
-    const ctx = bindingContext(ghostty, 10, 3, effectsSlots(ghostty.L));
-    const effects = new EngineEffects(ctx, { clipboardWrite: true, desktopNotifications: true });
-    writeVt(ctx, '\x1b]2;hi\x07\x07\x1b[c\x1b[14t\x1b]52;c;YQ==\x07\x1b]9;n\x07');
-    expect(effects.readEffects()).toEqual({
-      bell: true,
-      title: null,
-      clipboard: 'a',
-      notifications: [{ title: '', body: 'n' }],
-    });
-    effects.afterWrite();
-    expect(effects.readEffects().title).toBe('hi');
-    expect(effects.readResponse()).toBe('\x1b[?62;22c\x1b[4;0;0t');
-    expect(inside).toEqual([]);
-    ctx.ex.ghostty_terminal_free(ctx.term);
-    ctx.term = 0;
-    effects.free();
-    ctx.scratch.free();
   });
 });

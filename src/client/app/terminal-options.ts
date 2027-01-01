@@ -1,7 +1,7 @@
 // The vendored Terminal's options from the client config (util, pure; ADR 011, ADR 046,
 // ADR 051, ADR 052, ADR 056, ADR 078). The engine and the theme in use come in as arguments.
 
-import type { ITerminalOptions, TerminalEngine } from '../vendor/ghostty-web';
+import type { ITerminalOptions, TerminalEngine } from '../vendor/terminal';
 import type { ClientConfig } from './client-config';
 import type { ThemeSource } from './client-theme';
 
@@ -9,10 +9,10 @@ import type { ThemeSource } from './client-theme';
 export function toTerminalOptions(
   config: ClientConfig,
   theme: Pick<ThemeSource, 'terminal' | 'scheme'>,
-  ghostty: TerminalEngine,
+  engine: TerminalEngine,
 ): ITerminalOptions {
   return {
-    ghostty,
+    engine,
     cols: config.cols,
     rows: config.rows,
     cursorStyle: config.cursorStyle,

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { PaintSettings, RowContent, RowPainter } from '../../ghostty-web/render/renderable';
-import { ROW_CUT, ROW_INVALID, ROW_JOINED } from '../../ghostty-web/render/row-band';
-import { REPAINT_CHUNK_ROWS, RowRepainter } from '../../ghostty-web/render/row-repainter';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { PaintSettings, RowContent, RowPainter } from '../../terminal/render/renderable';
+import { ROW_CUT, ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
+import { REPAINT_CHUNK_ROWS, RowRepainter } from '../../terminal/render/row-repainter';
 import { recordingContext } from '../support/recording-context';
 import {
   COLS,
@@ -265,8 +265,8 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
 
   test(`long runs are repainted in chunks on a small scratch canvas, as a full redraw`, async () => {
     const tall = 3 * REPAINT_CHUNK_ROWS + 5;
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(COLS, tall, { scrollbackLines: 10000 });
+    const engine = await loadEngine();
+    const term = engine.createTerminal(COLS, tall, { scrollbackLines: 10000 });
     const provider = scrollbackOf(term);
     // Every line overflows into the rows above and below, so each chunk's edges matter
     const lines = (from: number, count: number) =>

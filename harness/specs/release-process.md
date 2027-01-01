@@ -98,13 +98,9 @@ jobs:
         run: bun scripts/clean-pkg-scripts.ts restore
 ```
 
-### Engine Check Workflow (`.github/workflows/libghostty-vt.yml`)
-
-Runs every Monday, and by hand (`workflow_dispatch`). It compares the pinned libghostty-vt with Ghostty's stable release tags and opens one issue, "Upgrade libghostty-vt to X.Y.Z", when there is a newer one. Closing the issue skips that version. It changes no code and publishes nothing; its token can only read the repository and write issues. See [ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md).
-
 ### Bun Version
 
-CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in `ci.yml` and `libghostty-vt.yml`, `bun-version` in `ci.yml` and `release.yml`, `@types/bun` in `package.json`, and this SPEC.
+CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` line in `ci.yml`, `bun-version` in `ci.yml` and `release.yml`, `@types/bun` in `package.json`, and this SPEC.
 
 semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, and Bun 1.5.0 stands in for 26.12.1. The release job therefore installs Node 26.
 

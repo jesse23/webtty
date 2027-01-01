@@ -26,7 +26,7 @@ describe('checkNaming', () => {
     ['common folder', 'src/client/common/x.ts', ['banned-name src/client/common/x.ts']],
     ['a types file named for its subject', 'src/client/engine-types.ts', []],
     ['client entry', 'src/client/index.ts', []],
-    ['vendor barrel', 'src/client/vendor/ghostty-web/index.ts', []],
+    ['vendor barrel', 'src/client/vendor/terminal/index.ts', []],
     ['pty facade and its test', 'src/pty/index.test.ts', []],
     [
       'index.ts in a domain folder',
@@ -50,12 +50,10 @@ describe('checkNaming', () => {
   }
 
   test('client source basenames are unique', () => {
-    expect(rulesBroken('src/client/fit.ts', 'src/client/vendor/ghostty-web/addons/fit.ts')).toEqual(
-      [
-        'duplicate-basename src/client/fit.ts',
-        'duplicate-basename src/client/vendor/ghostty-web/addons/fit.ts',
-      ],
-    );
+    expect(rulesBroken('src/client/fit.ts', 'src/client/vendor/terminal/addons/fit.ts')).toEqual([
+      'duplicate-basename src/client/fit.ts',
+      'duplicate-basename src/client/vendor/terminal/addons/fit.ts',
+    ]);
   });
 
   test('tests, index files and other layers may share a basename', () => {
@@ -64,7 +62,7 @@ describe('checkNaming', () => {
         'src/client/a/x.test.ts',
         'src/client/b/x.test.ts',
         'src/client/index.ts',
-        'src/client/vendor/ghostty-web/index.ts',
+        'src/client/vendor/terminal/index.ts',
         'src/server/session.ts',
         'src/client/session.ts',
       ),

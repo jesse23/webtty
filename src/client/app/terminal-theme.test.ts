@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { toTerminalTheme } from './terminal-theme';
 
 describe('toTerminalTheme', () => {
-  test('maps purple and brightPurple onto ghostty-web magenta names', () => {
+  test('maps purple and brightPurple onto the magenta names', () => {
     const t = toTerminalTheme({ purple: '#ab9df2', brightPurple: '#cdbdf9' });
     expect(t.magenta).toBe('#ab9df2');
     expect(t.brightMagenta).toBe('#cdbdf9');
@@ -22,7 +22,7 @@ describe('toTerminalTheme', () => {
     expect(t.selectionForeground).toBe('#000000');
   });
 
-  test('leaves ghostty-web selection defaults alone when there is no selection colour', () => {
+  test('leaves the selection defaults alone when there is no selection colour', () => {
     const t = toTerminalTheme({ background: '#000000' });
     expect('selectionBackground' in t).toBe(false);
     expect('selectionForeground' in t).toBe(false);

@@ -10,7 +10,7 @@ import {
   makeContainerEditable,
   sizeCanvasElement,
   unlabelContainer,
-} from '../../ghostty-web/core/dom-setup';
+} from '../../terminal/core/dom-setup';
 
 // The DOM Terminal.open() builds, on a happy-dom document.
 

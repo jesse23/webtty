@@ -5,7 +5,7 @@
 
 import type { ClientEnv } from '../app/browser-env';
 import type { ClientConfig } from '../app/client-config';
-import type { Ghostty, ITerminalOptions } from '../vendor/ghostty-web';
+import type { ITerminalOptions, TerminalEngine } from '../vendor/terminal';
 import { createDomWindow, type DomWindow } from './dom-window';
 import { FAKE_CONFIG } from './fake-context';
 import { type FakeResizeObserverClass, fakeResizeObserver } from './fake-resize-observer';
@@ -93,10 +93,10 @@ export function fakeClientEnv(options: FakeClientEnvOptions = {}): FakeClientEnv
     clearTimeout: clock.clearTimeout,
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
-    loadEngine: async (engine) => {
-      engines.push(engine.url);
+    loadEngine: async (wasmUrl) => {
+      engines.push(wasmUrl);
       // The fake terminal never reaches the engine; the options only carry it.
-      return {} as Ghostty;
+      return {} as TerminalEngine;
     },
     createTerminal: (terminal) => {
       terminalOptions.push(terminal);

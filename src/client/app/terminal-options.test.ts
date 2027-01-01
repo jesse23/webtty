@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Ghostty } from '../vendor/ghostty-web';
+import type { TerminalEngine } from '../vendor/terminal';
 import type { ClientConfig } from './client-config';
 import { toTerminalOptions } from './terminal-options';
 
@@ -28,11 +28,11 @@ const config: ClientConfig = {
 describe('toTerminalOptions', () => {
   test('maps the config onto the Terminal options (snapshot)', () => {
     // The engine is passed through untouched; a tagged object stands in for it.
-    const ghostty = { engine: 'test' } as unknown as Ghostty;
+    const loaded = { engine: 'test' } as unknown as TerminalEngine;
     const theme = { terminal: { background: '#000000' }, scheme: 'light' as const };
-    const options = toTerminalOptions(config, theme, ghostty);
-    const { ghostty: engine, theme: terminalTheme, ...rest } = options;
-    expect(engine).toBe(ghostty);
+    const options = toTerminalOptions(config, theme, loaded);
+    const { engine, theme: terminalTheme, ...rest } = options;
+    expect(engine).toBe(loaded);
     expect(terminalTheme).toBe(theme.terminal);
     expect(rest).toEqual({
       cols: 100,
@@ -50,7 +50,7 @@ describe('toTerminalOptions', () => {
       resizePullScrollback: false,
       colorScheme: 'light',
     });
-    const elsewhere = toTerminalOptions({ ...config, conpty: false }, theme, ghostty);
+    const elsewhere = toTerminalOptions({ ...config, conpty: false }, theme, loaded);
     expect(elsewhere.resizePullScrollback).toBe(true);
   });
 });

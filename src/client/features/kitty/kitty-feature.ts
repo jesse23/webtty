@@ -1,5 +1,5 @@
-// Kitty graphics for the tab (feature, ADR 032, ADR 041, ADR 060). The wasm32
-// libghostty-vt build leaves kitty graphics out and discards the protocol's APC
+// Kitty graphics for the tab (feature, ADR 032, ADR 041, ADR 060, ADR 079). The engine
+// is not asked for them and discards the APC
 // sequences, so PTY output goes through this feature's feed() instead of term.write().
 
 import type { ClientContext, Feature } from '../../app/client-context';

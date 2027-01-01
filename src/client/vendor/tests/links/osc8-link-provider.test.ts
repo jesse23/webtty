@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { ILink } from '../../ghostty-web/link-types';
+import type { ILink } from '../../terminal/link-types';
 import {
   type ITerminalForOSC8Provider,
   OSC8LinkProvider,
-} from '../../ghostty-web/providers/osc8-link-provider';
+} from '../../terminal/providers/osc8-link-provider';
 
 // OSC8LinkProvider on a fake buffer: hyperlinked runs grouped by URI, the screen and
 // scrollback lookups, and activation.

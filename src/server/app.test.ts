@@ -20,11 +20,10 @@ let running: WebttyServer | null = null;
 beforeAll(() => {
   tmpDir = makeTmpHome('app');
   fs.writeFileSync(path.join(tmpDir, 'client.html'), '<p>client</p>');
-  fs.writeFileSync(path.join(tmpDir, 'ghostty-vt-small.wasm'), 'wasm');
+  fs.writeFileSync(path.join(tmpDir, 'blood-vt.wasm'), 'wasm');
   paths = {
     projectRoot: tmpDir,
     clientRoot: tmpDir,
-    wasmPath: path.join(tmpDir, 'ghostty-vt-small.wasm'),
     shellIntegrationDir: path.join(tmpDir, 'shell-integration'),
   };
 });
@@ -83,7 +82,7 @@ describe('createServer', () => {
     const { base } = await start();
     await fetch(`${base}/api/sessions`, { method: 'POST', body: '{"id":"x"}' });
     expect(await (await fetch(`${base}/s/x`)).text()).toBe('<p>client</p>');
-    expect(await (await fetch(`${base}/ghostty-vt-small.wasm`)).text()).toBe('wasm');
+    expect(await (await fetch(`${base}/dist/blood-vt.wasm`)).text()).toBe('wasm');
   });
 
   test('calls loadConfig on every config request, never caching it', async () => {

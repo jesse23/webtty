@@ -2,21 +2,21 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { recordListeners } from '../../../test-support/recording-target';
-import type { ScrollbarHost } from '../../ghostty-web/core/host-types';
+import type { ScrollbarHost } from '../../terminal/core/host-types';
 import {
   browserScrollbarClock,
   ScrollbarController,
-} from '../../ghostty-web/core/scrollbar-controller';
+} from '../../terminal/core/scrollbar-controller';
 import {
   SCROLLBAR_FADE_DURATION_MS,
   SCROLLBAR_HIDE_DELAY_MS,
-} from '../../ghostty-web/core/terminal-constants';
+} from '../../terminal/core/terminal-constants';
 import {
   scrollbarThumbHeight,
   scrollbarThumbY,
   scrollbarTrackHeight,
   scrollbarX,
-} from '../../ghostty-web/render/scrollbar-geometry';
+} from '../../terminal/render/scrollbar-geometry';
 
 // The scrollbar's press, drag and fade, on a happy-dom container and canvas 800 x 400 px at
 // the page origin, a terminal of 24 rows over 100 lines of scrollback, and a hand-run clock.

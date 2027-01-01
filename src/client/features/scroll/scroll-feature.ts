@@ -6,7 +6,7 @@
 // the alternate screen, paced the same way.
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { toDisposable } from '../../vendor/ghostty-web';
+import { toDisposable } from '../../vendor/terminal';
 import type { SmoothScroll } from './smooth-scroll';
 import type { WheelStream } from './wheel-stream';
 

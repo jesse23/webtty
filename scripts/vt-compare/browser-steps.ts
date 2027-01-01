@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Page } from './browser';
+import type { Page } from './page-input';
 
 const FIXTURES = path.resolve(import.meta.dir, '../../src/client/vendor/tests/fixtures');
 const recorded = (name: string) => fs.readFileSync(path.join(FIXTURES, `${name}.bin`), 'utf8');

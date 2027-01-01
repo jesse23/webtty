@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type FakeContext, fakeContext } from '../../test-support/fake-context';
-import { AT_ONCE, type Pace } from '../../vendor/ghostty-web';
+import { AT_ONCE, type Pace } from '../../vendor/terminal';
 import { installScroll, type ScrollDeps } from './scroll-feature';
 
 let fake: FakeContext;
@@ -44,7 +44,7 @@ describe('installScroll', () => {
     expect(parts.log).toEqual(['handleWheel']);
   });
 
-  test('the handler leaves to ghostty-web what SmoothScroll does not take', () => {
+  test('the handler leaves to the terminal what SmoothScroll does not take', () => {
     fake = fakeContext();
     const parts = scrollParts(false);
     installScroll(fake.ctx, parts);

@@ -7,18 +7,18 @@ import { fileURLToPath } from 'node:url';
 // came from in its first line, PROVENANCE.md lists the webtty-original files exactly, and
 // every file the "Moves and splits" table moved code to still exists.
 
-const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ghostty-web');
-/** What both engines use, most of it out of ghostty-web/, so PROVENANCE.md covers it too. */
+const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../terminal');
+/** What the terminal and its engine share, most of it from upstream too, so PROVENANCE.md covers it too. */
 const ENGINE_DIR = path.join(WEB_DIR, '../engine');
-/** The other engine, all of it webtty's own (ADR 079). */
+/** The engine, all of it webtty's own (ADR 079). */
 const BLOOD_DIR = path.join(WEB_DIR, '../blood');
 const PROVENANCE = fs.readFileSync(path.join(WEB_DIR, 'PROVENANCE.md'), 'utf8');
 
 const DERIVED =
-  /^\/\/ Derived from coder\/ghostty-web lib\/[\w/.-]+\.ts( and lib\/[\w/.-]+\.ts)* \(MIT, see LICENSE and PROVENANCE\.md in ghostty-web\/\)\.$/;
+  /^\/\/ Derived from coder\/ghostty-web lib\/[\w/.-]+\.ts( and lib\/[\w/.-]+\.ts)* \(MIT, see LICENSE and PROVENANCE\.md in terminal\/\)\.$/;
 const ORIGINAL = /^\/\/ webtty \(ADR \d{3}(, ADR \d{3})*\), not from upstream\.$/;
 
-/** Every vendored `.ts` file, as a path relative to ghostty-web/. */
+/** Every vendored `.ts` file, as a path relative to terminal/. */
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
@@ -47,18 +47,12 @@ const files = [...sourceFiles(WEB_DIR), ...sourceFiles(ENGINE_DIR)];
 describe('vendored provenance', () => {
   test('finds the vendored sources', () => {
     expect(files).toContain('terminal.ts');
-    expect(files).toContain('engine/official-terminal.ts');
+    expect(files).toContain('render/cell-painter.ts');
     expect(files).toContain('../engine/engine-types.ts');
   });
 
   test.each(files)('%s starts with its origin header', (file) => {
     const line = firstLine(file);
-    if (file === 'fn-table.ts') {
-      expect(fs.readFileSync(path.join(WEB_DIR, file), 'utf8')).toContain(
-        'Copied from gkoreli/ghostty-vt-js',
-      );
-      return;
-    }
     expect(DERIVED.test(line) || ORIGINAL.test(line)).toBe(true);
   });
 

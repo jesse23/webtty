@@ -1,6 +1,6 @@
-// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
+// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The key encoder's types (types): the Ghostty key, action, modifier and option enums the
-// binding translates to the official libghostty-vt enums by name at load (ADR 047, ADR 061).
+// engine translates to its own codes (ADR 047, ADR 061).
 // The `Key` enum mirrors ghostty/src/input/key.zig, so the file is an exempt data table.
 
 /** The key encoder's options, set from the terminal's modes before each key is encoded. */
@@ -22,7 +22,7 @@ export enum KeyAction {
 
 /**
  * Physical key codes matching Ghostty's internal Key enum.
- * These values are used by Ghostty's key encoder to produce correct escape sequences.
+ * These values are used by the engine's key encoder to produce correct escape sequences.
  * Reference: ghostty/src/input/key.zig
  */
 export enum Key {

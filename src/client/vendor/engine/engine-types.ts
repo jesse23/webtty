@@ -1,16 +1,16 @@
-// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
+// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The engine's narrow interfaces (types): the terminal's creation config, the
-// `GhosttyTerminal` and `KeyEncoder` contracts the rest of the vendored layer uses, and the
-// values they take and return. Split parts import these instead of the binding's classes (ADR 061).
+// `EngineTerminal` and `KeyEncoder` contracts the rest of the vendored layer uses, and the
+// values they take and return. Split parts import these instead of the engine's classes (ADR 061).
 
-import type { DirtyState, GhosttyCell, PlaceholderCell, RenderStateCursor } from './cell-types';
+import type { DirtyState, EngineCell, PlaceholderCell, RenderStateCursor } from './cell-types';
 import type { KeyEncoderOption, KeyEvent } from './key-types';
 
 /**
  * Terminal configuration, applied when the terminal is created. Colours are
  * 0xRRGGBB; undefined leaves one unset, so 0 is black. (webtty, ADR 047)
  */
-export interface GhosttyTerminalConfig {
+export interface EngineTerminalConfig {
   /**
    * History in lines, with a 32 MiB ceiling; 0 = no line limit. Default 10,000.
    * (webtty, ADR 046)
@@ -54,7 +54,7 @@ export interface GhosttyTerminalConfig {
 
 /** The colours of a config, which `setColors` can change later. (webtty, ADR 078) */
 export type ConfigColors = Pick<
-  GhosttyTerminalConfig,
+  EngineTerminalConfig,
   'fgColor' | 'bgColor' | 'cursorColor' | 'palette'
 >;
 
@@ -163,7 +163,7 @@ export interface TerminalEffects {
  * use active-screen rows, and `getScrollbackLine(i)` counts from the oldest
  * scrollback row.
  */
-export interface GhosttyTerminal {
+export interface EngineTerminal {
   readonly cols: number;
   readonly rows: number;
 
@@ -190,7 +190,7 @@ export interface GhosttyTerminal {
    * Sets the colour scheme queries are answered with; a change is reported to an app that
    * asked for it (mode 2031), as a response to read. Set the colours first. (ADR 078)
    */
-  setColorScheme(scheme: GhosttyTerminalConfig['colorScheme']): void;
+  setColorScheme(scheme: EngineTerminalConfig['colorScheme']): void;
   /**
    * The view's `viewportY` (lines scrolled up from the bottom). The renderer calls
    * it first in every render.
@@ -203,8 +203,8 @@ export interface GhosttyTerminal {
   getCursor(): RenderStateCursor;
   isRowDirty(y: number): boolean;
   markClean(): void;
-  getViewport(): GhosttyCell[];
-  getLine(y: number): GhosttyCell[] | null;
+  getViewport(): EngineCell[];
+  getLine(y: number): EngineCell[] | null;
   needsFullRedraw(): boolean;
   clearDirty(): void;
   getDimensions(): { cols: number; rows: number };
@@ -247,7 +247,7 @@ export interface GhosttyTerminal {
 
   // Scrollback, graphemes, hyperlinks
   getScrollbackLength(): number;
-  getScrollbackLine(offset: number): GhosttyCell[] | null;
+  getScrollbackLine(offset: number): EngineCell[] | null;
   isRowWrapped(row: number): boolean;
   getHyperlinkUri(row: number, col: number): string | null;
   getScrollbackHyperlinkUri(offset: number, col: number): string | null;
@@ -317,7 +317,7 @@ export interface GhosttyTerminal {
 
   // Paste (ADR 049)
   /**
-   * Pastes text as Ghostty does (`ghostty_terminal_paste`): bracketed while mode 2004
+   * Pastes text as Ghostty does: bracketed while mode 2004
    * is on, unsafe control bytes replaced with spaces, newlines sent as CR without 2004.
    * The bytes are queued as a reply, read with `readResponse`.
    */
@@ -331,11 +331,11 @@ export interface GhosttyTerminal {
 }
 
 /**
- * A loaded engine, which makes terminals and key encoders: `Ghostty` on libghostty-vt or
+ * A loaded engine, which makes terminals and key encoders:
  * `Blood` on Blood's pkg/vt. (webtty, ADR 079)
  */
 export interface TerminalEngine {
-  createTerminal(cols?: number, rows?: number, config?: GhosttyTerminalConfig): GhosttyTerminal;
+  createTerminal(cols?: number, rows?: number, config?: EngineTerminalConfig): EngineTerminal;
   createKeyEncoder(): KeyEncoder;
 }
 

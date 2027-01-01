@@ -24,7 +24,7 @@ describe('mimeType', () => {
 
   test('works with full paths', () => {
     expect(mimeType('/dist/client-browser.js')).toBe('application/javascript');
-    expect(mimeType('/dist/ghostty-vt.wasm')).toBe('application/wasm');
+    expect(mimeType('/dist/blood-vt.wasm')).toBe('application/wasm');
   });
 });
 

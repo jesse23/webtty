@@ -4,7 +4,7 @@ import {
   cellInRange,
   moveRangeRows,
   sameRange,
-} from '../../ghostty-web/render/cell-range';
+} from '../../terminal/render/cell-range';
 
 // The one inclusive cell range: hit test, move and compare.
 

@@ -3,7 +3,7 @@
 // wiring is in app.ts (ADR 062).
 import { loadConfig } from '../config';
 import { createServer, type WebttyServer } from './app';
-import { resolvePathsOrExit } from './server-paths';
+import { resolveServerPaths } from './server-paths';
 import { SessionStore } from './sessions/session-store';
 
 /** Starts webtty on the configured (or `PORT`) host and port. */
@@ -18,7 +18,7 @@ function main(): void {
   const displayHost = config.host;
   const host = config.host === 'localhost' ? '127.0.0.1' : config.host;
 
-  const paths = resolvePathsOrExit();
+  const paths = resolveServerPaths();
 
   // The one registry of sessions. Once the last shell exits the server stops itself.
   const store = new SessionStore({ onEmpty: () => server.shutdown() });

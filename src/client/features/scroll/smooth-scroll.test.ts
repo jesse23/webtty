@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import type { Terminal } from '../../vendor/ghostty-web';
+import type { Terminal } from '../../vendor/terminal';
 import { SmoothScroll } from './smooth-scroll';
 import { WHEEL_GLIDE_MS, WheelStream } from './wheel-stream';
 
@@ -117,21 +117,21 @@ describe('SmoothScroll', () => {
     // A redraw in place moves nothing
     scroll.onOutput();
     expect(offsets).toEqual([6]);
-    // Three new lines: ghostty-web pinned the part row in view and moved the view up by three
+    // Three new lines: the terminal pinned the part row in view and moved the view up by three
     term.scrollback += 3;
     term.viewportY = 3;
     scroll.onOutput();
     expect([term.viewportY, offsets.at(-1)]).toEqual([3, 6]);
   });
 
-  test('a view ghostty-web kept on its text moves the glide by as much, keeping its offset (ADR 066)', () => {
+  test('a view the terminal kept on its text moves the glide by as much, keeping its offset (ADR 066)', () => {
     const { term, offsets, scroll } = fake(10);
     scroll.handleWheel(wheel(-25.75));
     expect([term.viewportY, offsets.at(-1)]).toEqual([2, 6]);
     // A redraw in place: the view stays.
     scroll.onOutput();
     expect([term.viewportY, offsets.at(-1)]).toEqual([2, 6]);
-    // Four new lines, or four after rows pruned at the limit: ghostty-web moved its view up by four.
+    // Four new lines, or four after rows pruned at the limit: the terminal moved its view up by four.
     term.viewportY = 6;
     scroll.onOutput();
     expect([term.viewportY, offsets.at(-1)]).toEqual([6, 6]);
@@ -179,7 +179,7 @@ describe('SmoothScroll', () => {
     expect([term.viewportY, offsets]).toEqual([0, []]);
   });
 
-  test("follows ghostty-web's own moves of the viewport, and resizes", () => {
+  test("follows the terminal's own moves of the viewport, and resizes", () => {
     const { term, offsets, scroll, scrolled, resized } = fake(10);
     scroll.handleWheel(wheel(-25.75));
     // A keyboard scroll to line 7.
@@ -195,7 +195,7 @@ describe('SmoothScroll', () => {
     expect([term.viewportY, offsets.at(-1)]).toEqual([3, 0]);
   });
 
-  test('leaves the alternate screen, and a terminal without a renderer, to ghostty-web', () => {
+  test('leaves the alternate screen, and a terminal without a renderer, to the terminal', () => {
     const alt = fake(10);
     alt.term.wasmTerm.isAlternateScreen = () => true;
     expect(alt.scroll.handleWheel(wheel(-40))).toBe(false);
@@ -256,7 +256,7 @@ describe('SmoothScroll', () => {
     test('a glide is not stopped by its own move onto the next line', () => {
       withFrames((tick) => {
         const { term, offsets, scroll, scrolled } = fake(10);
-        // ghostty-web fires onScroll synchronously from scrollToLine.
+        // The terminal fires onScroll synchronously from scrollToLine.
         const real = term.scrollToLine;
         term.scrollToLine = (line: number) => {
           real(line);

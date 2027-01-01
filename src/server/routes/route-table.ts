@@ -21,8 +21,6 @@ export interface RouteDeps {
   store: SessionStore;
   /** Called per request that needs it (`/api/config`, the request gate) and per `/execute`, never cached. */
   loadConfig: () => Config;
-  /** The wasm served at `/ghostty-vt-small.wasm`. */
-  wasmPath: string;
   /** The client dist directory. */
   clientDistPath: string;
   /** Invoked by `POST /api/server/stop` after it replies. */
@@ -57,7 +55,7 @@ export function createRouteTable(deps: RouteDeps): Route[] {
     ...publishRoutes(deps), //    9. POST /s/:id/publish
     ...executeRoutes(deps), //   10. POST /s/:id/execute
     ...pidRoutes(deps), //       11. GET /p/:pid
-    ...assetRoutes(deps), //     12. /dist/*, 13. /ghostty-vt-small.wasm
+    ...assetRoutes(deps), //     12. /dist/*
   ];
 }
 

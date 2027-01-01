@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { type ListenerRecord, RecordingTarget } from '../../../test-support/recording-target';
-import type { OpenedParts } from '../../ghostty-web/core/opened-parts';
+import type { OpenedParts } from '../../terminal/core/opened-parts';
 import {
   type ControllersHost,
   type ControllersInternalsHost,
@@ -14,8 +14,8 @@ import {
   TerminalControllers,
   wheelHost,
   writeHost,
-} from '../../ghostty-web/core/terminal-controllers';
-import { TerminalEmitters } from '../../ghostty-web/core/terminal-emitters';
+} from '../../terminal/core/terminal-controllers';
+import { TerminalEmitters } from '../../terminal/core/terminal-emitters';
 
 // Terminal's controllers as one unit: the order attach() adds their listeners in, what
 // detach() takes away, and the input route. Each controller has its own tests; the

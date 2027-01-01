@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
-import { FitAddon, fitDimensions } from '../../ghostty-web/addons/fit';
+import { FitAddon, fitDimensions } from '../../terminal/addons/fit';
 
 const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 const pad = (p: number) => ({ top: p, right: p, bottom: p, left: p });

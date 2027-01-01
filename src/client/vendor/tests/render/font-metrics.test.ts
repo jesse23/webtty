@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fontMetricsFrom, measureFont } from '../../ghostty-web/render/font-metrics';
+import { fontMetricsFrom, measureFont } from '../../terminal/render/font-metrics';
 
 // The cell size from a measure of 'M': rounded up, with 2px of overflow padding.
 

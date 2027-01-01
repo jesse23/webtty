@@ -1,7 +1,7 @@
 // What is asked after rows have moved: a resize with its reflow, and a scrollback over its limit
 // (constants, ADR 079).
 
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 import { command, LINES, PARAGRAPH, PROMPT, SESSION } from './case-text';
 import { bothWays, type Case } from './differences';
 import { allText } from './engines';
@@ -63,7 +63,7 @@ const OVER_THE_LIMIT = Array.from({ length: 300 }, (_, i) =>
   command(`cmd${i}`, `out of ${i}\r\n`.repeat(50)),
 ).join('');
 /** The text of a row, counted from the oldest; the two engines hold different numbers of rows. */
-const rowText = (t: GhosttyTerminal, row: number | null) =>
+const rowText = (t: EngineTerminal, row: number | null) =>
   row === null ? null : allText(t).split('\n')[row];
 const afterTheLimit: Case[] = [
   {

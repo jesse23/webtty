@@ -7,7 +7,7 @@ import {
   ECHO_WINDOW_MS,
   EchoGuard,
   removeCompositionText,
-} from '../../ghostty-web/input/text-input';
+} from '../../terminal/input/text-input';
 
 // IME and mobile-keyboard text: the beforeinput text, the echo guard's 100 ms windows and
 // the composition text-node cleanup (ADR 061).

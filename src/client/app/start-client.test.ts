@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
 import type { ListenerRecord } from '../test-support/recording-target';
-import { type Disposable, FitAddon } from '../vendor/ghostty-web';
+import { type Disposable, FitAddon } from '../vendor/terminal';
 import { DARK_QUERY } from './client-theme';
 import { startClient } from './start-client';
 
@@ -73,7 +73,7 @@ describe('startClient', () => {
   test('bootstraps the session, config, engine and terminal in #terminal', async () => {
     await start({ config: { theme: { background: '#101010', padding: '#202020' } } });
     expect(fake.fetched).toEqual(['/api/config']);
-    expect(fake.engines).toEqual(['/ghostty-vt-small.wasm']);
+    expect(fake.engines).toEqual(['/dist/blood-vt.wasm']);
     expect(fake.terminalOptions[0]?.theme).toEqual({ background: '#101010' });
     expect(fake.term.calls[0]).toBe('open:#terminal');
     expect(fake.container.style.background).toBe('#202020');

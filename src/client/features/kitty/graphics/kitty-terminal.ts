@@ -31,7 +31,7 @@ export interface KittyTerminal {
   readonly onUpdatePainted?: (listener: () => void) => { dispose(): void };
 }
 
-/** A cell's size in CSS pixels, with ghostty-web's defaults before the renderer exists. */
+/** A cell's size in CSS pixels, with the terminal's defaults before the renderer exists. */
 export interface CellSize {
   width: number;
   height: number;

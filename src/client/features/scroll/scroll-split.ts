@@ -2,9 +2,9 @@
 // scroll position as whole lines plus a device-pixel offset, and a wheel event's delta in
 // lines.
 
-/** A scroll position as ghostty-web's whole-line viewport and the renderer's pixel offset. */
+/** A scroll position as the terminal's whole-line viewport and the renderer's pixel offset. */
 export interface ScrollSplit {
-  /** Whole lines scrolled up from the bottom: ghostty-web's viewportY. */
+  /** Whole lines scrolled up from the bottom: the terminal's viewportY. */
   line: number;
   /** Extra offset in CSS pixels, snapped to device pixels, in `[0, cellHeight)`. */
   offset: number;

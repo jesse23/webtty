@@ -123,9 +123,9 @@ describe('SizedReplay', () => {
     const before = lines.join('\r\n');
     // From 10 to 20 rows: ConPTY draws its 10 rows again at the top of the taller screen
     const repaint = `\x1b[H${lines.slice(-10).join('\x1b[K\r\n')}\x1b[J`;
-    const ghostty = await loadEngine();
+    const engine = await loadEngine();
     const shown = (sized: boolean) => {
-      const term = ghostty.createTerminal(30, 20, { resizePullScrollback: false });
+      const term = engine.createTerminal(30, 20, { resizePullScrollback: false });
       const replay = new SizedReplay({
         resize: (cols, rows) => term.resize(cols, rows),
         restore: () => term.resize(30, 20),

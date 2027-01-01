@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { TerminalEmitters } from '../../ghostty-web/core/terminal-emitters';
+import { TerminalEmitters } from '../../terminal/core/terminal-emitters';
 
 // Terminal's emitters, one per onX event, disposed together.
 

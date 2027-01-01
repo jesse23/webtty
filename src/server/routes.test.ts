@@ -2,7 +2,6 @@
 // createServer, with real shells for the execute routes; the exact replies are pinned by the
 // routes-*golden tests (ADR 062, ADR 064). The tests share one server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,49 +35,16 @@ describe('server — routes', () => {
     expect(res.status).toBe(404);
   });
 
-  test('GET /ghostty-vt-small.wasm serves the official wasm byte for byte', async () => {
-    const sidecar = JSON.parse(
-      fs.readFileSync(
-        path.resolve(__dirname, '../client/vendor/ghostty-vt/ghostty-vt-small.wasm.json'),
-        'utf8',
-      ),
-    ) as { size: number; sha256: string };
-    const res = await fetch(`${baseUrl}/ghostty-vt-small.wasm`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/wasm');
-    const body = new Uint8Array(await res.arrayBuffer());
-    expect(body.byteLength).toBe(sidecar.size);
-    expect(createHash('sha256').update(body).digest('hex')).toBe(sidecar.sha256);
-  });
-
-  test('only the wasm itself is served', async () => {
-    // /ghostty-vt.wasm was the Coder engine's wasm, removed in ADR 047.
-    for (const p of [
-      '/ghostty-vt.wasm',
-      '/ghostty-vt-small.wasm.json',
-      '/ghostty-vt-small.wasm.minisig',
-    ]) {
-      const res = await fetch(`${baseUrl}${p}`);
-      expect(res.status).toBe(404);
-    }
-  });
-
-  // A page with ?vt=blood asks for these two (ADR 079); only a build has them.
+  // The page asks for it there (ADR 079); only a build has it.
   const built = NATIVE || fs.existsSync(path.resolve(__dirname, '../../dist/client.html'));
-  test.skipIf(!built)('/dist/ serves the script and the wasm of Blood', async () => {
-    const dir = path.resolve(__dirname, '../client/vendor/blood');
+  test.skipIf(!built)('/dist/ serves the wasm the page names, byte for byte', async () => {
     const wasm = await fetch(`${baseUrl}/dist/blood-vt.wasm`);
     expect([wasm.status, wasm.headers.get('content-type')]).toEqual([200, 'application/wasm']);
     const body = Buffer.from(await wasm.arrayBuffer());
-    expect(body.equals(fs.readFileSync(path.join(dir, 'blood-vt.wasm')))).toBe(true);
-    const script = await fetch(`${baseUrl}/dist/client-blood.js`);
-    expect([script.status, script.headers.get('content-type')]).toEqual([
-      200,
-      'application/javascript',
-    ]);
-    // The page's own script is what names them.
+    const source = path.resolve(__dirname, '../client/vendor/blood/blood-vt.wasm');
+    expect(body.equals(fs.readFileSync(source))).toBe(true);
     const page = await (await fetch(`${baseUrl}/dist/client-browser.js`)).text();
-    for (const name of ['client-blood.js', '/dist/blood-vt.wasm']) expect(page).toContain(name);
+    expect(page).toContain('/dist/blood-vt.wasm');
   });
 
   test('GET / redirects to /s/main when no sessions exist', async () => {
@@ -94,9 +60,9 @@ describe('server — routes', () => {
     expect(body.id).toBe('main');
   });
 
-  test('GET /?vt=blood keeps the choice of the engine', async () => {
-    const res = await fetch(`${baseUrl}/?vt=blood`, { redirect: 'manual' });
-    expect([res.status, res.headers.get('location')]).toEqual([302, '/s/main?vt=blood']);
+  test('GET / keeps the query', async () => {
+    const res = await fetch(`${baseUrl}/?a=b`, { redirect: 'manual' });
+    expect([res.status, res.headers.get('location')]).toEqual([302, '/s/main?a=b']);
   });
 
   test('GET /s/:id returns static HTML shell', async () => {

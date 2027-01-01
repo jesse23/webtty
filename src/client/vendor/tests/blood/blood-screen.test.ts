@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { DirtyState } from '../../engine/cell-types';
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
-import { loadBlood } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 const PLACEHOLDER = '\u{10eeee}';
 
 /** All cells of the screen and the scrollback, with their texts. */
-function allCells(term: GhosttyTerminal) {
+function allCells(term: EngineTerminal) {
   const history = term.getScrollbackLength();
   const rows: unknown[] = [];
   for (let y = 0; y < history + term.rows; y++) {
@@ -61,7 +61,7 @@ describe('cells as Ghostty has them', () => {
 
 describe('the Blood screen', () => {
   const terminal = async () =>
-    (await loadBlood()).createTerminal(10, 3, { fgColor: 1, bgColor: 2 });
+    (await loadEngine()).createTerminal(10, 3, { fgColor: 1, bgColor: 2 });
 
   test('marks only the rows that changed', async () => {
     const term = await terminal();

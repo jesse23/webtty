@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   watchDevicePixelRatio,
   wholeDevicePixelRatio,
-} from '../../ghostty-web/render/device-pixel-ratio';
+} from '../../terminal/render/device-pixel-ratio';
 
 // The whole drawing ratio and the re-armed resolution query that follows ratio changes.
 

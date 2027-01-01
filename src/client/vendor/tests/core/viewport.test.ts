@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Viewport } from '../../ghostty-web/core/viewport';
+import { Viewport } from '../../terminal/core/viewport';
 
 // The view's place in the scrollback: clamped moves, each announced, the scrollbar shown,
 // and the view kept on its text across a write with the engine's viewport pin (ADR 066).

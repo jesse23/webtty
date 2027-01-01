@@ -2,12 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import type { ScreenRange } from '../../engine/engine-types';
-import { AUTO_SCROLL_INTERVAL_MS } from '../../ghostty-web/selection/auto-scroll';
-import type { BufferPoint } from '../../ghostty-web/selection/selection-coords';
-import {
-  type GestureHost,
-  SelectionGestures,
-} from '../../ghostty-web/selection/selection-gestures';
+import { AUTO_SCROLL_INTERVAL_MS } from '../../terminal/selection/auto-scroll';
+import type { BufferPoint } from '../../terminal/selection/selection-coords';
+import { type GestureHost, SelectionGestures } from '../../terminal/selection/selection-gestures';
 import { CELL, FakeCanvas, fire } from '../support/selection-fixture';
 
 // The gestures on a fake host: drags inside and outside the canvas, the auto-scroll that

@@ -1,20 +1,20 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
+import type { TerminalEngine } from '../../engine/engine-types';
 import { Key, KeyAction, type KeyEvent, Mods } from '../../engine/key-types';
-import type { TerminalEngine } from '../../ghostty-web/ghostty';
 import {
   InputHandler,
   type InputHandlerOptions,
   type MouseEventReport,
   type MouseTrackingConfig,
-} from '../../ghostty-web/input-handler';
+} from '../../terminal/input-handler';
 import { loadEngine } from '../support/wasm';
 
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,
 // beforeinput and mouse events send through it.
 
-let ghostty: TerminalEngine;
+let engine: TerminalEngine;
 let dom: DomWindow;
 let container: HTMLElement;
 let textarea: HTMLTextAreaElement;
@@ -22,7 +22,7 @@ let sent: string[];
 let reports: boolean[];
 
 beforeAll(async () => {
-  ghostty = await loadEngine();
+  engine = await loadEngine();
 });
 
 beforeEach(() => {
@@ -43,7 +43,7 @@ function handler(
 ): InputHandler {
   const { appCursor, ...rest } = options;
   return new InputHandler({
-    ghostty,
+    engine,
     container,
     onData: (data, mouseReport) => {
       sent.push(data);
@@ -133,7 +133,7 @@ describe('InputHandler set-up and teardown', () => {
 
   test('without an input element there is no beforeinput listener', () => {
     const spy = spyOn(container, 'addEventListener');
-    new InputHandler({ ghostty, container, onData: (data) => sent.push(data) }).dispose();
+    new InputHandler({ engine, container, onData: (data) => sent.push(data) }).dispose();
     expect(spy.mock.calls.map(([type]) => type)).not.toContain('beforeinput');
   });
 });
@@ -222,7 +222,7 @@ describe('InputHandler key encoder', () => {
   test('the key encoder comes from the injected factory', () => {
     const events: KeyEvent[] = [];
     handler({
-      ghostty: {
+      engine: {
         createKeyEncoder: () => ({
           setOption: () => {},
           encode: (event) => {

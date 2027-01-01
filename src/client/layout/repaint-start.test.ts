@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyCell } from '../vendor/ghostty-web';
+import type { EngineCell } from '../vendor/terminal';
 import { repaintStart } from './repaint-start';
 
 /** The rows of a screen that shows `text`; `_` is an empty cell, `漢` takes two. */
 const screen = (...text: string[]) =>
   text.map((row) =>
     [...row].flatMap((char) => {
-      const cell = { codepoint: char === '_' ? 0 : char.codePointAt(0), width: 1 } as GhosttyCell;
+      const cell = { codepoint: char === '_' ? 0 : char.codePointAt(0), width: 1 } as EngineCell;
       return char === '漢'
         ? [
             { ...cell, width: 2 },

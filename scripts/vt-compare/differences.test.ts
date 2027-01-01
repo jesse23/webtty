@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 import { bothWays, differences, printOf, show } from './differences';
 import { allText, enginePair } from './engines';
 import { KNOWN, PRINTS } from './known';
@@ -52,7 +52,7 @@ describe('the two engines after the same bytes', () => {
 
   test('a case may keep the scrollback where it is in a resize', async () => {
     const scrollback: number[] = [];
-    const ask = (term: GhosttyTerminal) => scrollback.push(term.getScrollbackLength());
+    const ask = (term: EngineTerminal) => scrollback.push(term.getScrollbackLength());
     const one = { name: 'n', input: ['\r\n'.repeat(20), [40, 15]] as const, ask };
     const cases = bothWays([one]);
     differences(cases, await enginePair());
