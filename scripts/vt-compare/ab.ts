@@ -1,5 +1,5 @@
-// Compares the two engines and says what is the same, what is known to differ and what is new
-// (CLI entry, ADR 079). A new difference, or a listed one that has gone, ends it with 1.
+// Compares Blood with the Ghostty of webtty 2 and says what is the same, what is known to differ and what is new
+// (CLI entry, ADR 079, ADR 081). A new difference, or a listed one that has gone, ends it with 1.
 //
 //   bun run test:ab            every case and 2000 random runs of each kind, for every change
 //   bun run test:ab --full     6000 random runs of each kind, the page in Chrome, and the speed
@@ -100,16 +100,6 @@ function wanted(): Part[] {
   ];
 }
 
-/** The engine's own tests, on Blood. */
-async function engineTests(): Promise<boolean> {
-  const { code, err } = await run([process.execPath, 'run', 'test:blood'], {});
-  const failed = err.split('\n').filter((line) => line.startsWith('(fail)'));
-  console.log(`\nthe client's tests on Blood: ${err.match(/^ *\d+ pass$/m)?.[0].trim() ?? 'none'}`);
-  for (const line of failed) console.log(`  ${line}`);
-  if (code !== 0 && failed.length === 0) console.log(err.slice(-2000));
-  return code === 0;
-}
-
 /** Writes the prints of the listed differences that were found; those that did not run stay. */
 function accept(results: readonly PartResult[]): void {
   const listed = new Set(KNOWN.flatMap((group) => group.names));
@@ -122,12 +112,8 @@ function accept(results: readonly PartResult[]): void {
 
 async function compareEngines(): Promise<boolean> {
   const parts = wanted();
-  const alone = values.random !== undefined || values.wasm !== undefined;
-  const [results, testsPass] = await Promise.all([
-    sideBySide(parts.map((part) => () => inChild(part))),
-    alone ? true : engineTests(),
-  ]);
-  const ok = report(results, judge(results, KNOWN, PRINTS)) && testsPass;
+  const results = await sideBySide(parts.map((part) => () => inChild(part)));
+  const ok = report(results, judge(results, KNOWN, PRINTS));
   if (values.accept) accept(results);
   return ok;
 }

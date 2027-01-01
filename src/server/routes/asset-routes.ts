@@ -1,19 +1,17 @@
-// Static assets: the client bundle under `/dist/` and the libghostty-vt wasm (ADR 062).
-// Route handlers; both answer any method, as the old if-chain did.
+// Static assets: the client bundle and the engine's wasm, under `/dist/` (ADR 062, ADR 081).
+// A route handler; it answers any method, as the old if-chain did.
 import path from 'node:path';
 import { sendNotFound } from '../http/respond';
 import type { Route } from '../http/router';
-import { GHOSTTY_WASM, serveFile } from '../http/static-files';
+import { serveFile } from '../http/static-files';
 
 /** Where the assets are on disk. */
 export interface AssetRouteDeps {
   /** The client dist directory (or src/client in a dev checkout). */
   clientDistPath: string;
-  /** The wasm served at `/ghostty-vt-small.wasm`. */
-  wasmPath: string;
 }
 
-/** The `/dist/*` and wasm routes. */
+/** The `/dist/*` route. */
 export function assetRoutes(deps: AssetRouteDeps): Route[] {
   return [
     {
@@ -28,11 +26,6 @@ export function assetRoutes(deps: AssetRouteDeps): Route[] {
         }
         sendNotFound(res);
       },
-    },
-    {
-      method: '*',
-      path: `/${GHOSTTY_WASM}`,
-      handle: ({ res }) => serveFile(deps.wasmPath, res),
     },
   ];
 }

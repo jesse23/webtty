@@ -3,7 +3,7 @@
 // addon and disposable contracts, the event signature the emitters implement, and the
 // read-only buffer API the link providers and webtty's kitty graphics read.
 
-import type { TerminalEngine } from './ghostty';
+import type { TerminalEngine } from '../engine/engine-types';
 import type { RightClickBehavior } from './mouse-route';
 
 /** What `new Terminal(options)` takes; unset values get `TERMINAL_DEFAULTS`. */

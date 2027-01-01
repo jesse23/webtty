@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { loadEngine, TEST_ENGINE } from '../../client/vendor/tests/support/wasm';
+import { loadEngine } from '../../client/vendor/tests/support/wasm';
 import { dropQueries, QueryFilter } from './query-filter';
 
 const ST = '\x1b\\';
@@ -32,8 +32,8 @@ const ANSWERED = [
   '\x1b[?15n',
 ];
 
-/** Of these, what Blood leaves without an answer (ADR 079). */
-const SILENT_ON_BLOOD = ['\x1bZ', '\x1b[=c', '\x1b[?6n', '\x1b[?15n'];
+/** Of these, what the engine leaves without an answer, and Ghostty did not (ADR 079). */
+const SILENT = ['\x1bZ', '\x1b[=c', '\x1b[?6n', '\x1b[?15n'];
 
 /** Sequences that look like a query but set or draw something. */
 const KEPT = [
@@ -55,12 +55,12 @@ const KEPT = [
 
 describe('dropQueries', () => {
   test('drops every query the engine answers, and nothing around it', async () => {
-    const ghostty = await loadEngine();
+    const engine = await loadEngine();
     for (const query of ANSWERED) {
-      const term = ghostty.createTerminal(80, 24);
+      const term = engine.createTerminal(80, 24);
       term.setCellPixelSize(9, 18);
       term.write(query);
-      const silent = TEST_ENGINE === 'blood' && SILENT_ON_BLOOD.includes(query);
+      const silent = SILENT.includes(query);
       expect([query, term.readResponse() === null]).toEqual([query, silent]);
       term.free();
       expect([query, dropQueries(`a${query}b${query}`)]).toEqual([query, 'ab']);

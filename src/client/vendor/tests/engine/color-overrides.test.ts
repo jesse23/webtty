@@ -3,7 +3,7 @@ import type {
   GhosttyTerminal,
   GhosttyTerminalConfig,
   TerminalEngine,
-} from '../../ghostty-web/ghostty';
+} from '../../engine/engine-types';
 import { loadEngine } from '../support/wasm';
 
 // The default colours an app changes (ADR 073), read from the real wasm's render state:

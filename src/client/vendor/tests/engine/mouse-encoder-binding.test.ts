@@ -1,28 +1,15 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import type { GhosttyTerminal, MouseInput, TerminalEngine } from '../../engine/engine-types';
 import { Mods } from '../../engine/key-types';
-import {
-  MOUSE_REPORT_MAX,
-  MouseEncoderBinding,
-  mouseEncoderSlots,
-} from '../../ghostty-web/engine/mouse-encoder-binding';
-import type {
-  Ghostty,
-  GhosttyTerminal,
-  MouseInput,
-  TerminalEngine,
-} from '../../ghostty-web/ghostty';
-import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { countedGhostty, loadEngine, loadGhostty, TEST_ENGINE } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The wasm mouse encoder (ADR 049, ADR 061): every tracking mode and report format, the
 // modifiers, the padding and the last-cell de-dup, through OfficialTerminal and directly.
 
-let vt: Ghostty;
 let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
   engine = await loadEngine();
 });
 
@@ -30,7 +17,7 @@ function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
-describe('official engine: mouse encoder (ADR 049)', () => {
+describe('engine: mouse encoder (ADR 049)', () => {
   // A 40x10 grid of 10 px cells with 5 px of padding on every side: the screen is
   // 410x110, and cell (col, row) 1-based spans x 5+10(col-1) .. 5+10col.
   const GEOMETRY = {
@@ -107,7 +94,7 @@ describe('official engine: mouse encoder (ADR 049)', () => {
     expect(report(t, 'motion', null, at(2, 2))).toBe('\x1b[<35;2;2M');
     expect(report(t, 'motion', null, at(2, 2))).toBe('');
     // The format last set wins; on Blood the most exact one does
-    t.write(TEST_ENGINE === 'blood' ? '\x1b[?1006l\x1b[?1015h' : '\x1b[?1015h');
+    t.write('\x1b[?1006l\x1b[?1015h');
     expect(report(t, 'motion', null, at(2, 2))).toBe('\x1b[67;2;2M');
     t.free();
   });
@@ -190,54 +177,5 @@ describe('official engine: mouse encoder (ADR 049)', () => {
     t.write('\x1bc');
     expect(report(t, 'press', 'left', at(1, 1))).toBe('');
     t.free();
-  });
-});
-
-describe('MouseEncoderBinding', () => {
-  const press: MouseInput = {
-    action: 'press',
-    button: 'left',
-    mods: 0,
-    x: 15,
-    y: 5,
-    anyButtonPressed: false,
-  };
-
-  test('reports on a context of its own, within its report buffer', () => {
-    const ctx = bindingContext(vt, 10, 3, mouseEncoderSlots(vt.L));
-    const mouse = new MouseEncoderBinding(ctx);
-    expect(ctx.at.mouseOut % 8).toBe(0);
-    expect(MOUSE_REPORT_MAX).toBeGreaterThanOrEqual(32);
-    mouse.setMouseGeometry({
-      screenWidth: 100,
-      screenHeight: 30,
-      cellWidth: 10,
-      cellHeight: 10,
-      paddingTop: 0,
-      paddingRight: 0,
-      paddingBottom: 0,
-      paddingLeft: 0,
-    });
-    writeVt(ctx, '\x1b[?1000h\x1b[?1006h');
-    expect(new TextDecoder().decode(mouse.encodeMouse(press))).toBe('\x1b[<0;2;1M');
-    mouse.free();
-    freeContext(ctx);
-  });
-
-  test('free() frees the encoder and event once, only if made; a second call is a no-op', async () => {
-    const { ghostty, calls } = await countedGhostty([
-      'ghostty_mouse_encoder_free',
-      'ghostty_mouse_event_free',
-    ]);
-    const ctx = bindingContext(ghostty, 10, 3, mouseEncoderSlots(ghostty.L));
-    const unused = new MouseEncoderBinding(ctx);
-    unused.free();
-    expect([calls.ghostty_mouse_encoder_free, calls.ghostty_mouse_event_free]).toEqual([0, 0]);
-    const mouse = new MouseEncoderBinding(ctx);
-    mouse.encodeMouse(press);
-    mouse.free();
-    mouse.free();
-    expect([calls.ghostty_mouse_encoder_free, calls.ghostty_mouse_event_free]).toEqual([1, 1]);
-    freeContext(ctx);
   });
 });

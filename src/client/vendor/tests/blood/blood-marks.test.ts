@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { askBoth } from '../support/engine-pair';
-import { loadBlood } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 const A = '\x1b]133;A\x07';
 const B = '\x1b]133;B\x07';
@@ -89,7 +89,7 @@ describe('a jump to a prompt lands on the same text as in Ghostty', () => {
 describe('the Blood marks', () => {
   const session = Array.from({ length: 4 }, (_, i) => `${A}$ ${B}c${i}\r\n${C}o${i}\r\n\r\n${D}`);
   const terminal = async () => {
-    const term = (await loadBlood()).createTerminal(20, 5);
+    const term = (await loadEngine()).createTerminal(20, 5);
     term.write(`${session.join('')}${A}$ `);
     return term;
   };

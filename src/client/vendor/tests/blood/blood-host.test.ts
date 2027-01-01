@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { GhosttyTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
-import { loadBlood } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 const b64 = (text: string) => Buffer.from(text).toString('base64');
 const copy = (text: string, end = '\x07') => `\x1b]52;c;${text}${end}`;
@@ -112,7 +112,7 @@ test.each(['\x1b[3 q\x1b[0 q', '\x1b[2 q\x1b[!p', '\x1b[2 q', '\x1b[1 q', '\x1bc
 );
 
 test('text that looks like the end of a sequence stays text', async () => {
-  const term = (await loadBlood()).createTerminal(40, 3, {});
+  const term = (await loadEngine()).createTerminal(40, 3, {});
   term.write(' quick 2J !p 6t 7h 9l \x1b[1mc');
   expect(rows(term)[0]).toBe(' quick 2J !p 6t 7h 9l c');
 });

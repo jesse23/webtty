@@ -1,25 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { EngineContext } from '../../ghostty-web/engine/engine-context';
-import { terminalSlotSpecs } from '../../ghostty-web/engine/official-terminal';
-import {
-  Ghostty,
-  type GhosttyTerminal,
-  type OfficialTerminal,
-  type TerminalEngine,
-} from '../../ghostty-web/ghostty';
-import { freeContext } from '../support/engine-harness';
+import { Blood } from '../../blood/blood';
+import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
 import { markedSession, rgb, rowText, scrollbackText, THEME } from '../support/terminal-text';
-import { countedGhostty, instantiateWasm, loadEngine, loadGhostty } from '../support/wasm';
+import { bloodExports, loadEngine } from '../support/wasm';
 
 // The official libghostty-vt terminal (ADR 042, ADR 061) on the vendored wasm: what the
 // facade itself does: the cursor and modes, resize, writes, prompt jumps and memory growth.
 // Its bindings are tested beside it in engine/, through this facade and directly.
 
-let vt: Ghostty;
 let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
   engine = await loadEngine();
 });
 
@@ -27,7 +18,7 @@ function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
-describe('official engine: cursor and modes', () => {
+describe('engine: cursor and modes', () => {
   test('reports the cursor in active-screen cells', () => {
     const t = term();
     t.write('ab\r\ncde');
@@ -160,7 +151,7 @@ describe('official engine: cursor and modes', () => {
   });
 });
 
-describe('official engine: scrollback, resize and the viewport', () => {
+describe('engine: scrollback, resize and the viewport', () => {
   test('reflows wrapped lines on resize', () => {
     const t = term(20, 5);
     t.write('abcdefghijklmnopqrstuvwxyz0123');
@@ -198,40 +189,9 @@ describe('official engine: scrollback, resize and the viewport', () => {
     expect(t.readResponse()).toBe('\x1b[48;30;100;600;1000t');
     t.free();
   });
-
-  test('makes one ghostty_terminal_resize call per grid or pixel change', async () => {
-    const real = (await instantiateWasm()).exports as Record<string, unknown>;
-    let resizes = 0;
-    const resize = real.ghostty_terminal_resize as (...args: number[]) => number;
-    const spy = {
-      ...real,
-      ghostty_terminal_resize: (...args: number[]) => {
-        resizes++;
-        return resize(...args);
-      },
-    };
-    const spied = new Ghostty(spy as unknown as ConstructorParameters<typeof Ghostty>[0]);
-    const t = spied.createTerminal(80, 24);
-    // open(): the initial cell size.
-    t.setCellPixelSize(9, 18);
-    expect(resizes).toBe(1);
-    // Repeated fits with nothing changed.
-    t.setCellPixelSize(9, 18);
-    t.resize(80, 24, 9, 18);
-    expect(resizes).toBe(1);
-    // A zoom that changes grid and pixels: one call.
-    t.resize(90, 26, 10, 20);
-    t.setCellPixelSize(10, 20);
-    expect(resizes).toBe(2);
-    // A zoom or DPR change that keeps the grid: one call.
-    t.resize(90, 26, 11, 22);
-    t.setCellPixelSize(11, 22);
-    expect(resizes).toBe(3);
-    t.free();
-  });
 });
 
-describe('official engine: cursor at a prompt (ADR 054)', () => {
+describe('engine: cursor at a prompt (ADR 054)', () => {
   test('follows OSC 133 marks, and is false without them and on the alternate screen', () => {
     const t = term();
     t.write('$ ');
@@ -279,10 +239,11 @@ describe('official engine: cursor at a prompt (ADR 054)', () => {
   });
 });
 
-describe('official engine: memory growth', () => {
-  test('reads correct cells and replies after the wasm memory has grown', () => {
-    const t = vt.createTerminal(120, 40, { scrollbackLines: 0 });
-    const memory = vt.ex.memory;
+describe('engine: memory growth', () => {
+  test('reads correct cells and replies after the wasm memory has grown', async () => {
+    const exports = await bloodExports();
+    const t = new Blood(exports).createTerminal(120, 40, { scrollbackLines: 0 });
+    const { memory } = exports;
     const before = memory.buffer.byteLength;
     let i = 0;
     while (memory.buffer.byteLength === before && i < 200000) {
@@ -305,7 +266,7 @@ describe('official engine: memory growth', () => {
   });
 });
 
-describe('official engine: prompt jumps (ADR 057)', () => {
+describe('engine: prompt jumps (ADR 057)', () => {
   /** Prompts on rows 0, 7 and 14, and the current one on row 21 of 22. */
   const session = () => {
     const t = term(20, 5);
@@ -352,43 +313,5 @@ describe('official engine: prompt jumps (ADR 057)', () => {
     alt.write('\x1b[?1049h');
     expect(alt.promptJumpRow(0, -1)).toBe(0);
     alt.free();
-  });
-});
-
-describe('official engine: the facade over its bindings (ADR 061)', () => {
-  test('each binding declares its own scratch slots: no name twice, none of the context', () => {
-    const ctx = new EngineContext(vt, 1, 1, {});
-    const names = [...Object.keys(ctx.at)];
-    for (const spec of terminalSlotSpecs(vt.L)) names.push(...Object.keys(spec));
-    expect(new Set(names).size).toBe(names.length);
-    freeContext(ctx);
-  });
-
-  test('free() frees the terminal and every binding once; a second call is a no-op', async () => {
-    const names = [
-      'ghostty_terminal_free',
-      'ghostty_search_free',
-      'ghostty_mouse_encoder_free',
-      'ghostty_mouse_event_free',
-      'ghostty_render_state_free',
-    ];
-    const { ghostty, calls } = await countedGhostty(names);
-    const t = ghostty.createTerminal(10, 3, THEME) as OfficialTerminal;
-    t.write('a\r\n'.repeat(5));
-    t.getScrollbackLine(0);
-    t.setSearch('a');
-    t.encodeMouse({
-      action: 'press',
-      button: 'left',
-      mods: 0,
-      x: 1,
-      y: 1,
-      anyButtonPressed: false,
-    });
-    t.paste('x');
-    t.free();
-    t.free();
-    // The render state and the scrollback page's render state
-    expect(names.map((n) => calls[n])).toEqual([1, 1, 1, 1, 2]);
   });
 });

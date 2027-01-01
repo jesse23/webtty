@@ -2,7 +2,7 @@
 // folder (service, ADR 079, ADR 081).
 
 import path from 'node:path';
-import { loadBlood } from '../../src/client/vendor/blood/load-blood';
+import { Blood } from '../../src/client/vendor/blood/blood';
 import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
 import { loadGhostty } from '../../src/client/vendor/tests/support/ghostty';
 
@@ -27,7 +27,7 @@ export type MakePair = (
 ) => [GhosttyTerminal, GhosttyTerminal];
 
 export async function enginePair(bloodWasm = BLOOD_WASM): Promise<MakePair> {
-  const [ghostty, blood] = await Promise.all([loadGhostty(), loadBlood(bloodWasm)]);
+  const [ghostty, blood] = await Promise.all([loadGhostty(), Blood.load(bloodWasm)]);
   return (cols, rows, resizePullScrollback = true) => {
     const config = { ...CONFIG, resizePullScrollback };
     const pair: [GhosttyTerminal, GhosttyTerminal] = [

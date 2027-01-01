@@ -22,7 +22,6 @@ export type RuleId =
   | 'vendor-deep'
   | 'feature-feature'
   | 'below-feature'
-  | 'binding-import'
   | 'facade-import'
   | 'cycle'
   | 'kebab-case'
@@ -46,14 +45,14 @@ export interface Violation {
 
 /** The vendored ghostty-web root, with its own size limits. */
 export const VENDOR_ROOT = 'src/client/vendor/ghostty-web/';
-/** What both engines use, which imports neither of them (ADR 079). */
+/** The interface between the terminal and its engine, which imports neither (ADR 079). */
 export const ENGINE_ROOT = 'src/client/vendor/engine/';
-/** The Blood engine, which imports nothing of ghostty-web (ADR 079). */
+/** The engine, which imports nothing of the terminal (ADR 079). */
 export const BLOOD_ROOT = 'src/client/vendor/blood/';
 /** The public ways into the vendored layer, the only vendor paths app code may import. */
 export const VENDOR_ENTRIES: readonly string[] = [
   `${VENDOR_ROOT}index.ts`,
-  `${BLOOD_ROOT}load-blood.ts`,
+  `${BLOOD_ROOT}blood.ts`,
 ];
 
 /** The layers the import rules talk about; `shared` is src/version.ts and its kin. */

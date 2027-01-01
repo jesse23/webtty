@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { Ghostty } from '../../ghostty-web/ghostty';
+import type { TerminalEngine } from '../../engine/engine-types';
 import { EVIL, FORMS, ID_ASKS, QUESTIONS } from '../support/hostile-output';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // What a file that is only shown (`cat`) can make the terminal type at the prompt, and make it
-// keep. It is Ghostty that holds to this; the tests are for its updates.
+// keep. It is the engine that holds to this; the tests are for its updates.
 
-let vt: Ghostty;
+let vt: TerminalEngine;
 beforeAll(async () => {
-  vt = await loadGhostty();
+  vt = await loadEngine();
 });
 
 /** What a terminal that was sent `output` types. */

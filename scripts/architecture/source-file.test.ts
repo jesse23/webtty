@@ -39,7 +39,7 @@ describe('test code', () => {
     ['src/client/test-support/fake-socket.ts', false, true, true],
     ['src/test-support/server-harness.ts', false, true, true],
     ['src/client/vendor/tests/support/wasm.ts', false, true, true],
-    ['src/client/vendor/tests/engine/scratch.test.ts', true, false, true],
+    ['src/client/vendor/tests/engine/row-ref.test.ts', true, false, true],
     ['src/client/vendor/ghostty-web/glide.ts', false, false, false],
   ];
   for (const [file, testFile, support, code] of cases) {

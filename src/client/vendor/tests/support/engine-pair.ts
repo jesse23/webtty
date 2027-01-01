@@ -3,14 +3,14 @@
 
 import type { GhosttyTerminal, GhosttyTerminalConfig } from '../../engine/engine-types';
 import { loadGhostty } from './ghostty';
-import { loadBlood } from './wasm';
+import { loadEngine } from './wasm';
 
 /** Runs `ask` on a terminal of each engine and returns both answers. */
 export async function askBoth<T>(
   ask: (term: GhosttyTerminal) => T,
   { cols = 20, rows = 5, config = {} as GhosttyTerminalConfig } = {},
 ): Promise<{ blood: T; ghostty: T }> {
-  const [blood, ghostty] = await Promise.all([loadBlood(), loadGhostty()]);
+  const [blood, ghostty] = await Promise.all([loadEngine(), loadGhostty()]);
   return {
     blood: ask(blood.createTerminal(cols, rows, config)),
     ghostty: ask(ghostty.createTerminal(cols, rows, config)),

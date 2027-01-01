@@ -2,8 +2,6 @@
 // createServer, with real shells for the execute routes; the exact replies are pinned by the
 // routes-*golden tests (ADR 062, ADR 064). The tests share one server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_THEME } from '../config';
@@ -33,33 +31,6 @@ describe('server — routes', () => {
   test('GET /unknown returns 404', async () => {
     const res = await fetch(`${baseUrl}/unknown`);
     expect(res.status).toBe(404);
-  });
-
-  test('GET /ghostty-vt-small.wasm serves the official wasm byte for byte', async () => {
-    const sidecar = JSON.parse(
-      fs.readFileSync(
-        path.resolve(__dirname, '../client/vendor/ghostty-vt/ghostty-vt-small.wasm.json'),
-        'utf8',
-      ),
-    ) as { size: number; sha256: string };
-    const res = await fetch(`${baseUrl}/ghostty-vt-small.wasm`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/wasm');
-    const body = new Uint8Array(await res.arrayBuffer());
-    expect(body.byteLength).toBe(sidecar.size);
-    expect(createHash('sha256').update(body).digest('hex')).toBe(sidecar.sha256);
-  });
-
-  test('only the wasm itself is served', async () => {
-    // /ghostty-vt.wasm was the Coder engine's wasm, removed in ADR 047.
-    for (const p of [
-      '/ghostty-vt.wasm',
-      '/ghostty-vt-small.wasm.json',
-      '/ghostty-vt-small.wasm.minisig',
-    ]) {
-      const res = await fetch(`${baseUrl}${p}`);
-      expect(res.status).toBe(404);
-    }
   });
 
   test('GET / redirects to /s/main when no sessions exist', async () => {

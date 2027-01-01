@@ -80,7 +80,6 @@ export const WASM_BYTES = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
 /** Keeps the server and its temporary HOME; call start() in beforeAll, reset() in beforeEach, stop() in afterAll. */
 export class RouteHarness {
   tmpHome = '';
-  wasmPath = '';
   private home: TmpHome | null = null;
   private distDir = '';
   private current: LiveServer | null = null;
@@ -101,7 +100,7 @@ export class RouteHarness {
     return this.live.stops();
   }
 
-  /** Makes the temporary HOME, dist and wasm the servers serve. */
+  /** Makes the temporary HOME, dist the servers serve. */
   async start(): Promise<void> {
     this.home = useTmpHome('routes-golden');
     this.tmpHome = this.home.dir;
@@ -110,8 +109,7 @@ export class RouteHarness {
     fs.writeFileSync(path.join(this.distDir, 'client.html'), CLIENT_HTML);
     fs.writeFileSync(path.join(this.distDir, 'client-browser.js'), 'console.log(1);');
     fs.writeFileSync(path.join(this.distDir, 'client.css'), 'body{}');
-    this.wasmPath = path.join(this.tmpHome, 'ghostty-vt-small.wasm');
-    fs.writeFileSync(this.wasmPath, WASM_BYTES);
+    fs.writeFileSync(path.join(this.distDir, 'blood-vt.wasm'), WASM_BYTES);
     fs.writeFileSync(path.join(this.tmpHome, 'secret.txt'), 'secret');
   }
 
@@ -123,7 +121,6 @@ export class RouteHarness {
       paths: {
         projectRoot: this.tmpHome,
         clientRoot: this.distDir,
-        wasmPath: this.wasmPath,
         shellIntegrationDir: path.join(this.tmpHome, 'shell-integration'),
       },
       spawnPty: () => new FakePty(),

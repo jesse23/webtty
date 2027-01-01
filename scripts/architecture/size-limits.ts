@@ -26,27 +26,20 @@ export const TEST_LIMIT = 800;
 
 /**
  * Files with limits of their own: the browser entry, which only starts the composition
- * root (ADR 060), and the vendored facades and two engine files (ADR 061).
+ * root (ADR 060), and the vendored facades (ADR 061).
  */
 export const OWN_LIMITS: Record<string, number> = {
   'src/client/index.ts': 20,
-  [`${VENDOR_ROOT}ghostty.ts`]: 300,
   [`${VENDOR_ROOT}terminal.ts`]: 600,
   [`${VENDOR_ROOT}renderer.ts`]: 500,
   [`${VENDOR_ROOT}input-handler.ts`]: 300,
   [`${VENDOR_ROOT}selection-manager.ts`]: 300,
-  [`${VENDOR_ROOT}engine/official-terminal.ts`]: 500,
-  // The per-cell decode hot path, kept as one unit so its calls stay direct.
-  [`${VENDOR_ROOT}engine/render-state.ts`]: 700,
 };
 
 /** Data tables with no size limit: splitting a table across files would not help a reader. */
 export const EXEMPT: Record<string, string> = {
   [`${VENDOR_ROOT}input/key-map.ts`]: 'data table: one entry per browser key code',
-  [`${ENGINE_ROOT}key-types.ts`]:
-    "data table: the Key enum, one member per key, translated to libghostty-vt's by name",
-  [`${VENDOR_ROOT}engine/official-layout.ts`]:
-    "data table: libghostty-vt's struct field offsets, one entry per field",
+  [`${ENGINE_ROOT}key-types.ts`]: 'data table: the Key enum, one member per key',
 };
 
 /** The limit that applies to `file`. */
@@ -56,7 +49,7 @@ export function limitFor(file: string): SizeLimit {
   if (file in OWN_LIMITS)
     return {
       max: OWN_LIMITS[file],
-      reason: 'entry, facade or engine file, limit in the SPEC tree',
+      reason: 'entry or facade, limit in the SPEC tree',
     };
   if (layerOf(file) === 'vendor') return { max: VENDOR_LIMIT, reason: 'vendored source' };
   return { max: SOURCE_LIMIT, reason: 'source' };

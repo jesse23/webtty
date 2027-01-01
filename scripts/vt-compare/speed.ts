@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { loadBlood } from '../../src/client/vendor/blood/load-blood';
+import { Blood } from '../../src/client/vendor/blood/blood';
 import { loadGhostty, WEBTTY_2_DIST } from '../../src/client/vendor/tests/support/ghostty';
 import { madeInputs, recordedInputs } from './inputs';
 import { type Contender, compare } from './speed-run';
@@ -33,7 +33,7 @@ const files: [name: string, file: string][] = [
 const load = (name: string, file: string) =>
   name === 'ghostty'
     ? loadGhostty()
-    : loadBlood(`data:application/wasm;base64,${fs.readFileSync(file).toString('base64')}`);
+    : Blood.load(`data:application/wasm;base64,${fs.readFileSync(file).toString('base64')}`);
 const contenders: Contender[] = [];
 for (const [name, file] of files) {
   const engine = await load(name, file);

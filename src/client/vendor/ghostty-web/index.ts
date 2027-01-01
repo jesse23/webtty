@@ -16,21 +16,16 @@ export type {
   IEvent,
 } from './interfaces';
 
-// Ghostty WASM components (for advanced usage)
-export {
-  Ghostty,
-  OfficialTerminal,
-  CellFlags,
-  DirtyState,
-  KeyEncoderOption,
-} from './ghostty';
+// The interface to the engine
+export { CellFlags, DirtyState } from '../engine/cell-types';
+export { KeyEncoderOption } from '../engine/key-types';
 export type {
   DesktopNotification,
   GhosttyTerminal,
   KeyEncoder,
   TerminalEffects,
   TerminalEngine,
-} from './ghostty';
+} from '../engine/engine-types';
 export { Key, KeyAction, Mods } from '../engine/key-types';
 export type { KeyEvent } from '../engine/key-types';
 export type { GhosttyCell } from '../engine/cell-types';

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
+import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
 import { atCell, fire, selectionFixture } from '../support/selection-fixture';
 import { loadEngine } from '../support/wasm';
 

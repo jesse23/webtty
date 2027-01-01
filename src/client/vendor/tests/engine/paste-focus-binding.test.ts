@@ -1,23 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { EngineEffects, effectsSlots } from '../../ghostty-web/engine/engine-effects';
-import {
-  FOCUS_REPORT_MAX,
-  PasteFocusBinding,
-  pasteFocusSlots,
-} from '../../ghostty-web/engine/paste-focus-binding';
-import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
-import { bindingContext, freeContext, trackedHost } from '../support/engine-harness';
+import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
 import { THEME } from '../support/terminal-text';
-import { loadEngine, loadGhostty, TEST_ENGINE } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The wasm paste and focus encoders (ADR 049, ADR 053, ADR 061): bracketed and plain
 // pastes made safe, and focus reports, through OfficialTerminal and directly.
 
-let vt: Ghostty;
 let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
   engine = await loadEngine();
 });
 
@@ -25,7 +16,7 @@ function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
-describe('official engine: paste (ADR 049)', () => {
+describe('engine: paste (ADR 049)', () => {
   const paste = (t: GhosttyTerminal, text: string) => {
     t.paste(text);
     return t.readResponse();
@@ -44,7 +35,7 @@ describe('official engine: paste (ADR 049)', () => {
     expect(paste(t, 'hello')).toBe('hello');
     expect(paste(t, 'one\ntwo')).toBe('one\rtwo');
     // pkg/vt sends one CR for a CRLF (ADR 079)
-    const crlf = TEST_ENGINE === 'blood' ? '\r' : '\r\r';
+    const crlf = '\r';
     expect(paste(t, 'one\r\ntwo\n')).toBe(`one${crlf}two\r`);
     t.free();
   });
@@ -75,7 +66,7 @@ describe('official engine: paste (ADR 049)', () => {
   });
 });
 
-describe('official engine: focus reports (ADR 053)', () => {
+describe('engine: focus reports (ADR 053)', () => {
   test('encodes focus gained and lost as CSI I and CSI O', () => {
     const t = term();
     const text = (focused: boolean) => new TextDecoder().decode(t.encodeFocus(focused));
@@ -86,37 +77,5 @@ describe('official engine: focus reports (ADR 053)', () => {
     expect(t.getMode(1004)).toBe(true);
     expect(t.readResponse()).toBeNull();
     t.free();
-  });
-});
-
-describe('PasteFocusBinding', () => {
-  test('installs its reader on the first paste only, and free() releases it once', () => {
-    const { host, installs } = trackedHost(vt);
-    const ctx = bindingContext(host, 10, 3, { ...pasteFocusSlots(), ...effectsSlots(host.L) });
-    // The replies come back through WRITE_PTY, which the effects install
-    const effects = new EngineEffects(ctx, { clipboardWrite: false, desktopNotifications: false });
-    const before = installs.length;
-    const binding = new PasteFocusBinding(ctx);
-    expect(binding.encodeFocus(true)).toEqual(new TextEncoder().encode('\x1b[I'));
-    expect(installs.length).toBe(before);
-    binding.paste('a');
-    binding.paste('b');
-    expect(effects.readResponse()).toBe('ab');
-    expect(installs.length).toBe(before + 1);
-    ctx.ex.ghostty_terminal_free(ctx.term);
-    ctx.term = 0;
-    binding.free();
-    binding.free();
-    expect(installs[before].releases).toBe(1);
-    effects.free();
-    ctx.scratch.free();
-  });
-
-  test('a focus report fits its buffer', () => {
-    const ctx = bindingContext(vt, 10, 3, pasteFocusSlots());
-    const binding = new PasteFocusBinding(ctx);
-    expect(binding.encodeFocus(false).length).toBeLessThanOrEqual(FOCUS_REPORT_MAX);
-    binding.free();
-    freeContext(ctx);
   });
 });

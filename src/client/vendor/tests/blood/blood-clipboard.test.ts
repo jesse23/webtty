@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { KittyClipboard, parsePacket } from '../../blood/blood-clipboard';
 import { askBoth } from '../support/engine-pair';
 import { ID_ASKS, IDS, TEXT, WRITES } from '../support/hostile';
-import { loadBlood } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 describe('OSC 5522 as Ghostty takes it', () => {
   for (const clipboardWrite of [true, false]) {
@@ -31,7 +31,7 @@ describe('data that did not arrive is never answered with DONE', () => {
     'a piece after more events than one write keeps': `${'\x07'.repeat(70_000)}${piece('QUJD')}`,
   };
   test.each(Object.entries(LOST))('%s', async (_, lost) => {
-    const term = (await loadBlood()).createTerminal(20, 5, {});
+    const term = (await loadEngine()).createTerminal(20, 5, {});
     for (const output of [osc('type=write:id=w'), piece('QUJD'), lost, osc('type=wdata')]) {
       term.write(output);
     }
@@ -44,7 +44,7 @@ describe('data that did not arrive is never answered with DONE', () => {
   });
 
   test('without an open write nothing is answered', async () => {
-    const term = (await loadBlood()).createTerminal(20, 5, {});
+    const term = (await loadEngine()).createTerminal(20, 5, {});
     term.write(LOST['a piece over the 8 MiB of one sequence']);
     expect(term.readResponse()).toBeNull();
   });

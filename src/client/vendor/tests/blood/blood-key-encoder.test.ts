@@ -3,7 +3,8 @@ import { ghosttyForm } from '../../blood/blood-key-encoder';
 import type { KeyEncoder } from '../../engine/engine-types';
 import { Key, KeyAction, KeyEncoderOption, Mods } from '../../engine/key-types';
 import { KEY_MAP } from '../../ghostty-web/input/key-map';
-import { loadBlood, loadGhostty } from '../support/wasm';
+import { loadGhostty } from '../support/ghostty';
+import { loadEngine } from '../support/wasm';
 
 const KEYS = [...new Set(Object.values(KEY_MAP))];
 const ALL_MODS = Array.from({ length: 16 }, (_, mods) => mods as Mods);
@@ -35,7 +36,7 @@ const TEXTS = new Map<Key, [string, string]>([
 let blood: KeyEncoder;
 let ghostty: KeyEncoder;
 beforeAll(async () => {
-  blood = (await loadBlood()).createKeyEncoder();
+  blood = (await loadEngine()).createKeyEncoder();
   ghostty = (await loadGhostty()).createKeyEncoder();
 });
 

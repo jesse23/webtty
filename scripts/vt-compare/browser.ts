@@ -119,7 +119,7 @@ export async function comparePages(): Promise<boolean> {
       const before = ptys.length;
       const live = servers[engine];
       live.store.create(engine);
-      await cdp.navigate(`${live.base}/s/${engine}${engine === 'blood' ? '?vt=blood' : ''}`);
+      await cdp.navigate(`${live.base}/s/${engine}`);
       for (let i = 0; i < 100 && ptys.length === before; i++) await sleep(50);
       const loaded = await cdp.eval<string>(
         `performance.getEntriesByType('resource').map((entry) => entry.name).join(' ')`,

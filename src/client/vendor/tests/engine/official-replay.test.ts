@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
+import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
 import { randomSteps } from '../support/random-output';
 import { FIXTURES_DIR, loadEngine } from '../support/wasm';
 

@@ -1,4 +1,4 @@
-// Static files for the HTTP server: MIME types, the wasm's file name and serveFile (ADR 062).
+// Static files for the HTTP server: MIME types and serveFile (ADR 062).
 // A small service module; where the files are on disk is server-paths.ts's job.
 import fs from 'node:fs';
 import type http from 'node:http';
@@ -27,9 +27,6 @@ export function mimeType(filePath: string): string {
   const ext = path.extname(filePath);
   return MIME_TYPES[ext] ?? 'application/octet-stream';
 }
-
-/** The wasm the client loads: Ghostty's official libghostty-vt (ADR 042, ADR 047). */
-export const GHOSTTY_WASM = 'ghostty-vt-small.wasm';
 
 /**
  * Reads `filePath` from disk and writes it to `res` with the correct Content-Type header.

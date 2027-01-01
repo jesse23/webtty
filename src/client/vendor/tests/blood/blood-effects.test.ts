@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { loadBlood } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
-const terminal = async (config = {}) => (await loadBlood()).createTerminal(20, 5, config);
+const terminal = async (config = {}) => (await loadEngine()).createTerminal(20, 5, config);
 
 describe('the Blood effects', () => {
   test('keep replies in order until they are read', async () => {

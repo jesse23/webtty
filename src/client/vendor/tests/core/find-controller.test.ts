@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import type { SearchState } from '../../engine/engine-types';
 import { FindController } from '../../ghostty-web/core/find-controller';
 import type { FindHost } from '../../ghostty-web/core/host-types';
 import { FIND_READ_BACKOFF } from '../../ghostty-web/core/terminal-constants';
-import type { SearchState } from '../../ghostty-web/ghostty';
 import type { SearchHighlights } from '../../ghostty-web/search';
 import { loadEngine } from '../support/wasm';
 

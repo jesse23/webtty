@@ -9,7 +9,6 @@ import { createRouteTable } from './route-table';
 const table = createRouteTable({
   store: new SessionStore(),
   loadConfig: () => ({ ...DEFAULT_CONFIG }),
-  wasmPath: '/w.wasm',
   clientDistPath: '/dist',
   onStop: () => {},
 });
@@ -33,7 +32,6 @@ describe('route table', () => {
       'POST /^\\/s\\/([^/]+)\\/execute$/',
       'GET /^\\/p\\/(\\d+)$/',
       '* /^\\/dist\\/(.*)$/',
-      '* /ghostty-vt-small.wasm',
     ]);
   });
 
@@ -48,7 +46,8 @@ describe('route table', () => {
     ['POST', '/s/x', null],
     ['GET', '/p/abc', null],
     ['HEAD', '/dist/client.css', '* /^\\/dist\\/(.*)$/'],
-    ['POST', '/ghostty-vt-small.wasm', '* /ghostty-vt-small.wasm'],
+    ['POST', '/dist/blood-vt.wasm', '* /^\\/dist\\/(.*)$/'],
+    ['GET', '/ghostty-vt-small.wasm', null],
     ['GET', '/dist', null],
   ])('%s %s → %s', (method, path, expected) => {
     const match = matchRoute(table, method, path);

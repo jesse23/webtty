@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal } from '../../../vendor/ghostty-web';
+import type { GhosttyTerminal, TerminalEngine } from '../../../vendor/ghostty-web';
 import { loadEngine } from '../../../vendor/tests/support/wasm';
 import { DIACRITIC_COUNT, diacriticNumber } from '../protocol/rowcolumn-diacritics';
 import {
@@ -17,8 +17,6 @@ import {
 // text has U+10EEEE cells. Cells are 10x20 px, the screen is 20x6. tmux is not run; its
 // output is written out as it redraws a pane.
 
-type Ghostty = Awaited<ReturnType<typeof loadEngine>>;
-
 const MARKS = ['\u0305', '\u030d', '\u030e', '\u0310', '\u0312'];
 const P = '\u{10eeee}';
 const at = (row: number, col: number) => `${ESC}[${row + 1};${col + 1}H`;
@@ -29,7 +27,7 @@ const row = (r: number, cols = 4, id = 42) =>
 const image = (keys: string) => apc(`f=32,s=40,v=40,${keys}`, zeros(40 * 40 * 4));
 const VIRTUAL = 'a=T,U=1,i=42,c=4,r=2,q=2';
 
-let vt: Ghostty;
+let vt: TerminalEngine;
 let engine: GhosttyTerminal;
 let h: GraphicsHarness;
 

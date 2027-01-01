@@ -27,13 +27,8 @@ import {
 import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
-import type {
-  DesktopNotification,
-  TerminalEngine,
-  GhosttyCell,
-  GhosttyTerminal,
-  SearchState,
-} from './ghostty';
+import type { GhosttyCell } from '../engine/cell-types';
+import type { DesktopNotification, TerminalEngine, GhosttyTerminal, SearchState } from '../engine/engine-types';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
 import type {

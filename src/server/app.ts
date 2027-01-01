@@ -51,7 +51,6 @@ export function createServer(deps: ServerDeps): WebttyServer {
   const handleRequest = createRequestHandler({
     store,
     loadConfig,
-    wasmPath: deps.paths.wasmPath,
     clientDistPath: deps.paths.clientRoot,
     onStop: () => shutdown(),
   });

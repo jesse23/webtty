@@ -6,7 +6,7 @@
 // their rows never increase along the list, and the matches over a range of rows are a
 // run of it, found by binary search: a frame costs the same with ten matches or a
 // hundred thousand.
-import type { ScreenRange } from './ghostty';
+import type { ScreenRange } from '../engine/engine-types';
 
 /** Matches as libghostty-vt's search found them, and the selected one. */
 export interface SearchHighlights {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { RecordingTarget } from '../../../test-support/recording-target';
+import type { GhosttyTerminal } from '../../engine/engine-types';
 import type { WheelEngine, WheelHost } from '../../ghostty-web/core/host-types';
 import { MouseController } from '../../ghostty-web/core/mouse-controller';
 import { WheelController } from '../../ghostty-web/core/wheel-controller';
-import type { GhosttyTerminal } from '../../ghostty-web/ghostty';
 import { AT_ONCE, type Pace } from '../../ghostty-web/glide';
 import { loadEngine } from '../support/wasm';
 

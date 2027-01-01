@@ -2,7 +2,8 @@
 // an app sees it, on screen and in scrollback, the 0xRRGGBB of a decoded cell, and the
 // theme most engine tests create their terminals with.
 
-import type { GhosttyCell, GhosttyTerminal } from '../../ghostty-web/ghostty';
+import type { GhosttyCell } from '../../engine/cell-types';
+import type { GhosttyTerminal } from '../../engine/engine-types';
 
 /** The theme's default foreground. */
 export const FG = 0xd4d4d4;
