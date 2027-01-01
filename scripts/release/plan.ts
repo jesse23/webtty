@@ -1,0 +1,154 @@
+// The first step of a release: what there is to do (entry, ADR 083).
+//
+//   bun scripts/release/plan.ts main|next [--tag v3.0.0] [--skip 3.0.0-beta.1]
+//
+// It changes nothing. It prints `action=release|finish|none`, and for the first two the version,
+// its tag, its commit and npm's tag for it. `finish` is for a version that has its git tag, but
+// whose `webtty` is not on npm: its files are at the GitHub release, and nothing is built.
+// `--tag` asks for that; `--skip` gives up a version that was begun.
+
+import fs from 'node:fs';
+import { parseArgs } from 'node:util';
+import { MAIN_PACKAGE, packageOf, SYSTEMS } from '../npm-packages/packages';
+import { allTags, commitOf, commitsSince, git, run, tagsBefore } from './git';
+import { distTags, published } from './npm-state';
+import {
+  type Branch,
+  CHANNELS,
+  compareVersions,
+  formatVersion,
+  highest,
+  MAJOR,
+  nextVersion,
+  parseVersion,
+  type Version,
+} from './version';
+
+interface Plan {
+  action: 'release' | 'finish' | 'none';
+  version?: string;
+  tag?: string;
+  commit?: string;
+  npm_tag?: string;
+}
+
+const npmTagOf = ({ beta }: Version) => (beta === undefined ? CHANNELS.main : CHANNELS.next);
+
+function planFor(action: 'release' | 'finish', version: Version, commit: string): Plan {
+  const text = formatVersion(version);
+  return { action, version: text, tag: `v${text}`, commit, npm_tag: npmTagOf(version) };
+}
+
+/** A version that is for all must not take npm's `latest` back to an older one. */
+async function checkLatest(version: Version): Promise<void> {
+  if (version.beta !== undefined) return;
+  const latest = parseVersion((await distTags(MAIN_PACKAGE)).latest ?? '');
+  if (latest && compareVersions(version, latest) < 0)
+    throw new Error(
+      `npm's latest is ${formatVersion(latest)}, newer than ${formatVersion(version)}`,
+    );
+}
+
+/**
+ * Stops if a package of the version is there already. To build it again would give other files,
+ * also from the same commit; the run that began it has the right ones.
+ */
+async function checkNotBegun(version: string): Promise<void> {
+  for (const name of SYSTEMS.map(packageOf)) {
+    const found = await published(name, version);
+    if (!found) continue;
+    throw new Error(
+      `${name}@${version} is on npm already, from commit ${found.gitHead}. To finish it:\n` +
+        `  gh run list --workflow release.yml --commit ${found.gitHead}\n` +
+        '  gh run rerun <id> --failed\n' +
+        `Or give it up and take the next number: start the release with -f skip=${version}`,
+    );
+  }
+}
+
+/** To finish a version needs the files of its GitHub release. */
+function checkRelease(tag: string, commit: string): void {
+  try {
+    run('gh', ['release', 'view', tag, '--json', 'tagName']);
+  } catch (error) {
+    throw new Error(
+      `${tag} has no GitHub release to take the files from. The run that began it has them:\n` +
+        `  gh run list --workflow release.yml --commit ${commit}\n` +
+        `  gh run rerun <id> --failed\n${(error as Error).message}`,
+    );
+  }
+}
+
+async function finish(version: Version): Promise<Plan> {
+  const tag = `v${formatVersion(version)}`;
+  const commit = commitOf(tag);
+  if (!commit) throw new Error(`there is no tag ${tag}`);
+  await checkLatest(version);
+  checkRelease(tag, commit);
+  return planFor('finish', version, commit);
+}
+
+async function makePlan(branch: string, tag?: string, skip?: string): Promise<Plan> {
+  if (!Object.hasOwn(CHANNELS, branch)) throw new Error(`no releases from the branch ${branch}`);
+  if (tag) {
+    const version = parseVersion(tag);
+    if (!version || version.major < MAJOR) throw new Error(`not a tag of version ${MAJOR}: ${tag}`);
+    return finish(version);
+  }
+  const skipped = skip ? parseVersion(skip) : undefined;
+  if (skip && !skipped) throw new Error(`not a version: ${skip}`);
+
+  const head = git('rev-parse', 'HEAD');
+  const before = tagsBefore(head);
+  const isFor = (v: Version) => (branch === 'main') === (v.beta === undefined);
+  const last = highest(before.filter((v) => v.major >= MAJOR && isFor(v)));
+  if (last && !(skipped && compareVersions(last, skipped) === 0)) {
+    const text = formatVersion(last);
+    if (!(await published(MAIN_PACKAGE, text))) {
+      console.error(`${text} comes first, as it is not finished. Then start the release again.`);
+      return finish(last);
+    }
+    if (commitOf(`v${text}`) === head) {
+      console.error(`this commit is ${text} already`);
+      return { action: 'none' };
+    }
+  }
+
+  const stable = highest(before.filter((v) => v.beta === undefined));
+  const commits = commitsSince(stable && `v${formatVersion(stable)}`, head);
+  // Betas are counted on all branches, so that no number comes twice
+  const all = allTags();
+  const known = [...before, ...all.filter((v) => v.beta !== undefined)];
+  const version = nextVersion(branch as Branch, known, commits, skipped ? [skipped] : []);
+  if (!version) {
+    console.error(`no commit since ${stable && formatVersion(stable)} asks for a release`);
+    return { action: 'none' };
+  }
+  const newer = all.find((v) => v.beta === undefined && compareVersions(v, version) >= 0);
+  if (newer)
+    throw new Error(
+      `${formatVersion(newer)} is out, and ${formatVersion(version)} would be older. Merge main into ${branch} first.`,
+    );
+  await checkLatest(version);
+  await checkNotBegun(formatVersion(version));
+  return planFor('release', version, head);
+}
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { tag: { type: 'string' }, skip: { type: 'string' } },
+});
+try {
+  // Left empty in the form, an input is an empty text
+  const plan = await makePlan(
+    positionals[0] ?? '',
+    values.tag || undefined,
+    values.skip || undefined,
+  );
+  const lines = Object.entries(plan).map(([key, value]) => `${key}=${value}\n`);
+  process.stdout.write(lines.join(''));
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join(''));
+} catch (error) {
+  console.error((error as Error).message);
+  process.exit(1);
+}

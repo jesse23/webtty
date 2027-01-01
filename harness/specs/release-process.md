@@ -4,20 +4,9 @@
 
 ## Overview
 
-Automated release pipeline for webtty using semantic-release. Conventional commit prefixes in PR titles drive version bumps post-merge to `main`. semantic-release determines the version, publishes to npm, creates a GitHub Release with release notes, and pushes a git tag. No manual versioning, no release commits, no extra files. Git tags are the sole version record.
+webtty is released by GitHub Actions: as npm packages and as a GitHub release with a git tag. The version follows from the tags and the titles of the pull requests. Nobody writes a version into a file, and there are no release commits. People get it with `npx webtty`, `bunx webtty`, `npm install -g` or `bun add -g`.
 
-webtty targets developers who already have Node.js or Bun installed. Distribution is via `npx webtty` — no separate download needed.
-
-What is described below as the flow on `main` is that of version 2. Version 3 has its packages, and no step yet that publishes them.
-
-## The branch `next`
-
-Version 3 is made on `next`. Its server and CLI are a native program ([ADR 080](../adrs/080.architecture.native-program.md)). CI makes and tries its npm packages, but nothing may be published from there yet:
-
-- `release.yml` runs on a push to `main` only, and `.releaserc.json` names only `main`.
-- `"private": true` in `package.json` makes `npm publish` refuse, and semantic-release leaves npm out. It does not stop the tag and the GitHub Release, should this tree get to `main` with a `feat` or `fix`.
-
-- Each package that `pack:npm` makes is `"private": true` as well, so `npm publish` refuses the finished `.tgz` too. The step that publishes will leave that out on purpose, before the packages are tried, so that what is published is what was tried.
+This is the process of version 3. How to use it is in [Releasing](../../docs/releasing.md). Version 2 is released from its own tree, by semantic-release ([ADR 003](../adrs/003.release-process.semantic-release.md)): from `main` until `next` is merged there, and from a branch `2.x` after that.
 
 ## The packages of version 3
 
@@ -32,152 +21,83 @@ Each also has `package.json`, `README.md` and `LICENSE`. All of it is in `script
 
 From the version to the packages:
 
-1. **The version comes first,** as it is in the program: `WEBTTY_VERSION` is an input of `build:native`. CI uses `3.0.0-ci.<run>`. Without it a program says what `package.json` says, `0.0.0-development`.
+1. **The version comes first,** as it is in the program: `WEBTTY_VERSION` is an input of `build:native`. A release gives its own to CI; for a pull request it is `3.0.0-ci.<run>`. Without it a program says what `package.json` says, `0.0.0-development`.
 2. **`native build`** builds the four programs, and `native` tests them, each on its system.
-3. **`npm packages`** packs those files: `bun run pack:npm <version> <programs> <folder>`. It builds no program. It stops if a program is not of that version, which it reads in the file and, on its own system, asks the program, or if `npm pack` would put in a file too many or too few.
-4. **`install`** takes the packed files to each system and to Alpine: `bun run try:npm <folder>`. A read-only registry on the machine has them as `latest` and passes on everything else to npm's. Each way to install gets a home of its own, and they run side by side: `npm install -g`, also with `--ignore-scripts`, `npx`, `bunx`, `bun add -g`, npm and Bun in a project, and an install without optional packages. Each then uses webtty: version, server, a session, a command in it, stop. Two more go from webtty 2.3.2, with its server running, to version 3 and back. On Windows npm and Bun have to refuse version 3 and leave version 2 in place.
+3. **`npm packages`** packs those files: `bun run pack:npm <version> <programs> <folder> [commit]`. It builds no program. Only with a commit, which a release gives, can the packages be published; else they are `"private": true`. `SHA256SUMS` is written beside them, and its own checksum is an output of the job. It stops if a program is not of that version, which it reads in the file and, on its own system, asks the program, or if `npm pack` would put in a file too many or too few.
+4. **`install`** takes the packed files to each system and to Alpine, and compares them with that checksum: `bun run try:npm <folder>`. A read-only registry on the machine has them as `latest` and passes on everything else to npm's. Each way to install gets a home of its own, and they run side by side: `npm install -g`, also with `--ignore-scripts`, `npx`, `bunx`, `bun add -g`, npm and Bun in a project, and an install without optional packages. Each then uses webtty: version, server, a session, a command in it, stop. Two more go from webtty 2.3.2, with its server running, to version 3 and back. On Windows npm and Bun have to refuse version 3 and leave version 2 in place.
 
-## Principles
+## Channels
 
-| # | Principle | Meaning |
-|---|-----------|---------|
-| 1 | Developers don't version | Merge to `main` with a conventional PR title — CI handles the rest. |
-| 2 | Commit message is the changelog | PR title (squash merge commit message) is the changelog entry. No separate changeset files. |
-| 3 | Git tags are the version record | `package.json` version stays at `0.0.0-development`. Tags are the source of truth. |
-| 4 | Tag-only releases | No release commits pushed back to the repo. Clean one-commit-per-PR history. |
+| Branch | Started by | Version | npm tag |
+|---|---|---|---|
+| `next` | By hand only | A beta of what `main` would release next: `3.0.0-beta.1`, `3.0.0-beta.2` … | `next` |
+| `main` | Each push | The first is 3.0.0. Then by the commits since the last release: breaking change → major, `feat` → minor, `fix`, `perf`, `revert` → patch, else no release | `latest` |
+| `2.x` | Each push, with the workflow of version 2 | 2.3.3, 2.4.0 … | `release-2.x` |
 
-## Flow
+- A breaking change is `!` after the type, as in `feat!:`, or a line `BREAKING CHANGE: …` in the text of the commit.
+- A beta never changes `latest`; the release fails if it did.
+- No version is released that is older than npm's `latest`, or a beta of one that is out. After a release on `main`, `main` has to be merged into `next`.
+- Other branches release nothing.
 
-```
-PR                                   Post-Merge (main)
-+----------------------------+        +------------------------------------------+
-| lint, build, test, native  |   →    | semantic-release                         |
-| (PR check workflow)        | squash | analyze commits → determine version bump |
-+----------------------------+        | create GitHub Release + release notes    |
-                                      | push git tag                             |
-                                      +------------------------------------------+
-```
+## The order of a release
 
-### Developer Workflow
+Decided in [ADR 083](../adrs/083.release-process.safe-order.md). `.github/workflows/release.yml`, with its scripts in `scripts/release/`:
 
-1. Open a PR to `main` with a conventional commit prefix in the title
-2. Get review and approval
-3. Squash merge — PR title becomes the single commit message on `main`
-4. CI runs semantic-release post-merge:
-   - `fix:` → patch bump (`0.1.0` → `0.1.1`)
-   - `feat:` → minor bump (`0.1.0` → `0.2.0`)
-   - `feat!:` / `BREAKING CHANGE:` → major bump (`0.1.0` → `1.0.0`)
-   - `chore:`, `docs:`, `ci:`, `build:`, `test:` → no release
-5. npm package published, GitHub Release created with tag and release notes
+| Job | What it does | It may |
+|---|---|---|
+| `plan` | Works out the version, or what there is to finish | read |
+| `ci` | All of `ci.yml` with that version: builds, tests, packs and installs it on every system | read |
+| `systems` | Publishes the four system packages | log in to npm |
+| `tag` | Pushes the git tag, makes the GitHub release with the five packages and `SHA256SUMS` | write to the repository |
+| `webtty` | Publishes `webtty`, if all four are there | log in to npm |
 
-### Conventional Commit Prefixes
+Until the last job is done, `npx webtty` gives the version before.
 
-| Prefix | Bump | Example |
-|--------|------|---------|
-| `fix:` | Patch (0.0.x) | `fix: handle PTY exit on Windows` |
-| `feat:` | Minor (0.x.0) | `feat: add config file support` |
-| `feat!:` / `BREAKING CHANGE:` | Major (x.0.0) | `feat!: redesign WebSocket protocol` |
-| `chore:`, `docs:`, `ci:`, `build:`, `test:` | No release | `chore: update dev deps` |
+- **The same files.** Each job compares the packages with the checksum from `ci`. It comes from the last job there, `all systems`, so without every job there is none, and nothing is published.
+- **Again after a fault.** What is there is skipped if it is the same file; if one of the five is another file, nothing is published. npm's answer does not count, only what npm then has.
+- **`plan` finishes first what is open.** If the last tag of the branch has no `webtty` on npm, the run publishes that one, with the files of its GitHub release, and nothing else. If there are packages of a version without a tag, it stops and names the run to start again.
+- **Never back.** If npm's tag is on a newer version, as when an old run is started again, nothing is published.
+- **One release at a time,** and none is ended by a newer one.
+- **No dependency is installed** in the jobs that may publish or write.
 
-PRs that don't match a release prefix produce no release — no error, no tag.
+## Rehearsal
 
-## Pipeline Structure
+`bun test scripts/release` runs the jobs of `release.yml`, with the commands, conditions and values from that file, against a registry and a git remote on the machine: betas, 3.0.0, a fix, a fault at each step and the run that finishes it. `gh` and the programs are stand-ins, and `ci` is only the packing. It needs the licences from `bun run build`; in CI it runs in `npm packages`. It does not try npm's login, provenance or GitHub's rights.
 
-### PR Check Workflow (`.github/workflows/ci.yml`)
+## CI (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR to `main` or `next`, each job with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. `npm packages` and `install` are described [above](#the-packages-of-version-3); they run beside `native`, not after it. No versioning.
-
-### Release Workflow (`.github/workflows/release.yml`)
-
-```yaml
-on:
-  push:
-    branches:
-      - main
-
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      # npm trusted publishing: the npm login, so there is no npm token.
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.5.0
-      # semantic-release runs on Node and needs a newer one than Bun stands in for.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-      - run: bun install --frozen-lockfile
-      - run: bun run build
-      - name: Strip dev scripts before publish
-        run: bun scripts/clean-pkg-scripts.ts strip
-      - name: Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node_modules/.bin/semantic-release
-      - name: Restore dev scripts after publish
-        if: always()
-        run: bun scripts/clean-pkg-scripts.ts restore
-```
+Runs on every push to an open PR to `main` or `next`, and in each release. A draft waits for no Mac: it has no Mac jobs, packages and installs. `all systems` is green only if every job ran and succeeded. `lint` and `build` run in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. `npm packages` and `install` are described [above](#the-packages-of-version-3); they run beside `native`, not after it.
 
 ### Bun Version
 
-CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` line in `ci.yml`, `bun-version` in `ci.yml` and `release.yml`, `@types/bun` in `package.json`, and this SPEC.
-
-semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, and Bun 1.5.0 stands in for 26.12.1. The release job therefore installs Node 26.
+CI, the release and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines and `bun-version` in `ci.yml`, `bun-version` in `release.yml`, `@types/bun` in `package.json`, and this SPEC.
 
 ### npm Login
 
-The release logs in with npm trusted publishing, so there is no npm token to keep or renew: the job has `id-token: write`, and the package's settings on npmjs.com must name this repository and `release.yml` as a trusted publisher that may run `npm publish`. npm also requires `repository.url` in `package.json` to match this repository. A failed login stops the release before a tag is made.
+The release logs in with npm trusted publishing, so there is no npm token to keep or renew: the two jobs that publish have `id-token: write`, and the settings of each of the five packages on npmjs.com name this repository and `release.yml` as a trusted publisher that may run `npm publish`. npm also requires `repository.url` in `package.json` to match this repository, and adds the provenance by itself. A package has to exist before it can have a trusted publisher, so the first version of each is published by hand ([Releasing](../../docs/releasing.md#once-before-the-first-beta)).
 
-## Configuration
+## Commit titles
 
-### `.releaserc.json`
+PRs are squashed, so the title of a PR is the commit that counts, and a line of the release's text.
 
-```json
-{
-  "branches": ["main"],
-  "tagFormat": "v${version}",
-  "plugins": [
-    "@semantic-release/commit-analyzer",
-    "@semantic-release/release-notes-generator",
-    "@semantic-release/npm",
-    "@semantic-release/github"
-  ]
-}
-```
+| Title | Release on `main` |
+|---|---|
+| `fix:`, `perf:`, `revert:` | Patch |
+| `feat:` | Minor |
+| `feat!:`, or `BREAKING CHANGE: …` in the text | Major |
+| `chore:`, `docs:`, `ci:`, `build:`, `test:`, `refactor:` | None |
 
-## Version Progression
-
-```
-main branch:
-  v0.1.0   (feat: bootstrap terminal server)
-  v0.1.1   (fix: handle PTY exit on Windows)
-  v0.2.0   (feat: add config file support)
-  v1.0.0   (feat!: redesign WebSocket protocol)
-```
-
-## GitHub Settings (one-time)
+## GitHub and npm settings (one-time)
 
 | Setting | Value | Why |
 |---------|-------|-----|
-| Squash merging | Enabled | PR title becomes the commit message semantic-release reads |
-| Workflow permissions | Read and write | `GITHUB_TOKEN` needs to push tags and create releases |
-| Trusted publisher (npmjs.com, package settings) | `jesse23/webtty`, `release.yml`, `npm publish` allowed | The npm login; see [npm Login](#npm-login) |
+| Squash merging | Enabled | The PR title becomes the commit that the version follows from |
+| Trusted publisher (npmjs.com, settings of each of the five packages) | `jesse23/webtty`, `release.yml`, `npm publish` allowed | The npm login; see [npm Login](#npm-login) |
 
 ## Features
 
 | Feature | Status | Reference |
 |---------|--------|-----------|
-| Automated versioning via conventional commits | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md) |
-| npm publish on release | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md) |
-| GitHub Release with release notes | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md) |
+| Version from commit titles, npm publish, GitHub release | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md), for version 3 [ADR 083](../adrs/083.release-process.safe-order.md) |
 | Packages of version 3: launcher, one program per system, install tests | ✅ | [ADR 082](../adrs/082.release-process.npm-packages.md) |
-| Publishing them | | |
+| Publishing them in a safe order, betas, rehearsal | ✅ | [ADR 083](../adrs/083.release-process.safe-order.md) |

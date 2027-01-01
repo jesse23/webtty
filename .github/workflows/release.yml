@@ -1,17 +1,40 @@
 name: Release
 
+# ADR 083; how to use it: docs/releasing.md. A push to `next` starts nothing: a beta
+# is `gh workflow run release.yml --ref next`.
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Finish this version, such as v3.0.0. It has its tag, but webtty is not on npm
+        required: false
+      skip:
+        description: Give up this version, such as 3.0.0-beta.1, and take the next number
+        required: false
+
+# One at a time, and none is ended halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  # What there is to do: `release` a new version, `finish` one that has its tag, or `none`.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
-      contents: write
-      # npm trusted publishing: the npm login, so there is no npm token.
-      id-token: write
+      contents: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
+      npm_tag: ${{ steps.plan.outputs.npm_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,18 +43,114 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      # semantic-release runs on Node and needs a newer one than Bun stands in for.
+      - id: plan
+        run: bun scripts/release/plan.ts "$BRANCH" --tag "$TAG" --skip "$SKIP"
+        env:
+          BRANCH: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag }}
+          SKIP: ${{ inputs.skip }}
+          GH_TOKEN: ${{ github.token }}
+
+  # Builds and tests this version on every system. What comes out is what gets published.
+  ci:
+    needs: plan
+    if: needs.plan.outputs.action == 'release'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  # The jobs from here on install nothing: no dependency runs where something can be published.
+  systems:
+    name: publish the system packages
+    needs: [plan, ci]
+    # A skipped job is no failure to GitHub: without the checksum not every job has run
+    if: needs.ci.outputs.checksum != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # npm trusted publishing: the npm login, so there is no npm token.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: bun install --frozen-lockfile
-      - run: bun run build
-      - name: Strip dev scripts before publish
-        run: bun scripts/clean-pkg-scripts.ts strip
-      - name: Release
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages
+      - run: bun scripts/release/publish.ts systems packages "$NPM_TAG"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node_modules/.bin/semantic-release
-      - name: Restore dev scripts after publish
-        if: always()
-        run: bun scripts/clean-pkg-scripts.ts restore
+          NPM_TAG: ${{ needs.plan.outputs.npm_tag }}
+          WEBTTY_CHECKSUM: ${{ needs.ci.outputs.checksum }}
+
+  tag:
+    name: git tag and GitHub release
+    needs: [plan, ci, systems]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages
+      - run: |
+          gh auth setup-git
+          bun scripts/release/tag.ts "$VERSION" "$COMMIT" packages
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          WEBTTY_CHECKSUM: ${{ needs.ci.outputs.checksum }}
+          GH_TOKEN: ${{ github.token }}
+
+  # Last, as from here on people get it. To finish a version, its files come from its release.
+  webtty:
+    name: publish webtty
+    needs: [plan, ci, tag]
+    if: ${{ !cancelled() && (needs.tag.result == 'success' || needs.plan.outputs.action == 'finish') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.action == 'release'
+        with:
+          name: npm-packages
+          path: packages
+      - if: needs.plan.outputs.action == 'finish'
+        run: gh release download "$TAG" --dir packages
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+      - run: bun scripts/release/publish.ts webtty packages "$NPM_TAG"
+        env:
+          NPM_TAG: ${{ needs.plan.outputs.npm_tag }}
+          WEBTTY_CHECKSUM: ${{ needs.ci.outputs.checksum }}

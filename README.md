@@ -86,4 +86,4 @@ bun run build && bun run build:native
 
 The page is then built in. `bun test` compares the program with webtty 2.
 
-**The npm packages.** `bun run pack:npm` makes them from built programs, and `bun run try:npm` installs them with npm and Bun from a registry on your machine ([release process](harness/specs/release-process.md#the-packages-of-version-3)). Nothing can be published with either.
+**The npm packages.** `bun run pack:npm` makes them from built programs, and `bun run try:npm` installs them with npm and Bun from a registry on your machine ([release process](harness/specs/release-process.md#the-packages-of-version-3)). Nothing can be published with either; for that see [Releasing](docs/releasing.md).

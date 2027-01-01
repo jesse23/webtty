@@ -131,8 +131,10 @@ scripts/
                                 naming-rules.ts, ratchet.ts, ratchet-allowlist.ts (the data, with each entry's step)
   check-coverage.ts             entry: per-layer coverage targets and the pure-module list over bun's lcov report
                                 (run by test:coverage) (+ test)
-  npm-packages/                 the npm packages of version 3 (ADR 082): packages.ts names and package.json, folders.ts, launcher.sh, pack.ts (entry); registry.ts, sandbox.ts, try-install.ts (entry) the install tests
-  check-pkg-manager.ts  clean-pkg-scripts.ts   package-manager guard and publish-time script cleanup, which the release runs (headers; pure parts tested)
+  npm-packages/                 the npm packages of version 3 (ADR 082): packages.ts names and package.json, folders.ts, launcher.sh, pack.ts (entry); checksums.ts; registry.ts, sandbox.ts, try-install.ts (entry) the install tests
+  release/                      the release (ADR 083): plan.ts, publish.ts, tag.ts, placeholders.ts (entries); version.ts (pure), git.ts, npm-state.ts;
+                                rehearsal/ runs release.yml here: workflow.ts, place.ts, npm.ts (a registry), gh.ts (stands in for gh)
+  check-pkg-manager.ts          the package-manager guard
   scroll-bench/                 the scroll benchmark (SPEC scroll-benchmark, ADR 068): bench.ts entry (bench:scroll);
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,

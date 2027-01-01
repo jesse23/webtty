@@ -36,7 +36,10 @@ export interface About {
 export interface PackageJson extends About {
   name: string;
   version: string;
-  private: true;
+  /** In every package that is not for a release: `npm publish` refuses it. */
+  private?: true;
+  /** The commit a release is made from. npm shows it, so a later run knows what was begun. */
+  gitHead?: string;
   os: string[];
   cpu: string[];
   files: string[];
@@ -59,19 +62,21 @@ export function isVersion(text: string): boolean {
   return new RegExp(`^${number}\\.${number}\\.${number}(-${part}(\\.${part})*)?$`).test(text);
 }
 
-/** `npm publish` refuses a private package: the lock until there is a step that publishes. */
-const common = ({ description, license, repository }: About, version: string) =>
-  ({ version, description, license, repository, private: true }) as const;
+/** What a package is made for: a release from `commit`, or without one only to be tried. */
+const common = ({ description, license, repository }: About, version: string, commit?: string) => ({
+  ...{ version, description, license, repository },
+  ...(commit ? { gitHead: commit } : { private: true as const }),
+});
 
 /**
  * `webtty`. Its `os` and `cpu` make npm refuse it where there is no program, so that an update
  * there leaves webtty 2 in place.
  */
-export function mainPackage(about: About, version: string): PackageJson {
+export function mainPackage(about: About, version: string, commit?: string): PackageJson {
   const parts = SYSTEMS.map((system) => system.split('-'));
   return {
     name: MAIN_PACKAGE,
-    ...common(about, version),
+    ...common(about, version, commit),
     bin: { webtty: LAUNCHER },
     files: [LAUNCHER],
     os: [...new Set(parts.map(([os]) => os))],
@@ -82,11 +87,16 @@ export function mainPackage(about: About, version: string): PackageJson {
 }
 
 /** The package of one system. It has no `bin`, which would take the place of the launcher. */
-export function systemPackage(about: About, version: string, system: System): PackageJson {
+export function systemPackage(
+  about: About,
+  version: string,
+  system: System,
+  commit?: string,
+): PackageJson {
   const [os, cpu] = system.split('-');
   return {
     name: packageOf(system),
-    ...common(about, version),
+    ...common(about, version, commit),
     description: `The program of webtty for ${systemName(system)}`,
     files: [PROGRAM, 'THIRD_PARTY_LICENSES'],
     os: [os],

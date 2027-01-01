@@ -12,7 +12,6 @@ coverage/
 
 # npm publish artifacts
 *.tgz
-package.json.bak
 
 # Logs
 *.log
