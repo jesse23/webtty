@@ -230,6 +230,34 @@ describe.skipIf(!ready)('the native CLI prints what the TypeScript one prints', 
     await stop([s]);
   }, 20000);
 
+  test('a started server keeps none of the files its caller had open', async () => {
+    const pair = await both();
+    const ended = await Promise.all(
+      pair.map(async (s) => {
+        // `cat` ends once every process has closed the pipe, which the server is given as 3 and 9.
+        const script = '{ "$@" start >/dev/null 2>&1; } 3>&1 9>&1 | cat';
+        const p = Bun.spawn(['/bin/sh', '-c', script, 'sh', ...CLIS[s.name]], {
+          env: { ...process.env, HOME: s.home },
+          stdin: 'ignore',
+          stdout: 'ignore',
+        });
+        return Promise.race([p.exited.then(() => 'ended'), Bun.sleep(4000).then(() => 'hangs')]);
+      }),
+    );
+    await stop(pair);
+    expect(ended).toEqual(['ended', 'ended']);
+  }, 20000);
+
+  test('a program that cannot start is named, also with 0, 1 and 2 closed', async () => {
+    const s = await setup('native');
+    await cli(s, ['go', 'x']);
+    const env = { HOME: s.home, PATH: s.home, WEBTTY_NO_OPEN: '', NODE_ENV: '' };
+    expect((await cli(s, ['go', 'x'], env)).err).toContain('ENOENT');
+    const closed = Bun.spawn(['/bin/sh', '-c', '"$0" go x <&- >&- 2>&-', NATIVE], { env });
+    expect(await closed.exited).toBe(1);
+    await stop([s]);
+  }, 20000);
+
   test('--licenses prints the licences of all that is in the program', async () => {
     const s = await setup('native');
     const { out, code } = await cli(s, ['--licenses']);

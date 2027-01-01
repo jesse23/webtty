@@ -6,6 +6,7 @@
 #if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
 #define _DARWIN_C_SOURCE
 #endif
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -25,6 +26,36 @@ static int child_pipe[2] = {-1, -1};
 static int set_flags(int fd, int nonblock) {
   if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) return -1;
   return nonblock ? fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) : 0;
+}
+
+/* A pipe whose ends are above 2, so that giving a child its 0, 1 and 2 cannot overwrite them. */
+static int open_pipe(int ends[2]) {
+  if (pipe(ends) < 0) return -1;
+  for (int i = 0; i < 2; i++) {
+    if (ends[i] > 2) continue;
+    int moved = fcntl(ends[i], F_DUPFD, 3);
+    if (moved < 0) return -1;
+    close(ends[i]);
+    ends[i] = moved;
+  }
+  return 0;
+}
+
+/* Keeps every open file but 0, 1 and 2 from the programs started from now on. The one that
+ * started us may have left some open, and a server would hold on to them for its whole life. */
+void wt_keep_files(void) {
+  DIR *dir = opendir("/dev/fd");
+  if (!dir) {
+    struct rlimit lim;
+    int top = getrlimit(RLIMIT_NOFILE, &lim) < 0 || lim.rlim_cur > 65536 ? 65536 : (int)lim.rlim_cur;
+    for (int fd = 3; fd < top; fd++) (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return;
+  }
+  for (struct dirent *e; (e = readdir(dir));) {
+    int fd = atoi(e->d_name);
+    if (fd > 2) (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+  }
+  closedir(dir);
 }
 
 static void on_child(int sig) {
@@ -168,9 +199,9 @@ int64_t wt_spawn(const uint8_t *blob, size_t size, uint32_t argc, uint32_t envc,
   int pipes[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}}, err[2] = {-1, -1};
   int64_t result = 0;
   if (have < want) result = -EINVAL;
-  if (!result && pipe(err) < 0) result = -errno;
+  if (!result && open_pipe(err) < 0) result = -errno;
   for (int i = 0; !result && mode == MODE_PIPES && i < 3; i++) {
-    if (pipe(pipes[i]) < 0) result = -errno;
+    if (open_pipe(pipes[i]) < 0) result = -errno;
   }
   if (!result && (set_flags(err[0], 0) < 0 || set_flags(err[1], 0) < 0)) result = -errno;
   for (int i = 0; !result && mode == MODE_PIPES && i < 3; i++) {

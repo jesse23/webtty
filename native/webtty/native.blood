@@ -6,6 +6,7 @@ pub shareable extern service Native {
     fn asset_copy(i: u32, mut dst: [u8]) -> u64 = "wt_asset_copy"
     fn child_events() -> i32 = "wt_child_events"
     fn child_events_clear() = "wt_child_events_clear"
+    fn keep_files() = "wt_keep_files"
     fn raise_open_files() -> u64 = "wt_raise_open_files"
     fn home(mut dst: [u8]) -> u64 = "wt_home"
     fn spawn(blob: [u8], argc: u32, envc: u32, mode: i32, mut fds: [i32]) -> i64 = "wt_spawn"
@@ -70,6 +71,7 @@ pub fn spawn_program(argv: [str], env: [(str, str)], cwd: str, log: str, mode: S
         blob.push_str(e.1)
         blob.push_byte(0)
     }
+    if mode is .Detached { Native.keep_files() }
     let fds: [i32; 3] = [-1, -1, -1]
     let m: i32 = match mode { .Pipes => 0, .Detached => 1, .Inherit => 2 }
     let pid = Native.spawn(blob, argv.len().to_u32(), env.len().to_u32(), m, mut fds)

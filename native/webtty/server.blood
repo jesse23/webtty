@@ -241,7 +241,6 @@ priv fn read_frames(mut srv: Server, mut c: Conn, mut ptys: Vec<PtySlot>, mut po
     c.inbox = move rx
 }
 
-/// The client broke the protocol: it is told and the socket ends.
 /// Why the frame at the start of `d` is malformed: 1009 for an impossible length, 1007 for text
 /// that is not UTF-8, 1002 for the rest.
 priv fn malformed_code(d: [u8]) -> u16 {
@@ -257,6 +256,7 @@ priv fn malformed_code(d: [u8]) -> u16 {
     if known { 1007 } else { 1002 }
 }
 
+/// The client broke the protocol: it is told and the socket ends.
 priv fn fail_ws(mut c: Conn, code: u16) needs { std.sys.Clock } {
     close_ws(mut c, code, "", now())
     c.last = true
@@ -793,6 +793,7 @@ pub fn serve() -> u8 needs { std.sys.Host, std.os.Libc, pty.PtySys, Native } {
         std.sys.Stdio.eprintln("webtty: cannot find the host $host")
         return 1
     }
+    Native.keep_files()
     let _ = Native.raise_open_files()
     std.sys.Process.ignore_sigpipe()
     let options = std.sys.ListenOptions { backlog: 511 }
