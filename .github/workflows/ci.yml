@@ -266,3 +266,61 @@ jobs:
           name: npm-packages
           path: packages
       - run: bun run try:npm packages
+
+  # Temporary: what happens on macOS 14, and with Bun on Windows.
+  probe-macos-14:
+    needs: packages
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages
+      - run: |
+          sw_vers; uname -srm
+          mkdir a b && tar -xzf packages/webtty-darwin-arm64-*.tgz -C a && tar -xzf packages/webtty-3*.tgz -C b
+          a/package/webtty --version; echo "program: $?"
+          HOME=$PWD/a PORT=23999 WEBTTY_NO_OPEN=1 a/package/webtty run x; echo "session: $?"
+          HOME=$PWD/a PORT=23999 a/package/webtty run x echo hi; HOME=$PWD/a PORT=23999 a/package/webtty stop
+          b/package/bin/webtty --version; echo "launcher: $?"
+
+  probe-windows-bun:
+    needs: packages
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages
+      - shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-Content probe.ts "import { startRegistry } from './scripts/npm-packages/registry'; const r = await startRegistry('packages'); await Bun.write('url.txt', r.url); setTimeout(() => process.exit(0), 180000);"
+          Start-Process bun -ArgumentList 'probe.ts' -NoNewWindow
+          Start-Sleep 4
+          $env:npm_config_registry = Get-Content url.txt
+          $b = "$env:USERPROFILE\.bun\bin"
+          function t($what) { Write-Host "### $what"; Invoke-Expression "$what 2>&1" | Out-Host; Write-Host "exit $LASTEXITCODE" }
+          t 'npm install -g webtty'
+          t 'npx --yes webtty --version'
+          t 'bunx webtty --version'
+          t 'bun add -g webtty@2.3.2'
+          t "$b\webtty --version"
+          t 'bun add -g webtty'
+          t "$b\webtty --version"
+          t 'npm install -g --force webtty'
+          t 'webtty --version'
+          t 'cmd /c webtty --version'
+          exit 0
