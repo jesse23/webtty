@@ -10,6 +10,21 @@ The `webtty` CLI controls a running webtty server over HTTP. It handles two conc
 
 The CLI communicates with the server over HTTP, plus the session's WebSocket when `webtty run <id>` starts a PTY — no Unix sockets, no PID files. Whether the server is running is determined by a single question: does `GET /api/sessions` respond with a JSON array? Connection refused (or a non-webtty process on the same port) means not running.
 
+## A server of another version
+
+After an update without `webtty stop` the old server keeps running. The native program says so on stderr when `start`, `go` (also without arguments) or `run <id>` finds a server that runs already:
+
+| The server | It says | `go` |
+|---|---|---|
+| Gives another version, and has its page | Both versions | Opens the page |
+| Gives another version, and has lost its page | Both versions, and that the page is lost | Opens nothing, creates no session, exits with 1 |
+| Gives the same version or none, and has lost its page | That the page is lost, probably by an update | The same |
+| Gives the same version or none, and has its page | Nothing | Opens the page |
+
+A second line names the way out, `webtty stop` and then `webtty start`, and that the stop closes all open sessions. The CLI never stops the server for this. Output and exit codes are otherwise as without the note.
+
+`ls`, `rm`, `mv`, `stop` and `run <id> <cmd>` say nothing: they need no page and work on an old server as on a new one, and the stderr of `run <id> <cmd>` is the command's own. What an updated webtty 2 also loses is node-pty: shells that run go on, a new one does not start, and `run <id>` ends with 0 all the same, with the note. The reasons for asking about both the version and the page are in [ADR 080](../adrs/080.architecture.native-program.md).
+
 ## Commands
 
 | Command | Description |
@@ -73,3 +88,4 @@ The native build in `native/webtty/` has the same commands and output ([ADR 080]
 | Stop on last rm | `webtty rm` auto-stops the server when the last session is removed | [ADR 011](../adrs/011.cli.config-and-help.md) | ✅ |
 | Run | `webtty run <id>` — start PTY without browser (auto-starts server + session); `webtty run <id> <cmd> [args...]` — run command headlessly, stream stdout/stderr, forward exit code | [ADR 029](../adrs/029.cli.exec.md) | ✅ |
 | Version flag | `webtty --version` / `-v` — print the package version | — | ✅ |
+| Server of another version | `start`, `go` and `run <id>` say when the running server is not of this version, and `go` opens no page it has lost; native program only | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |

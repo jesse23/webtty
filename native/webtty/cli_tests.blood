@@ -34,3 +34,11 @@ test "bytes as the text to put into the config" {
         (b"\n".to_vec(), "\"\\n\""), (b"\"".to_vec(), "\"\\\"\""), (b"\\".to_vec(), "\"\\\\\""), (b"\x00".to_vec(), "\"\\u0000\""), (b"\x7f".to_vec(), "\"\\u007f\""),
     ] { assert bytes_to_chars(c.0) == c.1 }
 }
+
+test "only what looks like a version is shown as one" {
+    for v in ["2.3.2", "3.0.0-dev.5aba65c", "0.0.0-development", "3.0.0+x"] { assert is_version(v) }
+    for v in ["", "unknown", "v2", "2.3.2 ", "2\x1b[2J", "2.3\n"] { assert !is_version(v) }
+    let long = "1"
+    for _ in 0..64 { long.push("0") }
+    assert !is_version(long)
+}
