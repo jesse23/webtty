@@ -179,8 +179,9 @@ priv fn color24(p: vt.Palette, c: vt.Color, default: u64) -> u64 {
 }
 
 /// Row `abs` (0 is the oldest in the scrollback) as 16 bytes a cell: codepoint, fg, bg, flags (the
-/// client's CellFlags), width, whether it is part of a link. Returns bit 0 wrapped, bit 1 has graphemes, bit 2 has links,
-/// bit 3 has placeholders of kitty images (U+10EEEE).
+/// client's CellFlags), width, whether it is part of a link. A letter and the signs after it
+/// (`is_sign`) are one cell as wide as all of them. Returns bit 0 wrapped, bit 1 has graphemes, bit 2
+/// has links, bit 3 has placeholders of kitty images (U+10EEEE).
 @export("vtw_row")
 pub fn row(h: u64, abs: u32, fg0: u32, bg0: u32, mut o: [u8]) -> u32 {
     with_term(h, { mut x =>
@@ -195,6 +196,9 @@ pub fn row(h: u64, abs: u32, fg0: u32, bg0: u32, mut o: [u8]) -> u32 {
         let d_bg = bg0.to_u64()
         let last = 0u16
         let images = false
+        let joined = false
+        // The last cell with text: its place in `o`, its width and how many characters follow its first
+        let (head, head_width, head_more) = (NO_CELL, 0u64, 0u64)
         let fg = d_fg
         let bg = d_bg
         let flags = 0u64
@@ -230,13 +234,28 @@ pub fn row(h: u64, abs: u32, fg0: u32, bg0: u32, mut o: [u8]) -> u32 {
             let width = if wide == vt.WIDE_PRIMARY { 2u64 } else if wide == vt.WIDE_NARROW { 1 } else { 0 }
             let link = if links && cell.has_hyperlink() { 1u64 } else { 0 }
             let at = col * 16
+            if width > 0 {
+                if head != NO_CELL && is_sign(cp & 0xFF_FFFF) {
+                    joined = true
+                    head_width += width
+                    head_more += 1 + (cp >> 24)
+                    o[head + 3] = (if head_more > 255 { 255 } else { head_more }).to_u8()
+                    o[head + 13] = (if head_width > 255 { 255 } else { head_width }).to_u8()
+                    cp = 0
+                    width = 0
+                } else {
+                    head = if cp == 0 { NO_CELL } else { at }
+                    head_width = width
+                    head_more = cp >> 24
+                }
+            }
             set32(mut o, at, cp)
             set32(mut o, at + 4, fg)
             set32(mut o, at + 8, cell_bg)
             set32(mut o, at + 12, flags | width << 8 | link << 16)
         }
         (if meta.is_wrapped() { 1u32 } else { 0 })
-            | (if (meta.flags & vt.ROW_HAS_GRAPHEME) != 0 { 2u32 } else { 0 })
+            | (if joined || (meta.flags & vt.ROW_HAS_GRAPHEME) != 0 { 2u32 } else { 0 })
             | (if links { 4u32 } else { 0 })
             | (if images { 8u32 } else { 0 })
     })
@@ -296,19 +315,39 @@ pub fn copy(h: u64, mut o: [u8]) -> u32 {
     with_term(h, { mut x => let _ = std.slice.copy_bytes(mut o, x.out.view_of()); x.out.len().to_u32() })
 }
 
-@export("vtw_grapheme")
-pub fn grapheme(h: u64, abs: u32, col: u32) -> u32 {
+/// The texts of the cells of row `abs` that `vtw_row` gave more than one character, from left to right,
+/// each ended by NUL.
+@export("vtw_graphemes")
+pub fn graphemes(h: u64, abs: u32) -> u32 {
     with_term(h, { mut x =>
         x.out.clear()
         let s = screen(x.t)
         let r = abs.to_u64()
-        if r >= s.pages.total_rows || col.to_u64() >= s.cols { return 0u32 }
+        if r >= s.pages.total_rows { return 0u32 }
         let loc = s.pages.locate(r)
         let page = s.pages.pages[loc.page_id.to_u64()]
-        let cell = vt.Cell.from_raw(std.buf.get<u64>(page.cells, loc.cell_off + col.to_u64()))
-        if cell.tag_bits() == vt.TAG_GRAPHEME {
-            for c in page.graphemes.get(cell.grapheme_index()) { let _ = x.out.push_scalar(c) }
+        // The letter before, and whether signs or a cell of its own made it more than one character
+        let (letter, many) = (0u32, false)
+        for col in 0..s.cols {
+            let cell = vt.Cell.from_raw(std.buf.get<u64>(page.cells, loc.cell_off + col))
+            let tag = cell.tag_bits()
+            let wide = cell.width_bits()
+            if wide != vt.WIDE_PRIMARY && wide != vt.WIDE_NARROW { continue }
+            let all: [u32] = if tag == vt.TAG_GRAPHEME { page.graphemes.get(cell.grapheme_index()) } else { [] }
+            let first = if all.len() > 0 { all[0] } else if tag == vt.TAG_CODEPOINT { cell.codepoint() } else { 0u32 }
+            if letter != 0 && is_sign(first.to_u64()) {
+                if !many { let _ = x.out.push_scalar(letter) }
+                many = true
+            } else {
+                if many { x.out.push_byte(0) }
+                letter = first
+                many = all.len() > 1
+                if !many { continue }
+            }
+            if all.len() == 0 { let _ = x.out.push_scalar(first) }
+            for c in all { let _ = x.out.push_scalar(c) }
         }
+        if many { x.out.push_byte(0) }
         x.out.len().to_u32()
     })
 }
@@ -482,8 +521,12 @@ pub fn select_text(h: u64, r0: u32, c0: u32, r1: u32, c1: u32) -> u32 {
                 col = 1
             }
         }
+        // A letter goes with all of its signs
+        let (top, from) = (r0.to_u64(), c0.to_u64())
+        if top < s.pages.total_rows && from < s.cols { from = letter_of(s, top, from) }
+        if row < s.pages.total_rows && col < s.cols { col = last_sign(s, row, col) }
         let sel = vt.Selection {
-            anchor: vt.AbsPoint.new(r0.to_u64(), c0.to_u64()),
+            anchor: vt.AbsPoint.new(top, from),
             focus: vt.AbsPoint.new(row, col),
             kind: .Char,
         }
@@ -523,9 +566,9 @@ pub fn search_hits(h: u64) -> u32 {
             // The second half of a wide character belongs to its first.
             let wide = cell.width_bits()
             if col > 0 && wide != vt.WIDE_PRIMARY && wide != vt.WIDE_NARROW { col -= 1 }
-            put32(mut x.out, m.start_col)
+            put32(mut x.out, letter_of(s, m.abs_row, m.start_col))
             put32(mut x.out, m.abs_row)
-            put32(mut x.out, col)
+            put32(mut x.out, letter_of(s, row, col))
             put32(mut x.out, row)
         }
         x.out.len().to_u32()

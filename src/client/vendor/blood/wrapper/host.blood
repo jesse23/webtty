@@ -1,5 +1,5 @@
 /// What `vt` leaves to its host, done from outside so that `pkg/vt` stays as released: long clipboard
-/// writes, the limit of other OSC, the host's own cursor, and rows that go to the scrollback.
+/// writes, the limit of other OSC, colours by name, the host's own cursor, and rows that go to the scrollback.
 namespace vtwasm
 
 /// Bytes fed at once. So few cannot fill the event queue of `vt`, which drops what is over its limit.
@@ -71,7 +71,10 @@ priv fn feed_watched(mut x: Term, data: [u8]) {
         if osc {
             x.t.feed(data[from..i])
             from = i
-            if x.t.parser.state is .OscString { pad_clip(mut x.t.parser.osc_buf) }
+            if x.t.parser.state is .OscString {
+                pad_clip(mut x.t.parser.osc_buf)
+                number_colors(mut x.t.parser.osc_buf)
+            }
         }
         let next: u8 = if data[i] == 0x1B && i + 1 < data.len() { data[i + 1] } else { 0 }
         csi = next == '[' || next == 'c'

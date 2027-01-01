@@ -75,8 +75,16 @@ export const KNOWN: readonly KnownGroup[] = [
     ],
   },
   {
-    why: 'Ghostty joins an Indic cluster into two cells, Blood gives each part its width.',
-    names: ['an Indic cluster'],
+    why: 'Ghostty gives a cluster of joined consonants two cells. In Blood it has the width of its parts, with a vowel sign three cells, and in Bengali, Telugu, Malayalam, Khmer and Burmese one.',
+    names: ['an Indic cluster', 'an Indic cluster of one cell'],
+  },
+  {
+    why: 'A letter in the last column whose vowel sign takes a cell goes to the next row in Ghostty. In Blood only the sign does.',
+    names: ['a vowel sign over the edge'],
+  },
+  {
+    why: 'Output over the cell of a vowel sign leaves the letter in Blood. Ghostty erases both.',
+    names: ['output over a vowel sign'],
   },
   {
     why: 'A new width keeps the tab stops that a program has set or cleared, and each screen has its own. In Ghostty a new width sets them again, and the screens share them.',
@@ -123,10 +131,6 @@ export const KNOWN: readonly KnownGroup[] = [
       'hostile text: DECRQSS',
       'endless: a DCS without an end',
     ],
-  },
-  {
-    why: 'Blood reads colours by number only, not by name.',
-    names: ['colours by number and name'],
   },
   {
     why: '0 counts as 1, as in xterm for all but T; Ghostty does nothing.',

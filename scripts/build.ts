@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LICENSE_FILES, verifiedWasm } from './blood-vt/pin';
 
+// So that no file of an older build stays and is published
+fs.rmSync('./dist', { recursive: true, force: true });
+
 const serverResult = await Bun.build({
   entrypoints: ['./src/server/index.ts', './src/cli/index.ts'],
   outdir: './dist',
@@ -47,10 +50,8 @@ const bloodDir = path.resolve('./src/client/vendor/blood');
 const blood = verifiedWasm(bloodDir);
 fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
 
-// The zsh and bash prompt mark scripts, which the shells read from dist/ (ADR 074). Removed
-// first, so that no file of an older build stays.
+// The zsh and bash prompt mark scripts, which the shells read from dist/ (ADR 074).
 const shellIntegrationDir = path.resolve('./dist/shell-integration');
-fs.rmSync(shellIntegrationDir, { recursive: true, force: true });
 fs.cpSync(path.resolve('./native/webtty/shell-integration'), shellIntegrationDir, {
   recursive: true,
 });
