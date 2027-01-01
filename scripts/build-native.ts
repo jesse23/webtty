@@ -1,4 +1,4 @@
-// Builds the native webtty (native/webtty, ADR 079) from a built dist/: copies the files the
+// Builds the native webtty (native/webtty, ADR 080) from a built dist/: copies the files the
 // program embeds, then runs the Blood compiler (entry). `BLOOD` names the compiler, `--target`
 // another platform; `BLOOD_CC` is then a C compiler that has that platform's headers.
 

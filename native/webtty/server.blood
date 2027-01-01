@@ -230,7 +230,10 @@ priv fn read_frames(mut srv: Server, mut c: Conn, mut ptys: Vec<PtySlot>, mut po
                 on_frame(mut srv, mut c, frame, mut ptys, mut poll)
             },
             .TooLarge { .. } => fail_ws(mut c, 1009),
-            .Malformed => fail_ws(mut c, 1002),
+            .Malformed => {
+                let code = malformed_code(rx.view_range(at, rx.len()))
+                fail_ws(mut c, code)
+            },
         }
     }
     if c.last { return }
@@ -239,6 +242,21 @@ priv fn read_frames(mut srv: Server, mut c: Conn, mut ptys: Vec<PtySlot>, mut po
 }
 
 /// The client broke the protocol: it is told and the socket ends.
+/// Why the frame at the start of `d` is malformed: 1009 for an impossible length, 1007 for text
+/// that is not UTF-8, 1002 for the rest.
+priv fn malformed_code(d: [u8]) -> u16 {
+    if d.len() < 8 || d[0] & 0x70 != 0 || d[1] & 0x80 == 0 { return 1002 }
+    let length = d[1] & 0x7f
+    if length == 127 && d[2] & 0x80 != 0 { return 1009 }
+    let op = d[0] & 0x8f
+    if op == 0x81 { return 1007 }
+    if op != 0x88 || length < 3 || length > 125 { return 1002 }
+    // A close: its own code is at fault, or else the reason after it.
+    let code = (d[6] ^ d[2]).to_u16() << 8 | (d[7] ^ d[3]).to_u16()
+    let known = code >= 1000 && code <= 1014 && !(code >= 1004 && code <= 1006) || code >= 3000 && code <= 4999
+    if known { 1007 } else { 1002 }
+}
+
 priv fn fail_ws(mut c: Conn, code: u16) needs { std.sys.Clock } {
     close_ws(mut c, code, "", now())
     c.last = true

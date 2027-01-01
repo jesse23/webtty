@@ -107,7 +107,7 @@ export async function startLiveServer(options: LiveServerOptions): Promise<LiveS
 
 /**
  * The server for a test that only needs its network side: in the test process, or the native
- * program when WEBTTY_NATIVE names one (ADR 079). That one gets the test's HOME and /bin/sh.
+ * program when WEBTTY_NATIVE names one (ADR 080). That one gets the test's HOME and /bin/sh.
  */
 export async function startTestServer(options: LiveServerOptions): Promise<TestServer> {
   if (!NATIVE) return startLiveServer(options);

@@ -1,5 +1,5 @@
 // The native server answers HTTP requests as the TypeScript one does: the same raw requests go
-// to both, and status, headers and body have to be equal (contract test, ADR 079).
+// to both, and status, headers and body have to be equal (contract test, ADR 080).
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -192,6 +192,22 @@ describe.skipIf(!ready)('the native CLI prints what the TypeScript one prints', 
     fs.rmSync(s.home, { recursive: true, force: true });
   }, 20000);
 
+  test('a started server never starts another one', async () => {
+    // With the mark the CLI gives the server, no command line starts a process.
+    const s = await setup('native');
+    for (const line of [['start'], ['go'], [], ['run', 'x']]) {
+      const { err, code } = await cli(s, line, { WEBTTY_SERVER: '1' });
+      expect([line, code, err]).toEqual([line, 1, 'webtty: a server does not start another one\n']);
+    }
+    expect((await cli(s, ['ls'])).out).toBe('webtty is not running\n');
+    // A shell of that server does not have the mark, so webtty works in it.
+    await cli(s, ['start']);
+    await cli(s, ['run', 'x']);
+    const shell = await cli(s, ['run', 'x', 'sh', '-c', 'echo "[$WEBTTY_SERVER$PORT]"']);
+    expect(shell.out).toBe('[]\n');
+    await stop([s]);
+  }, 20000);
+
   test('logs writes the server log', async () => {
     const pair = await both({ logs: true });
     await same(pair, [['start'], ['stop']]);

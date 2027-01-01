@@ -102,13 +102,22 @@ pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Host, std.sys.FsSys, std.os
 
 // ---- The server as a background process
 
+/// Set for the server the CLI starts, which never starts another: a fault in reading the
+/// command line must not make the program start itself without end.
+pub const STARTED: str = "WEBTTY_SERVER"
+
 /// Starts the server and waits until it answers. False once the reason it does not is printed.
 priv fn start_server(conf: Config) -> bool needs { std.sys.Host, std.os.Libc, Native } {
+    if std.sys.Env.var(STARTED) is .Some(_) {
+        let _ = err("webtty: a server does not start another one")
+        return false
+    }
     let me = try { std.sys.Process.self_path()? } catch { std.sys.IoError { .. } => "webtty" }
     let env = std.sys.Env.vars()
     let port = ""
     push_number(mut port, conf.port)
     set_var(mut env, "PORT", port)
+    set_var(mut env, STARTED, "1")
     let log = if conf.logs { std.path.join(config_dir(), "server.log") } else { "" }
     try { let _ = spawn_program([me, "serve"], env, "", log, .Detached)? } catch {
         SpawnError { name } => {

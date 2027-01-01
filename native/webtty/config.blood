@@ -97,11 +97,11 @@ pub fn set_var(mut env: Vec<(str, str)>, name: str, value: str) {
     env.push((name.clone(), value.clone()))
 }
 
-/// The environment a shell or a command starts with: the server's own without `PORT`, the
-/// config's over it, and a UTF-8 locale when neither names one (ADR 030).
+/// The environment a shell or a command starts with: the server's own without `PORT` and
+/// the mark of a started server, the config's over it, and a UTF-8 locale when neither names one (ADR 030).
 pub fn spawn_env(c: Config) -> Vec<(str, str)> needs { std.sys.Env } {
     let env: Vec<(str, str)> = []
-    for e in std.sys.Env.vars() { if e.0 != "PORT" { env.push((e.0.clone(), e.1.clone())) } }
+    for e in std.sys.Env.vars() { if e.0 != "PORT" && e.0 != STARTED { env.push((e.0.clone(), e.1.clone())) } }
     for e in c.env { set_var(mut env, e.0, e.1) }
     for k in ["LC_ALL", "LC_CTYPE", "LANG"] { if (get_var(env, k) ?? "") != "" { return env } }
     set_var(mut env, "LANG", if std.os.target() is .MacOs { "en_US.UTF-8" } else { "C.UTF-8" })

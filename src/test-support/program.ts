@@ -1,5 +1,5 @@
 // Which webtty the end-to-end tests run: the TypeScript entries, or the program that
-// WEBTTY_NATIVE names (ADR 079). A test-support utility module (ADR 062, ADR 064).
+// WEBTTY_NATIVE names (ADR 080). A test-support utility module (ADR 062, ADR 064).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isWindows, runningUnderBun } from '../runtime';

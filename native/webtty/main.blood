@@ -1,4 +1,4 @@
-/// webtty as one native program (ADR 079): `webtty serve` is the server, the rest is the CLI.
+/// webtty as one native program (ADR 080): `webtty serve` is the server, the rest is the CLI.
 namespace webtty
 
 pub fn main() -> u8 {
