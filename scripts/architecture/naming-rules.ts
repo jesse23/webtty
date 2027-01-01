@@ -19,15 +19,8 @@ export const BANNED_STEMS = new Set(['utils', 'helpers', 'misc', 'types']);
 /** A folder named for a kind of code rather than a domain. */
 export const BANNED_FOLDERS = new Set(['common']);
 
-/** The folders whose index.ts is an entry, a facade or the vendor barrel. */
-export const INDEX_FOLDERS = new Set([
-  'src/client',
-  'src/server',
-  'src/cli',
-  'src/pty',
-  'src/config',
-  'src/client/vendor/terminal',
-]);
+/** The folders whose index.ts is the entry or the vendor barrel. */
+export const INDEX_FOLDERS = new Set(['src/client', 'src/client/vendor/terminal']);
 
 function violation(rule: RuleId, file: string, message: string): Violation {
   return { rule, file, key: `${rule} ${file}`, message: `${file} ${message}` };

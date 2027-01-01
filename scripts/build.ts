@@ -1,32 +1,15 @@
-// Builds dist/: the server and CLI bundles for Node, the minified browser bundle, the page and
-// stylesheet, the verified wasm of the engine, the shell integration scripts and
-// THIRD_PARTY_LICENSES (entry, ADR 074, ADR 079, ADR 081). The output names are fixed;
-// package.json and the server serve them by name.
+// Builds dist/, which the native program has built in (build-native.ts): the minified browser
+// bundle, the page and stylesheet, the verified wasm of the engine, the shell integration scripts
+// and THIRD_PARTY_LICENSES (entry, ADR 074, ADR 079, ADR 081). The program serves them by name.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { LICENSE_FILES, verifiedWasm } from './blood-vt/pin';
 
-// So that no file of an older build stays and is published
+// So that no file of an older build stays and gets into the program
 fs.rmSync('./dist', { recursive: true, force: true });
 
-const serverResult = await Bun.build({
-  entrypoints: ['./src/server/index.ts', './src/cli/index.ts'],
-  outdir: './dist',
-  target: 'node',
-  format: 'esm',
-  sourcemap: 'external',
-  external: ['@lydell/node-pty', 'ws'],
-  banner: '#!/usr/bin/env node\n',
-});
-
-if (!serverResult.success) {
-  console.error('Server build failed:');
-  for (const log of serverResult.logs) console.error(log);
-  process.exit(1);
-}
-
-const clientResult = await Bun.build({
+const result = await Bun.build({
   entrypoints: ['./src/client/index.ts'],
   outdir: './dist',
   target: 'browser',
@@ -35,9 +18,9 @@ const clientResult = await Bun.build({
   naming: 'client-browser.js',
 });
 
-if (!clientResult.success) {
+if (!result.success) {
   console.error('Client build failed:');
-  for (const log of clientResult.logs) console.error(log);
+  for (const log of result.logs) console.error(log);
   process.exit(1);
 }
 
@@ -45,7 +28,7 @@ fs.copyFileSync(path.resolve('./src/client/client.html'), path.resolve('./dist/c
 fs.copyFileSync(path.resolve('./src/client/index.css'), path.resolve('./dist/client.css'));
 
 // Nothing is fetched: the committed wasm of the engine is copied, only if it matches its
-// sidecar, so the published package needs nothing outside dist/.
+// sidecar, so the page needs nothing outside dist/.
 const bloodDir = path.resolve('./src/client/vendor/blood');
 const blood = verifiedWasm(bloodDir);
 fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
@@ -79,5 +62,5 @@ fs.writeFileSync(
   ].join('\n'),
 );
 
-const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 6;
+const totalFiles = result.outputs.length + 6;
 console.log(`✓ Build complete (${totalFiles} files)`);

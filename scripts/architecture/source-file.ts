@@ -14,10 +14,7 @@ export type RuleId =
   | 'size'
   | 'test-import'
   | 'client-node'
-  | 'client-server'
-  | 'client-config-value'
-  | 'server-client'
-  | 'cli-server'
+  | 'client-outside'
   | 'vendor-outside'
   | 'vendor-deep'
   | 'feature-feature'
@@ -55,19 +52,14 @@ export const VENDOR_ENTRIES: readonly string[] = [
   `${BLOOD_ROOT}blood.ts`,
 ];
 
-/** The layers the import rules talk about; `shared` is src/version.ts and its kin. */
-export type Layer =
-  'vendor' | 'client' | 'server' | 'cli' | 'pty' | 'config' | 'scripts' | 'shared';
+/** The layers the import rules talk about; `other` is what is in none of them. */
+export type Layer = 'vendor' | 'client' | 'scripts' | 'other';
 
 const LAYER_PREFIXES: [string, Layer][] = [
   [VENDOR_ROOT, 'vendor'],
   [ENGINE_ROOT, 'vendor'],
   [BLOOD_ROOT, 'vendor'],
   ['src/client/', 'client'],
-  ['src/server/', 'server'],
-  ['src/cli/', 'cli'],
-  ['src/pty/', 'pty'],
-  ['src/config/', 'config'],
   ['scripts/', 'scripts'],
 ];
 
@@ -76,7 +68,7 @@ export function layerOf(file: string): Layer {
   for (const [prefix, layer] of LAYER_PREFIXES) {
     if (file.startsWith(prefix) || `${file}/` === prefix) return layer;
   }
-  return 'shared';
+  return 'other';
 }
 
 /** A test file, by its `*.test.ts` name. */
@@ -90,8 +82,8 @@ export function isTestSupport(file: string): boolean {
 }
 
 /**
- * Test code: tests, their helpers and the vendor test mirror. The import rules skip it,
- * so contract tests may cross the client/server line (SPEC "Layers and dependency rules").
+ * Test code: tests, their helpers and the vendor test mirror. The import rules skip it
+ * (SPEC "Layers and dependency rules").
  */
 export function isTestCode(file: string): boolean {
   return isTestFile(file) || isTestSupport(file) || file.startsWith('src/client/vendor/tests/');

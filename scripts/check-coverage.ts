@@ -29,19 +29,12 @@ export interface LayerTarget {
 /** The layers, in report order; a file belongs to the first that matches (ADR 064). */
 export const LAYER_TARGETS: readonly LayerTarget[] = [
   { name: 'vendor', pattern: /^src\/client\/vendor\//, lines: 0.85, functions: 0.8 },
-  { name: 'client', pattern: /^src\/client\//, lines: 0.95, functions: 0.9 },
-  { name: 'server', pattern: /^src\/server\//, lines: 0.95, functions: 0.9 },
-  { name: 'cli', pattern: /^src\/cli\//, lines: 0.95, functions: 0.9 },
-  { name: 'config', pattern: /^src\/config\//, lines: 0.95, functions: 0.9 },
-  { name: 'pty', pattern: /^src\/pty\//, lines: 0.95, functions: 0.9 },
-  { name: 'shared', pattern: /^src\/[^/]+\.ts$/, lines: 0.95, functions: 0.9 },
+  // All the rest, so that no file is in no layer
+  { name: 'client', pattern: /^src\//, lines: 0.95, functions: 0.9 },
 ];
 
 /** Pure modules: table-driven tests run every line, and a test must load each one. */
 export const PURE_MODULES: readonly string[] = [
-  'src/cli/cli-args.ts',
-  'src/cli/commands/key-format.ts',
-  'src/cli/help-text.ts',
   'src/client/app/terminal-options.ts',
   'src/client/app/terminal-theme.ts',
   'src/client/connection/close-policy.ts',
@@ -78,28 +71,14 @@ export const PURE_MODULES: readonly string[] = [
   'src/client/vendor/terminal/render/row-band.ts',
   'src/client/vendor/terminal/render/scrollbar-geometry.ts',
   'src/client/vendor/terminal/selection/selection-coords.ts',
-  'src/config/client-view.ts',
-  'src/config/keyboard-bindings.ts',
-  'src/config/origins.ts',
-  'src/config/parse-config.ts',
-  'src/server/http/request-policy.ts',
-  'src/server/sessions/answering-tab.ts',
-  'src/server/sessions/image-moves.ts',
-  'src/server/sessions/kitty-stripper.ts',
-  'src/server/sessions/query-filter.ts',
-  'src/server/sessions/scrollback-trim.ts',
-  'src/server/sessions/session-banner.ts',
-  'src/server/sessions/session-id.ts',
-  'src/server/ws/client-message.ts',
 ];
 
 /**
  * Source files no test loads, so bun writes no lcov record for them: type-only modules
- * (nothing runs) and the thin entries (they only call the tested root). Any other source
+ * (nothing runs) and the thin entry (it only calls the tested root). Any other source
  * file missing from the report fails, so a new untested module cannot hide from its layer.
  */
 export const NOT_LOADED: readonly string[] = [
-  'src/cli/index.ts',
   'src/client/app/client-context.ts',
   'src/client/index.ts',
   'src/client/vendor/terminal/core/host-types.ts',
@@ -107,8 +86,6 @@ export const NOT_LOADED: readonly string[] = [
   'src/client/vendor/terminal/interfaces.ts',
   'src/client/vendor/terminal/link-types.ts',
   'src/client/vendor/terminal/render/renderable.ts',
-  'src/pty/pty-process.ts',
-  'src/server/index.ts',
 ];
 
 const ZERO = { linesFound: 0, linesHit: 0, functionsFound: 0, functionsHit: 0 };
