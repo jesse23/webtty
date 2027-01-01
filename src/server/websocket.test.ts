@@ -519,5 +519,7 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     const deadline = Date.now() + 3000;
     while (live.listening() && Date.now() < deadline) await Bun.sleep(10);
     expect(live.listening()).toBe(false);
+    // The native program is gone by then, and its sessions with it (ADR 080).
+    if (live.store) expect(live.store.size).toBe(0);
   });
 });

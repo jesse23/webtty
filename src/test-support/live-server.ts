@@ -39,6 +39,8 @@ export interface TestServer {
   dropConnections: () => void;
   /** Shuts the server down (killing any shell) unless it is already stopping. */
   close: () => void;
+  /** Its sessions, when it runs in the test process. */
+  store?: SessionStore;
 }
 
 /** A server in the test process, and the handles a test needs to drive and inspect it. */
