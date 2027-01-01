@@ -62,9 +62,11 @@ void wt_keep_files(void) {
 }
 
 /* Lets glibc give freed memory back to the system. Blood has it keep up to 64 MB, in a heap that
- * the buffers of tabs and sessions leave full of holes. To be called after Blood's own setting. */
+ * the buffers of tabs and sessions leave full of holes. To be called after Blood's own setting. Like
+ * Blood, it leaves alone what the user has set. */
 void wt_return_memory(void) {
 #ifdef __GLIBC__
+  if (getenv("MALLOC_MMAP_THRESHOLD_") || getenv("MALLOC_TRIM_THRESHOLD_") || getenv("GLIBC_TUNABLES")) return;
   (void)mallopt(M_MMAP_THRESHOLD, 128 * 1024);
   (void)mallopt(M_TRIM_THRESHOLD, 256 * 1024);
 #endif

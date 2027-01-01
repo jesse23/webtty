@@ -6,6 +6,7 @@ namespace webtty
 priv const LISTENER: u64 = 0
 priv const SIGNALS: u64 = 1
 priv const CHILDREN: u64 = 2
+/// At least 64 KiB, for the sake of `return_memory`, see `run`.
 priv const READ_MAX: u64 = 65536
 /// How long output waits for more of it, once the tabs were sent some.
 priv const BATCH_NS: u64 = 1000000
@@ -709,7 +710,8 @@ priv fn run(mut srv: Server, listener: std.os.Fd, mut poll: std.sys.Poller, sign
     fails { std.sys.IoError }
 {
     let ready = Vec.with_capacity(std.sys.POLL_BATCH)
-    // Blood sets glibc's heap up at the first large block, which this is.
+    // Blood sets its own glibc limits at the first block of 128 KiB or more, which this is. With a
+    // smaller READ_MAX that would come later, and Blood's limits would win over ours.
     let rx = std.bytes.Bytes.with_capacity(2 * READ_MAX)
     Native.return_memory()
     loop {
