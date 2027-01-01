@@ -36,4 +36,15 @@ bun --inspect run dist/server/index.js
 node --inspect dist/server/index.js
 ```
 
-`bun run build:native` also builds `native/webtty/webtty`, an experimental native version of the server and CLI for macOS and Linux. It needs the [Blood](https://blood-lang.org) compiler 0.0.30.
+### The native program
+
+`native/webtty/webtty` is an experimental native version of the server and CLI for macOS and Linux. To work on the page with it, you need no compiler: this gets the newest one that CI built for your system, through the [GitHub CLI](https://cli.github.com), which has to be logged in.
+
+```sh
+bun run get:native
+bun run build && HOME=$(mktemp -d) PORT=12346 bun run server:native
+```
+
+It then serves the page from `dist/`: after the next `bun run build`, reload the tab. The program can be older than the code in `native/` (the command prints its commit), and CI keeps it for 7 days.
+
+`bun run build:native` builds it from your code, with the [Blood](https://blood-lang.org) compiler 0.0.30. Either one also lets `bun test` compare it with webtty 2.

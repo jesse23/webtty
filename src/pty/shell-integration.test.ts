@@ -1,6 +1,6 @@
 // Tests for what a shell is started with, over a fake platform, environment and filesystem:
 // which shells get the integration and when it is left out (ADR 074). The scripts themselves
-// run in real shells in shell-integration-scripts.test.ts.
+// run in real shells in native/webtty/tests/shell-scripts.test.ts.
 import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -84,7 +84,7 @@ describe('liveShellIntegrationDeps', () => {
   });
 
   test('finds the scripts of this checkout', () => {
-    const dir = path.join(import.meta.dir, 'shell-integration');
+    const dir = path.resolve(import.meta.dir, '../../native/webtty/shell-integration');
     expect(liveShellIntegrationDeps().readText(path.join(dir, 'zsh', '.zshenv'))).toContain(
       'sched',
     );

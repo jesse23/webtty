@@ -1,7 +1,7 @@
 // What a broken or hostile client can do to the native server: malformed HTTP and WebSocket
 // frames, connections that stop half-way, more connections than files. The server must answer
-// or close, and keep serving the others. Close codes are compared with the TypeScript server.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+// or close, and keep serving the others. Close codes are compared with webtty 2.
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -15,7 +15,11 @@ import {
   sleep,
   startServer,
   tempHome,
+  until,
 } from './servers';
+
+// A busy machine can take seconds to start a program.
+setDefaultTimeout(30000);
 
 const UPGRADE = (path: string) =>
   `GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
@@ -181,16 +185,11 @@ describe.skipIf(!ready)('bad input', () => {
     ['close with half a code', [frame(0x88, 'x')]],
     ['close with a reserved code', [frame(0x88, Buffer.from([3, 0xed]))]],
     ['close with a bad reason', [frame(0x88, Buffer.from([3, 0xe8, 0xff]))]],
-  ] as [string, Buffer[]][])(
-    'WebSocket: %s ends as on the TypeScript server',
-    async (_name, frames) => {
-      const [a, b] = await Promise.all(
-        [node, native].map((s) => wsRaw(s.port, '/ws/x/pty', frames)),
-      );
-      expect(b).toBe(a);
-      await answers();
-    },
-  );
+  ] as [string, Buffer[]][])('WebSocket: %s ends as on webtty 2', async (_name, frames) => {
+    const [a, b] = await Promise.all([node, native].map((s) => wsRaw(s.port, '/ws/x/pty', frames)));
+    expect(b).toBe(a);
+    await answers();
+  });
 
   test('a WebSocket handshake without its headers is refused', async () => {
     const whole = UPGRADE('/ws/x/pty');
@@ -226,8 +225,9 @@ describe.skipIf(!ready)('bad input', () => {
       Array.from({ length: 20 }, async () => {
         const s = net.connect(native.port, '127.0.0.1');
         s.on('error', () => {});
+        const upgraded = new Promise((resolve) => s.once('data', resolve));
         s.write(UPGRADE('/ws/x/events'));
-        await sleep(50);
+        await upgraded;
         s.write(frame(0x82, 'x'.repeat(1000), { length: 100_000_000 }));
         return s;
       }),
@@ -276,11 +276,11 @@ describe.skipIf(!ready)('bad input', () => {
       if (i % 3 === 2) s.write(UPGRADE('/ws/x/events'));
       return s;
     });
-    await sleep(500);
+    await until(() => files() > before + 400);
     expect(files()).toBeGreaterThan(before + 400);
     expect(await answers()).toBeLessThan(200);
     for (const s of sockets) s.destroy();
-    await sleep(500);
+    await until(() => files() < before + 10);
     expect(files()).toBeLessThan(before + 10);
   }, 20000);
 
@@ -300,16 +300,12 @@ describe.skipIf(!ready)('without free files', () => {
       stdio: 'ignore',
     });
     const base = `http://127.0.0.1:${port}`;
-    for (let i = 0; i < 200; i++) {
-      await sleep(20);
-      if (
-        await fetch(`${base}/api/sessions`).then(
-          (r) => r.ok,
-          () => false,
-        )
-      )
-        break;
-    }
+    const answersNow = () =>
+      fetch(`${base}/api/sessions`, { signal: AbortSignal.timeout(1000) }).then(
+        (r) => r.ok,
+        () => false,
+      );
+    await until(answersNow);
     const sockets = Array.from({ length: 80 }, () =>
       net.connect(port, '127.0.0.1').on('error', () => {}),
     );
@@ -323,7 +319,7 @@ describe.skipIf(!ready)('without free files', () => {
     const seconds = (t: string) => Number(t.split(':').at(-1));
     expect(seconds(cpu()) - seconds(from)).toBeLessThan(0.3);
     for (const s of sockets) s.destroy();
-    await sleep(1200);
+    await until(answersNow, 10_000);
     expect((await fetch(`${base}/api/sessions`)).status).toBe(200);
     const gone = new Promise((r) => child.once('exit', r));
     child.kill('SIGTERM');

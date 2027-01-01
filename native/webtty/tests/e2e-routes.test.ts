@@ -1,16 +1,15 @@
-// Behaviour tests for the HTTP routes against the whole server built in-process by
-// createServer, with real shells for the execute routes; the exact replies are pinned by the
-// routes-*golden tests (ADR 062, ADR 064). The tests share one server and run in order.
+// End-to-end tests of the HTTP routes against a whole server, with real shells for the execute
+// routes (ADR 062, ADR 064, ADR 080). The exact replies are compared with webtty 2 in
+// http.test.ts. The tests share one server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_THEME } from '../config';
-import { startTestServer, type TestServer } from '../test-support/live-server';
-import { NATIVE } from '../test-support/program';
-import { type TmpHome, useTmpHome } from '../test-support/server-harness';
-import { getVersion } from '../version';
-import { resolveServerPaths } from './server-paths';
+import { DEFAULT_THEME } from '../../../src/config';
+import { startTestServer, type TestServer } from '../../../src/test-support/live-server';
+import { NATIVE } from '../../../src/test-support/program';
+import { type TmpHome, useTmpHome } from '../../../src/test-support/server-harness';
+import { getVersion } from '../../../src/version';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -21,7 +20,7 @@ describe('server — routes', () => {
 
   beforeAll(async () => {
     home = useTmpHome('routes-test');
-    live = await startTestServer({ paths: resolveServerPaths() });
+    live = await startTestServer();
     baseUrl = live.base;
   });
 
@@ -36,12 +35,12 @@ describe('server — routes', () => {
   });
 
   // The page asks for it there (ADR 079); only a build has it.
-  const built = NATIVE || fs.existsSync(path.resolve(__dirname, '../../dist/client.html'));
+  const built = NATIVE || fs.existsSync(path.resolve(__dirname, '../../../dist/client.html'));
   test.skipIf(!built)('/dist/ serves the wasm the page names, byte for byte', async () => {
     const wasm = await fetch(`${baseUrl}/dist/blood-vt.wasm`);
     expect([wasm.status, wasm.headers.get('content-type')]).toEqual([200, 'application/wasm']);
     const body = Buffer.from(await wasm.arrayBuffer());
-    const source = path.resolve(__dirname, '../client/vendor/blood/blood-vt.wasm');
+    const source = path.resolve(__dirname, '../../../src/client/vendor/blood/blood-vt.wasm');
     expect(body.equals(fs.readFileSync(source))).toBe(true);
     const page = await (await fetch(`${baseUrl}/dist/client-browser.js`)).text();
     expect(page).toContain('/dist/blood-vt.wasm');

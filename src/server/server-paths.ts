@@ -45,7 +45,9 @@ export function findClientRoot(projectRoot: string, existsSync: ExistsSync): str
  */
 export function findShellIntegration(projectRoot: string, existsSync: ExistsSync): string {
   const built = path.join(projectRoot, 'dist', 'shell-integration');
-  return existsSync(built) ? built : path.join(projectRoot, 'src', 'pty', 'shell-integration');
+  return existsSync(built)
+    ? built
+    : path.join(projectRoot, 'native', 'webtty', 'shell-integration');
 }
 
 /**

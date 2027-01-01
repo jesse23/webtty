@@ -1,21 +1,40 @@
-// Starts the TypeScript server and the native one side by side for the comparison tests, each
-// with its own HOME (test support). `dist/` and the native binary must be built.
+// Starts the server of webtty 2 and the native one side by side for the comparison tests, each
+// with its own HOME (test support). webtty 2 is the published package (ADR 080, ADR 081), on
+// Node; the native program must be built.
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { WEBTTY_2_DIST } from '../../../src/client/vendor/tests/support/ghostty';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 export const NATIVE = process.env.WEBTTY_NATIVE || path.join(root, 'native/webtty/webtty');
-export const NODE_SERVER = path.join(root, 'dist/server/index.js');
-export const NODE_CLI = path.join(root, 'dist/cli/index.js');
+const WEBTTY_2 = path.join(root, WEBTTY_2_DIST);
+export const NODE_SERVER = path.join(WEBTTY_2, 'server/index.js');
+export const NODE_CLI = path.join(WEBTTY_2, 'cli/index.js');
+
+/** The files each of them serves under `/dist/`; the program has them built in. */
+export const DIST: Record<Running['name'], string> = {
+  node: WEBTTY_2,
+  native: path.join(root, 'dist'),
+};
+
+/** What each of them calls its own version. */
+export const VERSION: Record<Running['name'], string> = {
+  node: versionIn(path.join(WEBTTY_2, '..')),
+  native: versionIn(root),
+};
+
+function versionIn(folder: string): string {
+  return JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')).version;
+}
 
 /**
- * Whether both are built; the comparison tests are skipped without. With WEBTTY_NATIVE set, as
+ * Whether the program and the page in it are built; the comparison tests are skipped without. With WEBTTY_NATIVE set, as
  * CI does, they fail instead.
  */
-export const ready = [NATIVE, NODE_SERVER, NODE_CLI].every((file) => {
+export const ready = [NATIVE, path.join(DIST.native, 'client.html')].every((file) => {
   if (fs.existsSync(file)) return true;
   if (process.env.WEBTTY_NATIVE) throw new Error(`not built: ${file}`);
   return false;
@@ -32,6 +51,12 @@ export interface Running {
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits until `done` holds, or `ms` have passed; what follows then shows what is missing. */
+export async function until(done: () => boolean | Promise<boolean>, ms = 5000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!(await done()) && Date.now() < end) await sleep(3);
+}
 
 export function freePort(): Promise<number> {
   return new Promise((resolve) => {

@@ -66,8 +66,7 @@ src/
   ndjson.ts                     object: LineSplitter (server /publish and CLI run)
   test-support/                 server, CLI and version test support: server-harness.ts (getFreePort, waitForServer*,
                                 makeTmpHome; was src/utils.test.ts), live-server.ts and route-harness.ts (the server
-                                in-process), fake-pty.ts, fake-socket.ts, program.ts (which webtty the end-to-end tests run), response-recorder.ts,
-                                shell-session.ts (a real zsh or bash in a temporary HOME)
+                                in-process), fake-pty.ts, fake-socket.ts, program.ts (which webtty the end-to-end tests run), response-recorder.ts
   config/                       node; server + cli; the client imports types only
     index.ts                    service: loadConfig, initConfig, re-exports the types (keeps `../config` imports working)
     config-schema.ts            types: Config, Theme, ColorScheme, KeyboardBinding, RightClickBehavior, ClientConfig, CLIENT_CONFIG_KEYS
@@ -83,7 +82,6 @@ src/
     bun-backend.ts  node-backend.ts  node-pty.d.ts
     spawn-env.ts                util (pure): spawnEnv, the config's `env` over the server's, with the locale fallback (ADR 030)
     shell-integration.ts        util: shellStart (the arguments and environment that load the prompt marks, ADR 074)
-    shell-integration/          the scripts the shells read, copied to dist/shell-integration/: zsh/.zshenv, bash/webtty.bash
   server/
     index.ts (entry)            main(): env and PORT, createServer, listen, signals
     app.ts                      factory: createServer({ loadConfig, store, spawnPty, paths, onStop }) → { httpServer, wss, shutdown }
@@ -209,13 +207,15 @@ scripts/
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
+  get-native.ts                 CLI only: gets the native program that CI built (ADR 080)
   build-blood-vt.ts             CLI only: builds vendor/blood from a Blood checkout, or --verify (ADR 079)
   blood-vt/                     pin.ts (sidecar, hashes)
   vt-compare/                   Blood and the Ghostty of webtty 2 after the same bytes: ab.ts entry (test:ab), known.ts (the accepted differences),
                                 known-prints.json (a hash of each);
                                 parts.ts, report.ts, state.ts, differences.ts, engines.ts; cases.ts, case-text.ts,
                                 mouse-cases.ts, row-cases.ts,
-                                scenarios.ts, hostile.ts, random.ts; browser.ts, browser-steps.ts, page-input.ts; speed.ts, speed-run.ts,
+                                scenarios.ts, hostile.ts, random.ts; browser.ts, browser-steps.ts, page-input.ts,
+                                fake-shell.ts, fake-shell-program.ts; speed.ts, speed-run.ts,
                                 inputs.ts (ADR 079, ADR 081)
 ```
 
@@ -342,10 +342,14 @@ native/webtty/
   config.blood  json.blood      the config file; JSON as JavaScript reads and writes it
   native.blood  process.c  assets.c   what Blood cannot do: child processes, SIGCHLD, built-in files
   LICENSES.txt                  the licences of Blood and of the library code in the program
-  tests/                        both servers and CLIs side by side
+  shell-integration/            the scripts the shells read, built in and copied to dist/shell-integration/: zsh/.zshenv, bash/webtty.bash
+  tests/                        http, sockets, robust, cli: the program beside webtty 2 (servers.ts); e2e-*: one server or
+                                CLI by itself; page-folder; shell-scripts: the scripts in real shells (shell-session.ts)
 ```
 
-`WEBTTY_NATIVE=<program> bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts` runs webtty's own end-to-end tests on it; `native/webtty/tests/` then fail, not skip, without the program. CI builds the four programs and does both with each; on Alpine it runs the end-to-end tests. The TypeScript import and size rules do not cover `native/`.
+The reference is the published `webtty@2.3.2`, the dev dependency `webtty-2` that the engine is compared with too ([ADR 081](../adrs/081.client.blood-only-engine.md)). `bun test` compares the program with it if it is built. The `e2e-*` tests run on the TypeScript server and CLI, or with `WEBTTY_NATIVE=<program>` on that program; the comparison then fails, not skips, without it. CI builds the four programs and runs all of `native/webtty/tests/` with each; on Alpine, which webtty 2's node-pty does not run on, only the tests without webtty 2.
+
+The page is built into the program. With `WEBTTY_DIST=<folder>` it serves the page from there instead, read anew for each request, so that work on the page needs no new build of it: `bun run server:native`, and the browser part of `test:ab`. `bun run get:native` gets a program from CI, without the Blood compiler. The TypeScript import and size rules do not cover `native/`.
 
 ## Size limits
 
@@ -387,7 +391,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 - **Views and features:** `happy-dom` (pinned devDependency), used as an explicit `new Window()` whose `document` is injected; never registered globally, so tests that stub globals are not disturbed (ADR 064).
 - **Teardown:** every `dispose()` has a test that it removes each listener, timer and frame it added, and that a second `dispose()` does nothing.
 - **Order:** the client root has an install-order test; the per-message pipeline and the on-open sequence have call-order tests; the key dispatcher has a case-by-case equivalence test against the old two-listener behaviour.
-- **Server:** routes, WebSocket channels and sessions run in-process through `createServer()` on port 0 with a temporary `HOME`, so they count in coverage. These whole-server tests sit at `src/server/` beside `app.ts` (`routes.test.ts`, `websocket.test.ts`, the `routes-*golden.test.ts` files). A few subprocess tests remain as end-to-end checks of the entries (`server/entry.test.ts`, `cli/index.test.ts`, `version.test.ts`). No test may fall back to the configured port.
+- **Server:** routes, WebSocket channels and sessions run in-process through `createServer()` on port 0 with a temporary `HOME`, so they count in coverage. The `routes-*golden.test.ts` files sit at `src/server/` beside `app.ts`. The end-to-end tests are in `native/webtty/tests/` (`e2e-routes`, `e2e-websocket`, `e2e-entry` and `e2e-cli`), since they outlive the TypeScript server; the first two run it in-process, the others as a subprocess, as `version.test.ts` does. No test may fall back to the configured port.
 - **Vendor:** one cached `loadEngine()` (`vendor/tests/support/wasm.ts`) so new test files do not each compile the wasm. Tests that hold the engine to Ghostty's answers ask `askBoth()` (`support/engine-pair.ts`, ADR 081). New tests do not reach private members through `as unknown as {…}` casts; they test the collaborator that now owns the state.
 - **Listener snapshots.** Before the vendored facades are split, a test (`vendor/tests/core/listener-snapshot.test.ts`) opens a `Terminal` on recording targets and snapshots every listener it adds (target, type, capture, order) and which of them `dispose()` removes. Every vendor split step leaves that snapshot unchanged; only the ADR 065 commit changes its "removed" column (and drops the empty `compositionupdate` listener). Until then a `DisposableStore` holds only the listeners that are removed today; the ones that leak stay as they are. Since that commit every row is removed, and `vendor/tests/core/dispose.test.ts` checks that `dispose()` also clears every timeout, interval and animation frame, including after a failed `open()`.
 - **Coverage targets** (`bun run test:coverage`): app, server, CLI, config, pty and the shared `src/*.ts` files ≥ 95% lines and ≥ 90% functions; vendored layer ≥ 85% lines and ≥ 80% functions; the pure modules listed in `PURE_MODULES` at 100% lines, each loaded by a test. Bun's `coverageThreshold` is one global setting, so `bunfig.toml` sets the common floor (85% lines, 80% functions) and `scripts/check-coverage.ts`, run by `test:coverage` after `bun test --coverage --coverage-reporter=lcov --coverage-reporter=text`, enforces the per-layer targets from `coverage/lcov.info`. Test code (`*.test.ts`, `test-support/`, `vendor/tests/`) and `scripts/` are not counted toward a layer. Bun writes an lcov record only for a file some test loads, so the check also fails on any `src/` source file with no record, except the type-only modules and thin entries listed in `NOT_LOADED`. A new pure module joins the list with its table-driven test.
@@ -407,4 +411,4 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 | Test strategy | test-support fakes, injected happy-dom, in-process server tests, vendor test mirror, listener snapshots, close-code contract test, per-layer coverage check (`scripts/check-coverage.ts`) | [ADR 064](../adrs/064.architecture.test-strategy.md) | ✅ |
 | Engine behind an interface | `TerminalEngine` in `vendor/engine/`, `vendor/blood/` and the terminal on either side of it | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
 | One engine, neutral names | Ghostty's wasm, binding and updater removed, `vendor/ghostty-web/` is `vendor/terminal/`, webtty 2 as the tests' measure | [ADR 081](../adrs/081.client.blood-only-engine.md) | ✅ |
-| Native program | `native/webtty/`: server and CLI as one Blood program beside the TypeScript ones, with tests that compare the two | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |
+| Native program | `native/webtty/`: server and CLI as one Blood program beside the TypeScript ones, with tests that compare it with webtty 2 | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |

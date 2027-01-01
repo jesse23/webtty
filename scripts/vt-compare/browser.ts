@@ -1,17 +1,16 @@
-// The same steps in this page and in the one of webtty 2, in a Chrome window with a profile of its own
-// (service, ADR 079, ADR 081). The servers run in this process, and a fake shell takes the place of a
-// real one, so that both pages get the same bytes and what they send can be compared.
+// The same steps in this webtty and in webtty 2, in a Chrome window with a profile of its own
+// (service, ADR 079, ADR 081). This one is the native program (ADR 080) with the page of a new build.
+// A fake shell takes the place of a real one, so that both pages get the same bytes and what
+// they send can be compared.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { writeWebtty2Page } from '../../src/client/vendor/tests/support/ghostty';
-import { DEFAULT_CONFIG } from '../../src/config/defaults';
-import { resolveServerPaths } from '../../src/server/server-paths';
-import { FakePty } from '../../src/test-support/fake-pty';
-import { startLiveServer } from '../../src/test-support/live-server';
+import { DIST, NATIVE, type Running, startServer } from '../../native/webtty/tests/servers';
 import { type Cdp, connectCdp, sleep } from '../scroll-bench/cdp';
+import { createSession } from '../scroll-bench/session-api';
 import { STEPS } from './browser-steps';
+import { fakeShells } from './fake-shell';
 import { keepMouseOut, pageOn, settled } from './page-input';
 
 /**
@@ -27,6 +26,8 @@ const CHROME: Partial<Record<NodeJS.Platform, string>> = {
   linux: 'google-chrome',
 };
 const OUT = path.join(os.tmpdir(), 'webtty-vt-compare');
+
+type Engine = 'ghostty' | 'blood';
 
 /** The page after a step. */
 interface Seen {
@@ -98,35 +99,30 @@ async function openChrome(profile: string) {
 export async function comparePages(): Promise<boolean> {
   const build = Bun.spawnSync([process.execPath, 'run', 'build'], { stderr: 'pipe' });
   if (build.exitCode !== 0) throw new Error(`the build failed\n${build.stderr}`);
-  const ptys: FakePty[] = [];
-  const serve = (clientRoot?: string) => {
-    const paths = resolveServerPaths();
-    return startLiveServer({
-      paths: { ...paths, clientRoot: clientRoot ?? paths.clientRoot },
-      loadConfig: () => ({ ...DEFAULT_CONFIG, ...CALM }),
-      spawnPty: () => {
-        const pty = new FakePty();
-        ptys.push(pty);
-        return pty;
-      },
-    });
-  };
-  const webtty2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vt-compare-webtty-2-'));
-  writeWebtty2Page(webtty2);
-  const servers = { ghostty: await serve(webtty2), blood: await serve() };
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vt-compare-chrome-'));
-  const chrome = await openChrome(profile);
+  if (!fs.existsSync(NATIVE)) {
+    throw new Error(`no ${NATIVE}: \`bun run get:native\` or \`bun run build:native\` first`);
+  }
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'vt-compare-'));
+  const shells = await fakeShells(folder);
+  const config = JSON.stringify({ ...CALM, shell: shells.command });
+  const servers: Partial<Record<Engine, Running>> = {};
+  let chrome: Awaited<ReturnType<typeof openChrome>> | undefined;
   try {
+    servers.ghostty = await startServer('node', config);
+    servers.blood = await startServer('native', config, { WEBTTY_DIST: DIST.native });
+    chrome = await openChrome(path.join(folder, 'chrome'));
     const cdp = await connectCdp(chrome.port);
     await keepMouseOut(cdp);
-    const go = async (engine: keyof typeof servers): Promise<Seen[]> => {
-      const page = pageOn(cdp, () => ptys[ptys.length - 1]);
-      await page.size(...SIZE);
-      const before = ptys.length;
-      const live = servers[engine];
-      live.store.create(engine);
-      await cdp.navigate(`${live.base}/s/${engine}`);
-      for (let i = 0; i < 100 && ptys.length === before; i++) await sleep(50);
+    const go = async (engine: Engine): Promise<Seen[]> => {
+      const metrics = { width: SIZE[0], height: SIZE[1], deviceScaleFactor: 1, mobile: false };
+      await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
+      const before = shells.started.length;
+      const session = await createSession(servers[engine]?.base ?? '', engine);
+      await cdp.navigate(session.url);
+      for (let i = 0; i < 100 && shells.started.length === before; i++) await sleep(50);
+      const shell = shells.started[before];
+      if (!shell) throw new Error(`the page for ${engine} started no shell`);
+      const page = pageOn(cdp, shell);
       const loaded = await cdp.eval<string>(
         `performance.getEntriesByType('resource').map((entry) => entry.name).join(' ')`,
       );
@@ -134,16 +130,15 @@ export async function comparePages(): Promise<boolean> {
         throw new Error(`the page for ${engine} loaded ${loaded}`);
       }
       await settled(cdp);
-      const { log } = ptys[ptys.length - 1];
+      shell.take();
       const seen: Seen[] = [];
       let last: string | undefined;
       for (const [name, run] of STEPS) {
-        const from = log.length;
         await Promise.resolve(run(page)).catch((cause) => {
           throw new Error(`${engine}, at "${name}"`, { cause });
         });
         const picture = await settled(cdp);
-        const sent = log.slice(from);
+        const sent = shell.take();
         // Then the step is wrong, and would be the same on any engine
         if (picture === last && !sent.length) throw new Error(`"${name}" does nothing`);
         seen.push({ picture, title: await cdp.eval('document.title'), sent });
@@ -155,12 +150,11 @@ export async function comparePages(): Promise<boolean> {
     const blood = await go('blood');
     return await compareSeen(cdp, ghostty, blood);
   } finally {
-    chrome.child.kill();
-    await chrome.child.exited;
-    for (const live of Object.values(servers)) live.close();
-    for (const folder of [profile, webtty2]) {
-      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    }
+    chrome?.child.kill();
+    await chrome?.child.exited;
+    await Promise.all(Object.values(servers).map((server) => server.stop()));
+    shells.close();
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
@@ -183,9 +177,9 @@ async function compareSeen(cdp: Cdp, ghostty: Seen[], blood: Seen[]): Promise<bo
     fs.writeFileSync(path.join(OUT, `${i + 1}-ghostty.png`), Buffer.from(a.picture, 'base64'));
     fs.writeFileSync(path.join(OUT, `${i + 1}-blood.png`), Buffer.from(b.picture, 'base64'));
   }
-  const sent = ghostty.reduce((sum, seen) => sum + seen.sent.length, 0);
+  const sent = ghostty.filter((seen) => seen.sent.length).length;
   console.log(
-    `\nthe page in Chrome: ${STEPS.length - wrong} of ${STEPS.length} steps the same (${sent} messages to the shell)`,
+    `\nthe page in Chrome: ${STEPS.length - wrong} of ${STEPS.length} steps the same (something sent to the shell in ${sent})`,
   );
   return wrong === 0;
 }
