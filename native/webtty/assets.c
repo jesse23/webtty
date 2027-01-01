@@ -26,8 +26,11 @@ FILE_DATA(bash_marks) = {
 FILE_DATA(zsh_marks) = {
 #embed "assets/zshenv"
 };
+/* Marked, so that one can tell a program's version without running it
+ * (scripts/npm-packages/folders.ts). */
+#define MARK "webtty-version="
 FILE_DATA(version) = {
-#embed "assets/version"
+#embed "assets/version" prefix('w', 'e', 'b', 't', 't', 'y', '-', 'v', 'e', 'r', 's', 'i', 'o', 'n', '=', ) suffix(, 0)
 };
 
 FILE_DATA(own_license) = {
@@ -42,7 +45,8 @@ static const struct {
   const unsigned char *data;
   size_t size;
 } files[] = {ENTRY(client_html), ENTRY(client_css), ENTRY(client_js),  ENTRY(vt_wasm),
-             ENTRY(licenses),    ENTRY(bash_marks), ENTRY(zsh_marks), ENTRY(version),
+             ENTRY(licenses),    ENTRY(bash_marks), ENTRY(zsh_marks),
+             {version + sizeof MARK - 1, sizeof version - sizeof MARK},
              ENTRY(own_license), ENTRY(program_licenses)};
 #define COUNT (sizeof files / sizeof files[0])
 

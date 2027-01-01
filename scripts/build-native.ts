@@ -1,7 +1,8 @@
 // Builds the native webtty (native/webtty, ADR 080) from a built dist/: copies the files the
 // program embeds, then runs the Blood compiler (entry). `BLOOD` names the compiler. `--target`
 // takes one of the systems webtty is released for and builds it as it is released; `BLOOD_CC` is
-// then a C compiler that can build for that system.
+// then a C compiler that can build for that system. `WEBTTY_VERSION` is the version it says, else
+// that of package.json.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -50,9 +51,10 @@ fs.rmSync(assets, { recursive: true, force: true });
 fs.mkdirSync(assets);
 for (const [from, to] of FILES) fs.copyFileSync(path.join(dist, from), path.join(assets, to));
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(assets, 'LICENSE'));
-const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
-  version: string;
-};
+const version =
+  process.env.WEBTTY_VERSION ||
+  (JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string })
+    .version;
 fs.writeFileSync(path.join(assets, 'version'), version);
 
 const out = system ? `webtty-${system}` : 'webtty';

@@ -19,6 +19,8 @@
     "test:coverage": "bun test --coverage --coverage-reporter=lcov --coverage-reporter=text && bun scripts/check-coverage.ts",
     "build": "bun run scripts/build.ts",
     "build:native": "bun run scripts/build-native.ts",
+    "pack:npm": "bun scripts/npm-packages/pack.ts",
+    "try:npm": "bun scripts/npm-packages/try-install.ts",
     "get:native": "bun run scripts/get-native.ts",
     "server:native": "WEBTTY_DIST=dist native/webtty/webtty serve",
     "bench:scroll": "bun scripts/scroll-bench/bench.ts",

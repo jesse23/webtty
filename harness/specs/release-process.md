@@ -8,14 +8,34 @@ Automated release pipeline for webtty using semantic-release. Conventional commi
 
 webtty targets developers who already have Node.js or Bun installed. Distribution is via `npx webtty` — no separate download needed.
 
+What is described below as the flow on `main` is that of version 2. Version 3 has its packages, and no step yet that publishes them.
+
 ## The branch `next`
 
-Version 3 is made on `next`. Its server and CLI are a native program ([ADR 080](../adrs/080.architecture.native-program.md)), and the npm packages for it do not exist yet, so nothing may be published from there:
+Version 3 is made on `next`. Its server and CLI are a native program ([ADR 080](../adrs/080.architecture.native-program.md)). CI makes and tries its npm packages, but nothing may be published from there yet:
 
 - `release.yml` runs on a push to `main` only, and `.releaserc.json` names only `main`.
 - `"private": true` in `package.json` makes `npm publish` refuse, and semantic-release leaves npm out. It does not stop the tag and the GitHub Release, should this tree get to `main` with a `feat` or `fix`.
 
-`"private": true` goes again when the packages exist. The package of version 3 must have no `dist/client-browser.js`: a server of webtty 2 that still runs would serve it as its own page (ADR 080).
+- Each package that `pack:npm` makes is `"private": true` as well, so `npm publish` refuses the finished `.tgz` too. The step that publishes will leave that out on purpose, before the packages are tried, so that what is published is what was tried.
+
+## The packages of version 3
+
+Decided in [ADR 082](../adrs/082.release-process.npm-packages.md).
+
+| Package | Content |
+|---|---|
+| `webtty` | The launcher `bin/webtty`, a shell script. `optionalDependencies` names the packages below, each with exactly its own version |
+| `@webtty/darwin-arm64`, `@webtty/darwin-x64`, `@webtty/linux-arm64`, `@webtty/linux-x64` | The program for that system, with `os` and `cpu`, and `THIRD_PARTY_LICENSES`, the licences of all that is in it |
+
+Each also has `package.json`, `README.md` and `LICENSE`. All of it is in `scripts/npm-packages/`; the first part of the names is `SYSTEM_PACKAGE` in `packages.ts`, and nothing else has to change with it but this SPEC. `webtty` must have no `dist/client-browser.js`: a server of webtty 2 that still runs would serve it as its own page (ADR 080).
+
+From the version to the packages:
+
+1. **The version comes first,** as it is in the program: `WEBTTY_VERSION` is an input of `build:native`. CI uses `3.0.0-ci.<run>`. Without it a program says what `package.json` says, `0.0.0-development`.
+2. **`native build`** builds the four programs, and `native` tests them, each on its system.
+3. **`npm packages`** packs those files: `bun run pack:npm <version> <programs> <folder>`. It builds no program. It stops if a program is not of that version, which it reads in the file and, on its own system, asks the program, or if `npm pack` would put in a file too many or too few.
+4. **`install`** takes the packed files to each system and to Alpine: `bun run try:npm <folder>`. A read-only registry on the machine has them as `latest` and passes on everything else to npm's. Each way to install gets a home of its own, and they run side by side: `npm install -g`, also with `--ignore-scripts`, `npx`, `bunx`, `bun add -g`, npm and Bun in a project, and an install without optional packages. Each then uses webtty: version, server, a session, a command in it, stop. Two more go from webtty 2.3.2, with its server running, to version 3 and back. On Windows npm and Bun have to refuse version 3 and leave version 2 in place.
 
 ## Principles
 
@@ -65,7 +85,7 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR to `main` or `next`, each job with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. No versioning.
+Runs on every push to an open PR to `main` or `next`, each job with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. `npm packages` and `install` are described [above](#the-packages-of-version-3); they run beside `native`, not after it. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 
@@ -159,3 +179,5 @@ main branch:
 | Automated versioning via conventional commits | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md) |
 | npm publish on release | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md) |
 | GitHub Release with release notes | ✅ | [ADR 003](../adrs/003.release-process.semantic-release.md) |
+| Packages of version 3: launcher, one program per system, install tests | ✅ | [ADR 082](../adrs/082.release-process.npm-packages.md) |
+| Publishing them | | |

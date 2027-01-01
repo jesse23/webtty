@@ -12,6 +12,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # What the native program says and its npm packages have (ADR 082). It is known before the
+  # build, as it is in the program.
+  WEBTTY_VERSION: 3.0.0-ci.${{ github.run_number }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -144,7 +149,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: native-${{ matrix.from }}
-      - run: tar -C native/webtty -xf native.tar && "$WEBTTY_NATIVE" --version
+      - run: tar -C native/webtty -xf native.tar && [ "$("$WEBTTY_NATIVE" --version)" = "$WEBTTY_VERSION" ]
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bun test native/webtty/tests scripts/scroll-bench/session-api.test.ts
@@ -173,3 +178,92 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bun test native/webtty/tests/e2e- native/webtty/tests/page-folder
+
+  # The npm packages (ADR 082), made from the programs above and not from builds of their own.
+  packages:
+    name: npm packages
+    needs: native-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: programs
+      - run: for file in programs/*/native.tar; do tar -C programs -xf "$file"; done
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      # Some of them need the licences that the build has written
+      - run: bun test scripts/npm-packages
+      - run: bun run pack:npm "$WEBTTY_VERSION" programs packages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-packages
+          path: packages
+          if-no-files-found: error
+          retention-days: 7
+
+  # Installs these packages from a registry on the runner with npm, npx, bunx and Bun, and uses
+  # them. On Windows, which has no program yet, npm and Bun have to refuse
+  # them.
+  install:
+    name: install (${{ matrix.system }})
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: darwin-arm64, os: macos-15 }
+          - { system: darwin-x64, os: macos-15-intel }
+          - { system: linux-x64, os: ubuntu-24.04 }
+          - { system: linux-arm64, os: ubuntu-24.04-arm }
+          - { system: Windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages
+      - run: bun run try:npm packages
+
+  install-alpine:
+    name: install (Alpine)
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: oven/bun:1.5.0-alpine
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - run: apk add --no-cache nodejs npm
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages
+      - run: bun run try:npm packages
