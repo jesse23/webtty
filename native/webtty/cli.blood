@@ -225,17 +225,19 @@ priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 priv fn list_command(conf: Config, filter: str) -> u8 needs { std.sys.Host, std.os.Libc, Native } fails { Unreachable } {
     let a = request(conf.port, "GET", "/api/sessions")?
     let any = false
-    if json_parse(a.body) is .Some(all) {
-        if all is .List { items } {
-            for i in 0..items.len() {
-                let id = json_str(items[i], "id") ?? ""
-                if !id.contains(filter) { continue }
-                if !any { out("id\t\t\tconnected\tcreated") }
-                any = true
-                let connected = json_bool(items[i], "connected") ?? false
-                out("$id\t\t\t$connected\t\t${local_time(json_num(items[i], "createdAt") ?? 0.0)}")
-            }
-        }
+    let all = json_parse(a.body) ?? .Null
+    let .List { items } = all else {
+        let port = ""
+        push_number(mut port, conf.port)
+        return err("webtty: port $port answers, but not as webtty does")
+    }
+    for i in 0..items.len() {
+        let id = json_str(items[i], "id") ?? ""
+        if !id.contains(filter) { continue }
+        if !any { out("id\t\t\tconnected\tcreated") }
+        any = true
+        let connected = json_bool(items[i], "connected") ?? false
+        out("$id\t\t\t$connected\t\t${local_time(json_num(items[i], "createdAt") ?? 0.0)}")
     }
     if !any { out("no sessions") }
     0
