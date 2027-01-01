@@ -1,0 +1,10 @@
+{
+  "repo": "https://github.com/anomalyco/blood",
+  "version": "0.0.30",
+  "commit": "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309",
+  "flags": [],
+  "sources": "032f8482bcde078af045dae98c13dc60c179d5f87e8c38c3855fea395e6e1a18",
+  "file": "blood-vt.wasm",
+  "size": 987137,
+  "sha256": "711340eb0a8aebf57945a26b9276e3e1b707084931932c5c93555c6eb4a26f72"
+}

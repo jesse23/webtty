@@ -1,0 +1,637 @@
+/// C ABI over `vt.Terminal`. Every call takes the handle from `vtw_new`. Numbers are little-endian.
+/// Calls that answer with bytes of unknown length leave them in the terminal's `out` buffer, return
+/// the length, and `vtw_copy` hands them over.
+namespace vtwasm
+
+priv struct Term {
+    priv t: vt.Terminal,
+    priv out: std.bytes.Bytes,
+    /// The most scrollback rows to keep; 0 for no limit but the bytes.
+    priv lines: u64,
+    /// The host's own cursor, shown until the program sets one.
+    priv shape: u64,
+    priv blink: bool,
+    priv find: Option<vt.SearchState>,
+    priv hits: Vec<vt.SearchMatch>,
+}
+
+/// The ceiling of the scrollback, whatever the number of lines.
+priv const SCROLLBACK_BYTES: u64 = 33_554_432
+/// Rows over the limit before they are dropped, so that not every line of output drops one.
+priv const SLACK: u64 = 128
+
+priv fn put32(mut b: std.bytes.Bytes, v: u64) {
+    b.push_byte((v & 255).to_u8())
+    b.push_byte((v >> 8 & 255).to_u8())
+    b.push_byte((v >> 16 & 255).to_u8())
+    b.push_byte((v >> 24 & 255).to_u8())
+}
+
+@inline(always)
+priv fn set32(mut o: [u8], at: u64, v: u64) {
+    o[at] = (v & 255).to_u8()
+    o[at + 1] = (v >> 8 & 255).to_u8()
+    o[at + 2] = (v >> 16 & 255).to_u8()
+    o[at + 3] = (v >> 24 & 255).to_u8()
+}
+
+priv fn rgb24(c: vt.Rgb) -> u64 { c.r.to_u64() << 16 | c.g.to_u64() << 8 | c.b.to_u64() }
+
+priv fn with_term(h: u64, f: |mut Term| -> u32 from { f }) -> u32 {
+    std.hot.try_with_box_mut<Term, u32>(h, f) ?? 0xFFFF_FFFFu32
+}
+
+/// `lines` of scrollback, 0 for no limit. The ceiling in bytes holds for both.
+@export("vtw_new")
+pub fn new(rows: u32, cols: u32, lines: u32) -> u64 {
+    let config = vt.Config { size: vt.GridSize.new(rows.to_u64(), cols.to_u64()), scrollback: .Bytes(SCROLLBACK_BYTES) }
+    let t = vt.Terminal.with_config(config)
+    t.modes.grapheme_cluster = true
+    let x = Term { t: move t, out: std.bytes.Bytes.new(), lines: lines.to_u64(), shape: 0, blink: false, find: .None, hits: [] }
+    match std.hot.try_box_new<Term>(move x) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+
+@export("vtw_free")
+pub fn free(h: u64) -> u32 { if std.hot.try_box_drop<Term>(h) { 1 } else { 0 } }
+
+@export("vtw_write")
+pub fn write(h: u64, data: [u8]) -> u32 { with_term(h, { mut x => x.t.feed(data); settle(mut x); 0u32 }) }
+
+/// The cursor the host shows, as shape (0 block, 1 underline, 2 bar) and blink: the program's last
+/// DECSCUSR, or the host's own. Mode 12 does not count.
+priv fn cursor_look(x: Term) -> (u64, bool) {
+    let ps = x.t.cursor().style.to_u64()
+    if ps == 0 { (x.shape, x.blink) } else { ((ps - 1) >> 1, (ps & 1) == 1) }
+}
+
+/// What holds after every write: the limit of the scrollback, and mode 12 as the cursor looks.
+priv fn settle(mut x: Term) {
+    if x.lines > 0 && x.t.primary.scrollback_len() > x.lines + SLACK { x.t.trim_scrollback(x.lines) }
+    let (_, blink) = cursor_look(x)
+    x.t.modes.cursor_blink = blink
+}
+
+/// The host's own cursor: what DECSCUSR 0, DECSTR and RIS go back to.
+@export("vtw_cursor")
+pub fn cursor(h: u64, shape: u32, blink: u32) -> u32 {
+    with_term(h, { mut x =>
+        x.shape = shape.to_u64()
+        x.blink = blink != 0
+        settle(mut x)
+        0u32
+    })
+}
+
+priv fn at_ground(t: vt.Terminal) -> bool { t.parser.state is .Ground && t.parser.utf8_need == 0 }
+
+/// Feeds the shortest start of `data` that ends outside any sequence; 0xFFFFFFFF if none does.
+@export("vtw_write_ground")
+pub fn write_ground(h: u64, data: [u8]) -> u32 {
+    with_term(h, { mut x =>
+        let i = 0u64
+        while !at_ground(x.t) && i < data.len() {
+            x.t.feed(data[i..i + 1])
+            i += 1
+        }
+        settle(mut x)
+        if at_ground(x.t) { i.to_u32() } else { 0xFFFF_FFFFu32 }
+    })
+}
+
+/// With `pull` 0 the cursor of the primary screen stays on its row: rows that the resize brought
+/// back from the scrollback go there again.
+@export("vtw_resize")
+pub fn resize(h: u64, rows: u32, cols: u32, width_px: u32, height_px: u32, pull: u32) -> u32 {
+    with_term(h, { mut x =>
+        let px: Option<vt.PixelSize> = if width_px == 0 || height_px == 0 { .None } else { .Some(vt.PixelSize.new(width_px, height_px)) }
+        let before = x.t.primary.cursor.row
+        x.t.resize_with_pixels(vt.GridSize.new(rows.to_u64(), cols.to_u64()), px)
+        let after = x.t.primary.cursor.row
+        if pull == 0 && after > before { x.t.push_to_scrollback(after - before) }
+        settle(mut x)
+        0u32
+    })
+}
+
+priv fn screen(t: vt.Terminal) -> view vt.Screen from { t } {
+    if t.modes.screen is .Alternate { t.alt } else { t.primary }
+}
+
+/// 14 words: cursor x, y, visible, shape, blink, alternate, scrollback rows, dirty (0 none, 1 some,
+/// 2 all), fg, bg, cursor colour (bit 31: set by the program), rows evicted, mouse tracking, kitty flags.
+/// Then one dirty bit per row. Clears the dirty state.
+@export("vtw_info")
+pub fn info(h: u64, mut o: [u8]) -> u32 {
+    with_term(h, { mut x =>
+        let t = x.t
+        let c = t.cursor()
+        let alt = t.is_alt_screen()
+        set32(mut o, 0, c.col)
+        set32(mut o, 4, c.row)
+        set32(mut o, 8, if t.modes.cursor_visible { 1 } else { 0 })
+        let (shape, blink) = cursor_look(x)
+        set32(mut o, 12, shape)
+        set32(mut o, 16, if blink { 1 } else { 0 })
+        set32(mut o, 20, if alt { 1 } else { 0 })
+        set32(mut o, 24, if alt { 0 } else { t.scrollback_len() })
+        set32(mut o, 28, match screen(t).dirty_state() { .Clean => 0, .Partial => 1, .Full => 2 })
+        let fg = rgb24(t.palette.get(.Foreground))
+        let bg = rgb24(t.palette.get(.Background))
+        let rev = t.modes.reverse_video
+        set32(mut o, 32, if rev { bg } else { fg })
+        set32(mut o, 36, if rev { fg } else { bg })
+        set32(mut o, 40, rgb24(t.palette.get(.Cursor)) | (if t.palette.cursor_override is .Some(_) { 1u64 << 31 } else { 0 }))
+        set32(mut o, 44, screen(t).evicted_rows & 0xFFFF_FFFF)
+        set32(mut o, 48, if t.modes.mouse_tracking is .None { 0 } else { 1 })
+        set32(mut o, 52, t.kitty_flags().bits().to_u64())
+        for y in 0..t.rows() {
+            let on = t.is_dirty(y)
+            if 56 + y < o.len() { o[56 + y] = if on { 1 } else { 0 } }
+        }
+        x.t.clear_dirty()
+        0u32
+    })
+}
+
+priv fn color24(p: vt.Palette, c: vt.Color, default: u64) -> u64 {
+    match c {
+        .Default => default,
+        .Indexed(i) => rgb24(p.get(.Palette(i))),
+        .Rgb { r, g, b } => rgb24(vt.Rgb.new(r, g, b)),
+    }
+}
+
+/// Row `abs` (0 is the oldest in the scrollback) as 16 bytes a cell: codepoint, fg, bg, flags (the
+/// client's CellFlags), width, whether it is part of a link. Returns bit 0 wrapped, bit 1 has graphemes, bit 2 has links,
+/// bit 3 has placeholders of kitty images (U+10EEEE).
+@export("vtw_row")
+pub fn row(h: u64, abs: u32, fg0: u32, bg0: u32, mut o: [u8]) -> u32 {
+    with_term(h, { mut x =>
+        let s = screen(x.t)
+        let r = abs.to_u64()
+        if r >= s.pages.total_rows { return 0xFFFF_FFFFu32 }
+        let meta = s.row_meta(r)
+        let loc = s.pages.locate(r)
+        let page = s.pages.pages[loc.page_id.to_u64()]
+        let links = (meta.flags & vt.ROW_HAS_HYPERLINK) != 0
+        let d_fg = fg0.to_u64()
+        let d_bg = bg0.to_u64()
+        let last = 0u16
+        let images = false
+        let fg = d_fg
+        let bg = d_bg
+        let flags = 0u64
+        for col in 0..s.cols {
+            let cell = vt.Cell.from_raw(std.buf.get<u64>(page.cells, loc.cell_off + col))
+            let tag = cell.tag_bits()
+            let id = cell.style_id()
+            if id != last {
+                last = id
+                let st = page.styles.get(id)
+                fg = color24(x.t.palette, st.fg(), d_fg)
+                bg = color24(x.t.palette, st.bg(), d_bg)
+                flags = (if st.has_attr(vt.ATTR_BOLD) { 1u64 } else { 0 })
+                    | (if st.has_attr(vt.ATTR_ITALIC) { 2u64 } else { 0 })
+                    | (if st.underline() is .None { 0u64 } else { 4 })
+                    | (if st.has_attr(vt.ATTR_STRIKE) { 8u64 } else { 0 })
+                    | (if st.has_attr(vt.ATTR_REVERSE) { 16u64 } else { 0 })
+                    | (if st.has_attr(vt.ATTR_HIDDEN) { 32u64 } else { 0 })
+                    | (if st.has_attr(vt.ATTR_BLINK) { 64u64 } else { 0 })
+                    | (if st.has_attr(vt.ATTR_DIM) { 128u64 } else { 0 })
+            }
+            let cp = 0u64
+            let cell_bg = bg
+            if tag == vt.TAG_CODEPOINT { cp = cell.codepoint().to_u64() }
+            else if tag == vt.TAG_GRAPHEME {
+                let g = page.graphemes.get(cell.grapheme_index())
+                if g.len() > 0 { cp = g[0].to_u64() | (g.len() - 1 & 255) << 24 }
+            }
+            else if tag == vt.TAG_BG_PALETTE { cell_bg = rgb24(x.t.palette.get(.Palette((cell.payload() & 255).to_u8()))) }
+            else { cell_bg = cell.payload().to_u64() & 0xFF_FFFF }
+            if (cp & 0xFF_FFFF) == PLACEHOLDER { images = true }
+            let wide = cell.width_bits()
+            let width = if wide == vt.WIDE_PRIMARY { 2u64 } else if wide == vt.WIDE_NARROW { 1 } else { 0 }
+            let link = if links && cell.has_hyperlink() { 1u64 } else { 0 }
+            let at = col * 16
+            set32(mut o, at, cp)
+            set32(mut o, at + 4, fg)
+            set32(mut o, at + 8, cell_bg)
+            set32(mut o, at + 12, flags | width << 8 | link << 16)
+        }
+        (if meta.is_wrapped() { 1u32 } else { 0 })
+            | (if (meta.flags & vt.ROW_HAS_GRAPHEME) != 0 { 2u32 } else { 0 })
+            | (if links { 4u32 } else { 0 })
+            | (if images { 8u32 } else { 0 })
+    })
+}
+
+/// The character that stands for a piece of a kitty image.
+priv const PLACEHOLDER: u64 = 0x10EEEE
+
+/// A colour as the program set it: an index, 0xRRGGBB, or 0 for the default.
+priv fn color_id(c: vt.Color) -> u64 {
+    match c {
+        .Default => 0,
+        .Indexed(i) => i.to_u64(),
+        .Rgb { r, g, b } => rgb24(vt.Rgb.new(r, g, b)),
+    }
+}
+
+/// The placeholders of row `abs`: column, foreground and underline colour as set (4 bytes each).
+@export("vtw_placeholders")
+pub fn placeholders(h: u64, abs: u32) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        let s = screen(x.t)
+        let r = abs.to_u64()
+        if r >= s.pages.total_rows { return 0u32 }
+        let loc = s.pages.locate(r)
+        let page = s.pages.pages[loc.page_id.to_u64()]
+        for col in 0..s.cols {
+            let cell = vt.Cell.from_raw(std.buf.get<u64>(page.cells, loc.cell_off + col))
+            let tag = cell.tag_bits()
+            let cp = if tag == vt.TAG_CODEPOINT { cell.codepoint().to_u64() }
+                else if tag == vt.TAG_GRAPHEME {
+                    let g = page.graphemes.get(cell.grapheme_index())
+                    if g.len() > 0 { g[0].to_u64() } else { 0 }
+                } else { 0 }
+            if cp == PLACEHOLDER {
+                let st = page.styles.get(cell.style_id())
+                put32(mut x.out, col)
+                put32(mut x.out, color_id(st.fg()))
+                put32(mut x.out, color_id(st.underline_color()))
+            }
+        }
+        x.out.len().to_u32()
+    })
+}
+
+@export("vtw_wrapped")
+pub fn wrapped(h: u64, abs: u32) -> u32 {
+    with_term(h, { mut x =>
+        let s = screen(x.t)
+        if abs.to_u64() < s.pages.total_rows && s.row_meta(abs.to_u64()).is_wrapped() { 1u32 } else { 0 }
+    })
+}
+
+@export("vtw_copy")
+pub fn copy(h: u64, mut o: [u8]) -> u32 {
+    with_term(h, { mut x => let _ = std.slice.copy_bytes(mut o, x.out.view_of()); x.out.len().to_u32() })
+}
+
+@export("vtw_grapheme")
+pub fn grapheme(h: u64, abs: u32, col: u32) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        let s = screen(x.t)
+        let r = abs.to_u64()
+        if r >= s.pages.total_rows || col.to_u64() >= s.cols { return 0u32 }
+        let loc = s.pages.locate(r)
+        let page = s.pages.pages[loc.page_id.to_u64()]
+        let cell = vt.Cell.from_raw(std.buf.get<u64>(page.cells, loc.cell_off + col.to_u64()))
+        if cell.tag_bits() == vt.TAG_GRAPHEME {
+            for c in page.graphemes.get(cell.grapheme_index()) { let _ = x.out.push_scalar(c) }
+        }
+        x.out.len().to_u32()
+    })
+}
+
+@export("vtw_link")
+pub fn link(h: u64, abs: u32, col: u32) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        let s = screen(x.t)
+        let r = abs.to_u64()
+        if r >= s.pages.total_rows || col.to_u64() >= s.cols { return 0u32 }
+        let loc = s.pages.locate(r)
+        let page = s.pages.pages[loc.page_id.to_u64()]
+        if page.links.get_for_cell((loc.cell_off + col.to_u64()).to_u32()) is .Some(l) { x.out.push_str(l.uri) }
+        x.out.len().to_u32()
+    })
+}
+
+/// A DEC private mode, or an ANSI one with `ansi` 1.
+@export("vtw_mode")
+pub fn mode(h: u64, n: u32, ansi: u32) -> u32 {
+    with_term(h, { mut x =>
+        let m = x.t.modes
+        let on = if ansi != 0 {
+            match n { 4u32 => m.insert_mode, 20u32 => m.newline_mode, _ => false }
+        } else {
+            match n {
+                1u32 => m.app_cursor,
+                5u32 => m.reverse_video,
+                6u32 => m.origin,
+                7u32 => m.autowrap,
+                12u32 => m.cursor_blink,
+                25u32 => m.cursor_visible,
+                66u32 => m.app_keypad,
+                69u32 => m.left_right_margin,
+                9u32 | 1000u32 | 1002u32 | 1003u32 => m.has_mouse_tracking_bit(n.to_u64()),
+                1005u32 | 1006u32 | 1015u32 | 1016u32 => m.has_mouse_encoding_bit(n.to_u64()),
+                1004u32 => m.focus_events,
+                1007u32 => m.alt_scroll,
+                47u32 | 1047u32 | 1049u32 => m.screen is .Alternate,
+                2004u32 => m.bracketed_paste,
+                2026u32 => m.sync_output,
+                2027u32 => m.grapheme_cluster,
+                2031u32 => m.color_scheme_reports,
+                2048u32 => m.in_band_resize,
+                _ => false,
+            }
+        }
+        if on { 1u32 } else { 0 }
+    })
+}
+
+/// How the program wants the mouse: the mode of the tracking in the high half (9, 1000, 1002, 1003, 0
+/// for none), the one of the format in the low half (1005, 1006, 1015, 1016, 0 for bytes).
+@export("vtw_mouse")
+pub fn mouse(h: u64) -> u32 {
+    with_term(h, { mut x =>
+        let tracking = match x.t.modes.mouse_tracking { .None => 0u32, .X10 => 9, .Normal => 1000, .Button => 1002, .Any => 1003 }
+        let format = match x.t.modes.mouse_encoding { .X10 => 0u32, .Utf8 => 1005, .Sgr => 1006, .Urxvt => 1015, .SgrPixel => 1016 }
+        tracking << 16 | format
+    })
+}
+
+/// Turns a DEC private mode on or off for the host; the ones that are no more than a flag.
+@export("vtw_set_mode")
+pub fn set_mode(h: u64, n: u32, on: u32) -> u32 {
+    with_term(h, { mut x =>
+        let to = on != 0
+        match n {
+            1u32 => { x.t.modes.app_cursor = to },
+            7u32 => { x.t.modes.autowrap = to },
+            1004u32 => { x.t.modes.focus_events = to },
+            1007u32 => { x.t.modes.alt_scroll = to },
+            2004u32 => { x.t.modes.bracketed_paste = to },
+            2026u32 => { x.t.modes.sync_output = to },
+            2027u32 => { x.t.modes.grapheme_cluster = to },
+            _ => { return 1u32 },
+        }
+        0u32
+    })
+}
+
+/// The configured colours: 16 ANSI colours, foreground, background and cursor, 3 bytes each.
+@export("vtw_palette")
+pub fn palette(h: u64, rgb: [u8]) -> u32 {
+    with_term(h, { mut x =>
+        if rgb.len() < 57 { return 1u32 }
+        for i in 0..16 { x.t.palette.base_ansi[i] = vt.Rgb.new(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) }
+        x.t.palette.base_fg = vt.Rgb.new(rgb[48], rgb[49], rgb[50])
+        x.t.palette.base_bg = vt.Rgb.new(rgb[51], rgb[52], rgb[53])
+        x.t.palette.base_cursor = vt.Rgb.new(rgb[54], rgb[55], rgb[56])
+        0u32
+    })
+}
+
+@export("vtw_scheme")
+pub fn scheme(h: u64, light: u32) -> u32 {
+    with_term(h, { mut x => x.t.set_color_scheme(if light != 0 { .Light } else { .Dark }); 0u32 })
+}
+
+priv fn record(mut b: std.bytes.Bytes, kind: u8, data: [u8]) {
+    b.push_byte(kind)
+    put32(mut b, data.len())
+    b.push_bytes(data)
+}
+
+/// Whether an OSC 52 selection means the clipboard: none, or one that is not the selection or primary.
+priv fn is_standard(selection: str) -> bool {
+    selection.is_empty() || (selection.len() == 1 && selection != "s" && selection != "p")
+}
+
+/// What the output asked for since the last call: records of kind, length (4 bytes) and bytes. Kinds:
+/// 1 reply, 2 bell, 3 title, 4 clipboard text in base64, 5 notification (title, NUL, body), 6 colours
+/// changed, 7 kitty clipboard (kind, metadata as key=value, payload if any, each ended by NUL, then
+/// the terminator).
+@export("vtw_events")
+pub fn events(h: u64) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        let evs: Vec<vt.Event> = []
+        x.t.drain_events(mut evs)
+        for ev in evs {
+            match ev {
+                .Reply(b) => record(mut x.out, 1, b.view_of()),
+                .Bell => record(mut x.out, 2, b""),
+                .Title(s) => record(mut x.out, 3, s[..]),
+                .OscExt(.Clipboard { selection, data: .Some(d), .. }) => if is_standard(selection) { record(mut x.out, 4, d.view_of()) },
+                .OscExt(.Iterm2(.Copy(b64))) => record(mut x.out, 4, b64[..]),
+                .OscExt(.KittyClipboard { clipboard, term }) => {
+                    let all = std.bytes.Bytes.new()
+                    all.push_str(clipboard.kind)
+                    all.push_byte(0)
+                    for kv in clipboard.metadata {
+                        all.push_str(kv.key)
+                        all.push_byte('=')
+                        all.push_str(kv.value)
+                        all.push_byte(':')
+                    }
+                    all.push_byte(0)
+                    if clipboard.payload is .Some(p) { all.push_bytes(p.view_of()) }
+                    all.push_byte(0)
+                    all.push_str(match term { .Bel => "\x07", .St => "\x1b\\" })
+                    record(mut x.out, 7, all.view_of())
+                },
+                .OscExt(.Notification { title, body }) => {
+                    let both = std.bytes.Bytes.new()
+                    both.push_str(title)
+                    both.push_byte(0)
+                    both.push_str(body)
+                    record(mut x.out, 5, both.view_of())
+                },
+                .PaletteChanged { .. } => record(mut x.out, 6, b""),
+                _ => {}
+            }
+        }
+        x.out.len().to_u32()
+    })
+}
+
+@export("vtw_select_text")
+pub fn select_text(h: u64, r0: u32, c0: u32, r1: u32, c1: u32) -> u32 {
+    with_term(h, { mut x =>
+        let s = screen(x.t)
+        let (row, col) = (r1.to_u64(), c1.to_u64())
+        // A wide character that did not fit at the end of a row stands at the start of the next.
+        if row + 1 < s.pages.total_rows && s.cols > 1 {
+            let loc = s.pages.locate(row)
+            let cell = vt.Cell.from_raw(std.buf.get<u64>(s.pages.pages[loc.page_id.to_u64()].cells, loc.cell_off + col))
+            if cell.width_bits() == vt.WIDE_HEAD {
+                row += 1
+                col = 1
+            }
+        }
+        let sel = vt.Selection {
+            anchor: vt.AbsPoint.new(r0.to_u64(), c0.to_u64()),
+            focus: vt.AbsPoint.new(row, col),
+            kind: .Char,
+        }
+        let text = vt.selection_extract_text(screen(x.t), sel)
+        x.out.clear()
+        x.out.push_str(text)
+        x.out.len().to_u32()
+    })
+}
+
+/// Starts a pass over the active screen for `needle`, ASCII letters in either case.
+@export("vtw_search_start")
+pub fn search_start(h: u64, needle: [u8]) -> u32 {
+    with_term(h, { mut x =>
+        x.hits.clear()
+        x.find = .Some(vt.search_start_icase(screen(x.t), std.text.from_utf8_lossy(needle)))
+        0u32
+    })
+}
+
+/// Goes on with the pass for `rows` rows. 1 while there is more to do. Output may come in between.
+@export("vtw_search_step")
+pub fn search_step(h: u64, rows: u32) -> u32 {
+    with_term(h, { mut x =>
+        let find: Option<vt.SearchState> = .None
+        std.mem.swap(mut find, mut x.find)
+        match move find {
+            .Some(st) => {
+                let state = move st
+                if vt.search_step(screen(x.t), mut state, rows.to_u64(), mut x.hits) is .Continue {
+                    x.find = .Some(move state)
+                    1u32
+                } else { 0 }
+            },
+            .None => 0,
+        }
+    })
+}
+
+/// What the pass found, newest first: first column and row, last column and row (4 bytes each).
+@export("vtw_search_hits")
+pub fn search_hits(h: u64) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        let s = screen(x.t)
+        let i = x.hits.len()
+        while i > 0 {
+            i -= 1
+            let m = x.hits[i]
+            // The end counts on over the rows the match is wrapped onto.
+            let last = if m.end_col > 0 { m.end_col - 1 } else { 0 }
+            let row = m.abs_row + last / s.cols
+            let col = last % s.cols
+            if row >= s.pages.total_rows { continue }
+            let loc = s.pages.locate(row)
+            let cell = vt.Cell.from_raw(std.buf.get<u64>(s.pages.pages[loc.page_id.to_u64()].cells, loc.cell_off + col))
+            // The second half of a wide character belongs to its first.
+            let wide = cell.width_bits()
+            if col > 0 && wide != vt.WIDE_PRIMARY && wide != vt.WIDE_NARROW { col -= 1 }
+            put32(mut x.out, m.start_col)
+            put32(mut x.out, m.abs_row)
+            put32(mut x.out, col)
+            put32(mut x.out, row)
+        }
+        x.out.len().to_u32()
+    })
+}
+
+/// The OSC 133 marks, oldest first, as row, column and phase (0 prompt, 1 input, 2 output).
+@export("vtw_marks")
+pub fn marks(h: u64) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        for i in 0..x.t.prompt_marks_len() {
+            if x.t.prompt_mark_at(i) is .Some(m) {
+                put32(mut x.out, m.abs_row)
+                put32(mut x.out, m.col)
+                put32(mut x.out, match m.phase { .Prompt => 0, .Input => 1, .Output { .. } => 2 })
+            }
+        }
+        x.out.len().to_u32()
+    })
+}
+
+@export("vtw_row_id")
+pub fn row_id(h: u64, abs: u32) -> u64 {
+    std.hot.try_with_box_mut<Term, u64>(h, { mut x =>
+        let s = screen(x.t)
+        if abs.to_u64() < s.pages.total_rows { s.row_meta(abs.to_u64()).id } else { 0u64 }
+    }) ?? 0
+}
+
+@export("vtw_find_row")
+pub fn find_row(h: u64, id: u64) -> u32 {
+    with_term(h, { mut x =>
+        let s = screen(x.t)
+        for r in 0..s.pages.total_rows { if s.row_meta(r).id == id { return r.to_u32() } }
+        0xFFFF_FFFFu32
+    })
+}
+
+@export("vtw_paste")
+pub fn paste(h: u64, text: [u8]) -> u32 {
+    with_term(h, { mut x =>
+        x.out.clear()
+        vt.encode_paste_into(std.text.from_utf8_lossy(text), x.t.modes.bracketed_paste, mut x.out)
+        x.out.len().to_u32()
+    })
+}
+
+priv fn keypad(i: u32) -> vt.KeypadKey {
+    match i {
+        0u32 => .Digit0, 1u32 => .Digit1, 2u32 => .Digit2, 3u32 => .Digit3, 4u32 => .Digit4,
+        5u32 => .Digit5, 6u32 => .Digit6, 7u32 => .Digit7, 8u32 => .Digit8, 9u32 => .Digit9,
+        10u32 => .Decimal, 11u32 => .Divide, 12u32 => .Multiply, 13u32 => .Subtract, 14u32 => .Add,
+        15u32 => .Enter, 16u32 => .Equal, 17u32 => .Separator, 18u32 => .Left, 19u32 => .Right,
+        20u32 => .Up, 21u32 => .Down, 22u32 => .PageUp, 23u32 => .PageDown, 24u32 => .Home,
+        25u32 => .End, 26u32 => .Insert, 27u32 => .Delete, _ => .Begin,
+    }
+}
+
+priv fn key_of(code: u32) -> vt.Key {
+    if code < 0x11_0000 { return .Char(code) }
+    if code >= 0x11_0200 { return .Keypad(keypad(code - 0x11_0200)) }
+    if code >= 0x11_0100 { return .F((code - 0x11_0100).to_u8()) }
+    match code - 0x11_0000 {
+        0u32 => .Enter, 1u32 => .Tab, 2u32 => .Backspace, 3u32 => .Escape, 4u32 => .Insert,
+        5u32 => .Delete, 6u32 => .Left, 7u32 => .Right, 8u32 => .Up, 9u32 => .Down,
+        10u32 => .Home, 11u32 => .End, 12u32 => .PageUp, _ => .PageDown,
+    }
+}
+
+/// The bytes of a key, without a terminal. `code`: a character, 0x110000 and up a named key, 0x110100 + n
+/// F<n>, 0x110200 + i the keypad. `action`: 0 release, 1 press, 2 repeat. `mods`: 1 shift, 2 ctrl, 4 alt,
+/// 8 super, 16 caps lock, 32 num lock. `modes`: 1 cursor keys, 2 keypad, 4 Alt as ESC, 8 modifyOtherKeys 2.
+/// Writes at most `o.len()` bytes and returns how many there are.
+@export("vtw_key")
+pub fn key(code: u32, action: u32, mods: u32, modes: u32, kitty: u32, text: [u8], mut o: [u8]) -> u32 {
+    let m = vt.Modes.default()
+    m.app_cursor = (modes & 1) != 0
+    m.app_keypad = (modes & 2) != 0
+    m.modify_other_keys = if (modes & 8) != 0 { .All } else { .Off }
+    let ev = vt.KeyEvent {
+        key: key_of(code),
+        mods: vt.KeyMods {
+            shift: (mods & 1) != 0, ctrl: (mods & 2) != 0, alt: (mods & 4) != 0,
+            super_key: (mods & 8) != 0, caps_lock: (mods & 16) != 0, num_lock: (mods & 32) != 0,
+        },
+        action: match action { 0u32 => .Release, 1u32 => .Press, _ => .Repeat },
+        text: std.text.from_utf8_lossy(text),
+    }
+    let config = vt.KeyEncodeConfig {
+        modes: m,
+        kitty: vt.KittyFlags.from_bits((kitty & 31).to_u8()),
+        option_as_alt: if (modes & 4) != 0 { .Both } else { .None },
+    }
+    let out = std.bytes.Bytes.new()
+    vt.encode_key_into(ev, config, mut out)
+    let _ = std.slice.copy_bytes(mut o, out.view_of())
+    out.len().to_u32()
+}
+
+/// Bytes of cell pages held.
+@export("vtw_cell_bytes")
+pub fn cell_bytes(h: u64) -> u32 { with_term(h, { mut x => x.t.allocated_cell_bytes().to_u32() }) }
