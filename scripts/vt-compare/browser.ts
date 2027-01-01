@@ -37,6 +37,8 @@ export interface Page {
   press(...names: string[]): Promise<void>;
   paste(text: string): Promise<void>;
   wheel(deltaY: number): Promise<void>;
+  /** After a turn of the wheel: the picture once the scrollbar that it showed is gone. */
+  scrollbarGone(): Promise<string | undefined>;
   click(x: number, y: number, count: number): Promise<void>;
   drag(from: Point, to: Point): Promise<void>;
   size(width: number, height: number): Promise<void>;
@@ -59,6 +61,7 @@ const KEY_CODES: Record<string, number> = {
 };
 
 function pageOn(cdp: Cdp, pty: () => FakePty): Page {
+  let scrolled = false;
   const mouse = (type: string, [x, y]: Point, rest: object = {}) =>
     cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...rest });
   const key = async (name: string, code: number, text?: string) => {
@@ -96,7 +99,22 @@ function pageOn(cdp: Cdp, pty: () => FakePty): Page {
         document.activeElement.dispatchEvent(event);
       })()`);
     },
-    wheel: (deltaY) => cdp.wheel(300, 300, deltaY),
+    async wheel(deltaY) {
+      await cdp.wheel(300, 300, deltaY);
+      scrolled = true;
+    },
+    async scrollbarGone() {
+      // By its picture, not by the clock: a glide that moves once more shows it again
+      for (let i = 0; scrolled && i < 100; i++) {
+        const now = await cdp.screenshot();
+        if (!(await scrollbarShown(cdp, now))) {
+          scrolled = false;
+          return now;
+        }
+        await sleep(80);
+      }
+      if (scrolled) throw new Error('the scrollbar stays');
+    },
     async click(x, y, count) {
       for (let clickCount = 1; clickCount <= count; clickCount++) {
         await mouse('mousePressed', [x, y], { clickCount });
@@ -126,6 +144,18 @@ async function settled(cdp: Cdp): Promise<string> {
     last = now;
   }
   return last;
+}
+
+/** Whether a picture has the scrollbar: half way down, its right edge is not all black. */
+function scrollbarShown(cdp: Cdp, picture: string): Promise<boolean> {
+  return cdp.eval(`(async () => {
+    const data = await fetch('data:image/png;base64,' + ${JSON.stringify(picture)});
+    const image = await createImageBitmap(await data.blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    const edge = context.getImageData(image.width - 20, image.height >> 1, 20, 1).data;
+    return edge.some((value, i) => i % 4 < 3 && value);
+  })()`);
 }
 
 /** How many pixels of two pictures differ, and where the first one is; compared in the page. */
@@ -216,6 +246,7 @@ export async function comparePages(): Promise<boolean> {
       await settled(cdp);
       const { log } = ptys[ptys.length - 1];
       const seen: Seen[] = [];
+      let last: string | undefined;
       for (const [name, run] of STEPS) {
         const from = log.length;
         await Promise.resolve(run(page)).catch((cause) => {
@@ -224,9 +255,9 @@ export async function comparePages(): Promise<boolean> {
         const picture = await settled(cdp);
         const sent = log.slice(from);
         // Then the step is wrong, and would be the same on any engine
-        if (picture === seen.at(-1)?.picture && !sent.length)
-          throw new Error(`"${name}" does nothing`);
+        if (picture === last && !sent.length) throw new Error(`"${name}" does nothing`);
         seen.push({ picture, title: await cdp.eval('document.title'), sent });
+        last = (await page.scrollbarGone()) ?? picture;
       }
       return seen;
     };
