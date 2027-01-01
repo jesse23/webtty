@@ -5,7 +5,17 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { DIST, type Reply, type Running, raw, ready, sleep, startBoth, VERSION } from './servers';
+import {
+  DIST,
+  type Reply,
+  type Running,
+  raw,
+  ready,
+  sleep,
+  startBoth,
+  until,
+  VERSION,
+} from './servers';
 
 setDefaultTimeout(30000);
 
@@ -388,7 +398,7 @@ describe.skipIf(!ready)('native HTTP', () => {
         socket.write(ask);
         await sleep(5300);
         if (!socket.destroyed) socket.write(ask);
-        await sleep(300);
+        await until(() => replies === 2);
         socket.destroy();
         return replies;
       }),
@@ -415,7 +425,7 @@ describe.skipIf(!ready)('native HTTP', () => {
         ),
       ),
     );
-    await sleep(1300);
+    await until(() => pair.every((s) => s.process.exitCode !== null));
     expect(replies[1]).toEqual(replies[0]);
     expect(pair.map((s) => s.process.exitCode)).toEqual([0, 0]);
     await Promise.all(pair.map((s) => s.stop()));

@@ -1,6 +1,6 @@
 // Runs the same command lines through the CLI of webtty 2 and the native one, each with its own
 // HOME and server, and compares what they print and their exit codes.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -11,8 +11,12 @@ import {
   ready,
   startServer,
   tempHome,
+  until,
   VERSION,
 } from './servers';
+
+// A busy machine can take seconds to start a program.
+setDefaultTimeout(30000);
 
 const CLIS = { node: ['node', NODE_CLI], native: [NATIVE] };
 type Name = keyof typeof CLIS;
@@ -184,11 +188,13 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
             mode: 0o755,
           });
         const PATH = `${bin}:${process.env.PATH}`;
-        await cli(s, ['go', 'x'], { PATH, WEBTTY_NO_OPEN: '', NODE_ENV: '' });
         await cli(s, ['go', 'no'], { PATH, WEBTTY_NO_OPEN: '1', NODE_ENV: '' });
         await cli(s, ['go', 'test'], { PATH, WEBTTY_NO_OPEN: '', NODE_ENV: 'test' });
-        await Bun.sleep(300);
-        return fs.readFileSync(path.join(s.home, 'opened'), 'utf8').replaceAll(`${s.port}`, 'PORT');
+        // Last, so that by then the others would have opened one
+        await cli(s, ['go', 'x'], { PATH, WEBTTY_NO_OPEN: '', NODE_ENV: '' });
+        const log = path.join(s.home, 'opened');
+        await until(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('/s/x\n'));
+        return fs.readFileSync(log, 'utf8').replaceAll(`${s.port}`, 'PORT');
       }),
     );
     expect(opened).toEqual(Array(2).fill('http://127.0.0.1:PORT/s/x\n'));
@@ -321,25 +327,16 @@ describe.skipIf(!ready)('the native CLI prints what webtty 2 prints', () => {
             },
           },
         );
-        for (let i = 0; i < 200 && !text.includes('─'); i++) await Bun.sleep(20);
-        for (const keys of [
-          'a',
-          '\x1b[1;5A',
-          '\x01',
-          '\r',
-          '\t',
-          '"',
-          '\\',
-          ' ',
-          '\x7f',
-          'é',
-          'q',
-        ]) {
+        await until(() => text.includes('─'));
+        for (const keys of ['a', '\x1b[1;5A', '\x01', '\r', '\t', '"', '\\', ' ', '\x7f', 'é']) {
+          // Keys that come together are shown as one, so each waits for the line of the one before
+          const shown = text.split('→').length;
           p.terminal?.write(keys);
-          await Bun.sleep(150);
+          await until(() => text.split('→').length > shown);
         }
+        p.terminal?.write('q');
         await p.exited;
-        await Bun.sleep(50);
+        await until(() => text.includes('restored'));
         fs.rmSync(s.home, { recursive: true, force: true });
         return text;
       }),

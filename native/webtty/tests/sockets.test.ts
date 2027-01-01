@@ -1,12 +1,15 @@
 // Runs the same terminals, event streams and commands on the server of webtty 2 and the native
 // one and compares what every client was sent. The shell is a small script without prompt and
 // echo, so the output is the same each time.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { type Running, raw, ready, sleep, startServer } from './servers';
+import { type Running, ready, sleep, startServer, until } from './servers';
+
+// A busy machine can take seconds to start a program.
+setDefaultTimeout(30000);
 
 const SHELL = `#!/bin/sh
 stty -echo -opost
@@ -59,11 +62,6 @@ class Client {
   }
 }
 
-async function until(cond: () => boolean, ms = 5000) {
-  const end = Date.now() + ms;
-  while (!cond() && Date.now() < end) await sleep(3);
-}
-
 const create = (s: Running, id: string) =>
   fetch(`${s.base}/api/sessions`, { method: 'POST', body: JSON.stringify({ id }) });
 
@@ -85,6 +83,13 @@ function replay(tab: Client) {
   const text = rest.join('');
   if (header.parts[0]) header.parts[0][0] -= text.length - settled(text).length;
   return { header, text: settled(text) };
+}
+
+/** Whether a joining tab has all that its first message announces. */
+function isWhole({ messages: [first, ...rest] }: Client): boolean {
+  if (!first) return false;
+  const { parts } = JSON.parse(first) as { parts: number[][] };
+  return rest.join('').length >= parts.reduce((sum, [length]) => sum + length, 0);
 }
 
 let count = 0;
@@ -239,8 +244,8 @@ describe.skipIf(!ready)('the two servers send the same', () => {
   test('a large paste and a fragmented message arrive whole', async () => {
     await same(async (s) => {
       const tab = await open(s, 'paste');
-      tab.ws.send('stty raw; head -c 200000 | cksum; stty sane -echo -opost\n');
-      await sleep(200);
+      tab.ws.send('stty raw; echo raw; head -c 200000 | cksum; stty sane -echo -opost\n');
+      await tab.has('raw');
       const data = Buffer.from('0123456789é'.repeat(20000)).subarray(0, 200000);
       tab.ws.send(data.subarray(0, 50001), { fin: false, binary: true });
       tab.ws.send(data.subarray(50001, 90000), { fin: false });
@@ -276,8 +281,7 @@ describe.skipIf(!ready)('the two servers send the same', () => {
             await first.has(`|${step}|`);
           }
           const later = new Client(s, `/ws/${id}/pty?cols=80&rows=24&flow=1&sizes=1`);
-          await until(() => later.messages.length > 1);
-          await sleep(20);
+          await until(() => isWhole(later));
           seen.push(replay(later));
           await later.close();
         }
@@ -296,9 +300,11 @@ describe.skipIf(!ready)('the two servers send the same', () => {
   test('queries that no tab was sent wait for the next one', async () => {
     const got = await same(async (s) => {
       const tab = await open(s, 'wait');
-      tab.ws.send('sleep 0.3; printf "\\033[6nasked\\033[c"; echo; echo done\n');
+      tab.ws.send('sleep 0.3; printf "\\033[6nasked\\033[c"; echo; echo done; : > asked\n');
       await tab.close();
-      await sleep(600);
+      await until(() => fs.existsSync(path.join(s.home, 'asked')));
+      // The server reads it a moment after it is written
+      await sleep(200);
       const a = new Client(s, '/ws/wait/pty?flow=1&sizes=1');
       await a.has('done');
       const b = new Client(s, '/ws/wait/pty?flow=1&sizes=1');
@@ -451,24 +457,28 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..20;`,
     await same(async (s) => {
       const tab = await open(s, 'gone');
       const body = JSON.stringify({ cmd: 'sh', args: ['-c', 'echo $$; exec sleep 30'] });
-      const out = await raw(
-        s.port,
-        [
-          `POST /s/gone/execute HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n${body}`,
-        ],
-        400,
-      );
-      const pid = Number(JSON.parse(out.body.split('\n')[0]).data);
-      await sleep(300);
-      let alive = true;
-      try {
-        process.kill(pid, 0);
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        alive = false;
-      }
+      const client = new AbortController();
+      const reply = await fetch(`${s.base}/s/gone/execute`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+        signal: client.signal,
+      });
+      const first = await reply.body?.getReader().read();
+      const pid = Number(JSON.parse(new TextDecoder().decode(first?.value).split('\n')[0]).data);
+      client.abort();
+      const alive = () => {
+        try {
+          return process.kill(pid, 0);
+        } catch {
+          return false;
+        }
+      };
+      await until(() => !alive());
+      const left = alive();
+      if (left) process.kill(pid, 'SIGKILL');
       await tab.close();
-      return alive;
+      return left;
     });
   });
 
@@ -537,12 +547,20 @@ describe.skipIf(!ready)('prompt marks', () => {
           await create(s, 'm');
           const tab = new Client(s, '/ws/m/pty?flow=1');
           await tab.has('help');
-          await sleep(700);
-          for (const line of ['echo "<$MINE>"', 'false', '']) {
+          // Each line says when it has run; the next prompt is there a moment later
+          const lines = [
+            'echo ran$((1))',
+            'echo "<$MINE>"; echo ran$((2))',
+            '(echo ran$((3)); exit 1)',
+            '\recho ran$((4))',
+          ];
+          for (const [i, line] of lines.entries()) {
             tab.ws.send(`${line}\r`);
-            await sleep(200);
+            await tab.has(`ran${i + 1}`);
+            await sleep(100);
           }
-          const found = tab.text.match(/\]133;[A-Z][;\w=]*|<rc>/g) ?? [];
+          const ran = tab.text.slice(0, tab.text.indexOf('ran4'));
+          const found = ran.match(/\]133;[A-Z][;\w=]*|<rc>/g) ?? [];
           await tab.close();
           await s.stop();
           return found;
