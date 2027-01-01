@@ -7,6 +7,7 @@ pub shareable extern service Native {
     fn child_events() -> i32 = "wt_child_events"
     fn child_events_clear() = "wt_child_events_clear"
     fn keep_files() = "wt_keep_files"
+    fn return_memory() = "wt_return_memory"
     fn raise_open_files() -> u64 = "wt_raise_open_files"
     fn home(mut dst: [u8]) -> u64 = "wt_home"
     fn spawn(blob: [u8], argc: u32, envc: u32, mode: i32, mut fds: [i32]) -> i64 = "wt_spawn"

@@ -709,7 +709,9 @@ priv fn run(mut srv: Server, listener: std.os.Fd, mut poll: std.sys.Poller, sign
     fails { std.sys.IoError }
 {
     let ready = Vec.with_capacity(std.sys.POLL_BATCH)
+    // Blood sets glibc's heap up at the first large block, which this is.
     let rx = std.bytes.Bytes.with_capacity(2 * READ_MAX)
+    Native.return_memory()
     loop {
         let _ = std.sys.Poll.wait(mut poll, mut ready, timeout(srv, ptys))?
         let children = false

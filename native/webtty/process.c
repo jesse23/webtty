@@ -10,6 +10,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
@@ -56,6 +59,15 @@ void wt_keep_files(void) {
     if (fd > 2) (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
   }
   closedir(dir);
+}
+
+/* Lets glibc give freed memory back to the system. Blood has it keep up to 64 MB, in a heap that
+ * the buffers of tabs and sessions leave full of holes. To be called after Blood's own setting. */
+void wt_return_memory(void) {
+#ifdef __GLIBC__
+  (void)mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+  (void)mallopt(M_TRIM_THRESHOLD, 256 * 1024);
+#endif
 }
 
 static void on_child(int sig) {
