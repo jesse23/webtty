@@ -657,3 +657,10 @@ describe('a header that only looks like a PNG', () => {
     expect(h.g.images.size).toBe(0);
   });
 });
+
+test('a replay of a thousand images in one message keeps every cursor move (ADR 072)', () => {
+  const h = graphicsHarness();
+  // What the server stores in place of an image
+  h.g.feed(`${ESC}_Ga=T,q=2,f=24,s=1,v=1,w=3000,h=2000${ESC}\\`.repeat(1000));
+  expect(h.written).toHaveLength(1000);
+});

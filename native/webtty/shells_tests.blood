@@ -1,0 +1,49 @@
+/// What a shell is started with: which ones get the prompt marks, and when they are left out (ADR 074).
+namespace webtty
+
+/// The arguments and the changes of the environment for a shell, as `args | ZDOTDIR | WEBTTY_ZDOTDIR`.
+priv fn started(shell: str, own: Vec<(str, str)>) -> str needs { std.sys.Env, std.sys.Fs, Native } {
+    let c = parse_config(json_parse(std.bytes.of_str("{\"shell\":\"$shell\"}")) ?? .Null)
+    let env = own.clone()
+    let args = shell_start(c, mut env)
+    let out = ""
+    for a in args { out.push("$a ") }
+    "$out| ${get_var(env, "ZDOTDIR") ?? "-"} | ${get_var(env, "WEBTTY_ZDOTDIR") ?? "-"}"
+}
+
+priv const DIR: str = "/home/u/.config/webtty/shell-integration"
+
+test "bash gets a file to read, zsh a folder, any other shell nothing" {
+    provide { std.sys.Env.Test, std.sys.MemFs, Native } {
+        std.sys.Env.TestControl.set("HOME", "/home/u")
+        for s in ["/bin/bash", "/opt/homebrew/bin/bash", "bash"] { assert started(s, []) == "--rcfile $DIR/bash/webtty.bash | - | -" }
+        for s in ["/bin/zsh", "zsh"] { assert started(s, []) == "| $DIR/zsh | -" }
+        for s in ["/bin/sh", "/usr/bin/fish", "/bin/dash", "/bin/zsh-5.9", "/bin/bash -l", "/x/bash.sh", ""] { assert started(s, []) == "| - | -" }
+        assert std.bytes.eq(std.sys.Fs.read("$DIR/zsh/.zshenv")?, asset(ZSH_MARKS)) && std.bytes.eq(std.sys.Fs.read("$DIR/bash/webtty.bash")?, asset(BASH_MARKS))
+    }
+}
+
+test "zsh is told the ZDOTDIR it would have had, also an empty one" {
+    provide { std.sys.Env.Test, std.sys.MemFs, Native } {
+        std.sys.Env.TestControl.set("HOME", "/home/u")
+        assert started("/bin/zsh", [("ZDOTDIR", "/mine")]) == "| $DIR/zsh | /mine"
+        assert started("/bin/zsh", [("ZDOTDIR", "")]) == "| $DIR/zsh | "
+        assert started("/bin/bash", [("ZDOTDIR", "/mine")]) == "--rcfile $DIR/bash/webtty.bash | /mine | -"
+    }
+}
+
+test "zsh is left alone when the system's own zshenv changes which files it reads" {
+    provide { std.sys.Env.Test, std.sys.MemFs, Native } {
+        std.sys.Env.TestControl.set("HOME", "/home/u")
+        std.sys.Fs.make_dir_all("/etc/zsh")?
+        for file in ["/etc/zshenv", "/etc/zsh/zshenv"] {
+            for c in [
+                ("export ZDOTDIR=$$HOME/.config/zsh", "| - | -"), ("unsetopt RCS", "| - | -"), ("export PATH=/usr/bin:/bin", "| $DIR/zsh | -"),
+                ("# or if NO_RCS is set\nPATH=/bin # rcs", "| $DIR/zsh | -"),
+            ] {
+                std.sys.Fs.write(file, std.bytes.of_str(c.0))?
+                assert started("/bin/zsh", []) == c.1
+            }
+        }
+    }
+}

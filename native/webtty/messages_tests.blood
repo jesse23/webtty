@@ -1,0 +1,50 @@
+/// The size in an address and the messages of a tab, case by case (ADR 048).
+namespace webtty
+
+priv fn size_text(query: str) -> str {
+    let s = asked_size(query)
+    "${s.0}x${s.1}"
+}
+
+priv fn message_text(text: str) -> str {
+    match read_message(std.bytes.of_str(text)) {
+        .Ack(chars) => if chars.is_nan() { "ack -" } else { "ack $chars" },
+        .Resize { cols, rows } => "${cols}x$rows",
+        .Input => "input",
+    }
+}
+
+test "the size in the address" {
+    for c in [
+        ("", "80x24"), ("cols=120&rows=40", "120x40"), ("cols=120.9&rows=40x", "120x40"), ("cols=abc&rows=", "80x24"),
+        ("cols=0&rows=0", "80x24"), ("cols=99999&rows=99999", "1000x500"), ("cols=-3&rows=-3", "1x1"), ("cols=1&rows=1", "1x1"),
+        ("cols=1000&rows=500", "1000x500"), ("cols=1001&rows=501", "1000x500"),
+    ] { assert size_text(c.0) == c.1 }
+}
+
+test "acknowledgements and sizes are read as JavaScript reads numbers" {
+    let ack = read_message(b"{\"type\":\"ack\",\"chars\":1234}")
+    assert if ack is .Ack { chars } { chars == 1234.0 } else { false }
+    let text = read_message(b"{\"type\":\"ack\",\"chars\":\"77\"}")
+    assert if text is .Ack { chars } { chars == 77.0 } else { false }
+    assert message_text("{\"type\":\"ack\"}") == "ack -" && message_text("{\"type\":\"ack\",\"chars\":{}}") == "ack -"
+    for c in [
+        ("\"cols\":100,\"rows\":30", "100x30"), ("\"cols\":100.7,\"rows\":30.2", "100x30"), ("\"cols\":0,\"rows\":0", "80x24"),
+        ("\"cols\":5000,\"rows\":-1", "1000x1"), ("\"cols\":\"70\",\"rows\":1e300", "70x500"), ("\"cols\":null,\"rows\":\"x\"", "80x24"),
+    ] { assert message_text("{\"type\":\"resize\",${c.0}}") == c.1 }
+    assert message_text("{\"type\":\"resize\"}") == "80x24"
+}
+
+test "everything else is typed" {
+    for s in [
+        "ls -la\r", "", "{ not json", "{", "{\"type\":\"other\"}", "{}", " {\"type\":\"ack\",\"chars\":1}", "[{\"type\":\"ack\",\"chars\":1}]",
+        "{\"type\":5}", "{\"type\":\"ack\",\"chars\":1} ls",
+    ] { assert message_text(s) == "input" }
+}
+
+test "ids: which are taken" {
+    let long = ""
+    for _ in 0..64 { long.push("a") }
+    for s in ["abc", "my-session", "my_session", "my.session", "abc123", long.clone()] { assert valid_id(s) }
+    for s in ["ABC", "MySession", "my session", "my/session", "my@session", "INVALID ID!", "", "${long}a", "\u{e9}", "a\n"] { assert !valid_id(s) }
+}

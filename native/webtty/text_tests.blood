@@ -1,0 +1,132 @@
+/// The rules for queries and input modes, case by case (ADR 070, ADR 076).
+namespace webtty
+
+/// Queries the page's engine answers, or may answer later.
+priv const QUERIES: [str; 31] = [
+    "\u{1b}Z", "\u{1b}[c", "\u{1b}[0c", "\u{1b}[>c", "\u{1b}[>0c", "\u{1b}[=c", "\u{1b}[>q", "\u{1b}[>0q",
+    "\u{1b}[5n", "\u{1b}[6n", "\u{1b}[?6n", "\u{1b}[?15n", "\u{1b}[?2026$$p", "\u{1b}[4$$p", "\u{1b}[14t", "\u{1b}[16t",
+    "\u{1b}[18t", "\u{1b}[?u", "\u{1b}P$$qm\u{1b}\\", "\u{1b}P+q544e\u{1b}\\", "\u{1b}]10;?\u{1b}\\", "\u{1b}]11;?\u{7}",
+    "\u{1b}]10;?;?\u{1b}\\", "\u{1b}]4;1;?\u{1b}\\", "\u{1b}]4;1;?;2;?\u{1b}\\", "\u{1b}]5;0;?\u{7}", "\u{1b}]21;foreground=?\u{1b}\\",
+    "\u{1b}]5522;type=read;\u{1b}\\", "\u{1b}[11t", "\u{1b}[21;5t", "\u{1b}]19;?\u{7}",
+]
+
+/// Sequences that look like a query but set or draw something.
+priv const SETTINGS: [str; 19] = [
+    "\u{1b}c", "\u{1b}[2 q", "\u{1b}[>4;2m", "\u{1b}[22;0t", "\u{1b}[8;24;80t", "\u{1b}[!p", "\u{1b}[>1u", "\u{1b}[?2004h",
+    "\u{1b}[3J", "\u{1b}]11;#1f2021\u{7}", "\u{1b}]4;1;?;2;red\u{1b}\\", "\u{1b}]0;what?\u{7}", "\u{1b}]133;A\u{1b}\\",
+    "\u{1b}]52;c;aGk=\u{1b}\\", "\u{1b}[12t", "\u{1b}[1c", "\u{1b}]20;?\u{7}", "\u{1b}]104;?\u{7}", "\u{1b}[2$$q",
+]
+
+priv fn without_queries(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let b = std.bytes.of_str(s)
+    let at = drop_queries(b, mut out)
+    out.push_bytes(b[at..b.len()])
+    std.text.from_utf8_lossy(out)
+}
+
+/// What is sent of `a`, `s` and `b` when the output is cut inside `s` at `at`, and what is held then.
+priv fn in_two(s: str, at: u64) -> str {
+    let held = std.bytes.Bytes.new()
+    let whole = "a${s}b"
+    let b = std.bytes.of_str(whole)
+    let out = filter_queries(mut held, b[0..at + 1])
+    out.push_bytes(filter_queries(mut held, b[at + 1..b.len()]))
+    out.push_str("|")
+    out.push_bytes(held)
+    std.text.from_utf8_lossy(out)
+}
+
+test "every query is dropped, wherever the output is cut in it" {
+    for q in QUERIES {
+        assert without_queries("a${q}b${q}") == "ab"
+        for at in 1..q.len() { assert in_two(q, at) == "ab|" }
+    }
+}
+
+test "a sequence that is not a query is kept, wherever the output is cut in it" {
+    for s in SETTINGS {
+        assert without_queries("a${s}b") == "a${s}b"
+        for at in 1..s.len() { assert in_two(s, at) == "a${s}b|" }
+    }
+}
+
+test "a query cut off at either end is kept" {
+    for s in ["6n text \u{1b}[6", "\u{1b}]11;?"] { assert without_queries(s) == s }
+}
+
+test "a lone ESC before a query does not join the text after it" {
+    assert without_queries("\u{1b}\u{1b}[cc") == "\u{1b}\u{1b}[cc"
+}
+
+test "a query that never ends is let go once it is too long to be one" {
+    let held = std.bytes.Bytes.new()
+    let long = "\u{1b}]11;"
+    for _ in 0..4091 { long.push("x") }
+    assert filter_queries(mut held, std.bytes.of_str(long)).is_empty() && held.len() == 4096
+    assert filter_queries(mut held, b"y").len() == 4097 && held.is_empty()
+    assert filter_queries(mut held, b"z").len() == 1
+}
+
+test "unfinished sequences are read once, not again for each that follows" {
+    let text = std.bytes.Bytes.new()
+    for _ in 0..40000 { text.push_bytes(b"\x1b]4;1;?") }
+    for _ in 0..40000 { text.push_bytes(b"\x1bP$q") }
+    let out = std.bytes.Bytes.new()
+    provide { std.sys.Host } {
+        let from = std.sys.Clock.now()
+        let at = drop_queries(text, mut out)
+        assert out.len() + text.len() - at == text.len()
+        // Reading to the end for each would be 40,000 times 480,000 bytes.
+        assert std.sys.Clock.now() - from < 2 * SECOND
+    }
+}
+
+/// The DECSET sent to a new tab after these chunks of output, and `alt` on an alternate screen.
+priv fn modes_after(chunks: [str]) -> str {
+    let m = Modes { partial: std.bytes.Bytes.new() }
+    for c in chunks { m.observe(std.bytes.of_str(c)) }
+    let out = std.bytes.Bytes.new()
+    m.restore(mut out)
+    if m.alternate() { out.push_str(" alt") }
+    std.text.from_utf8_lossy(out).replace("\u{1b}", "")
+}
+
+test "input modes: what is set last counts, and only input modes are sent" {
+    assert modes_after([]) == "" && modes_after(["plain text\r\n"]) == ""
+    assert modes_after(["\u{1b}[?2004h"]) == "[?2004h"
+    assert modes_after(["\u{1b}[?2004h", "text", "\u{1b}[?2004l"]) == ""
+    assert modes_after(["\u{1b}[?2004l\u{1b}[?2004h"]) == "[?2004h"
+    assert modes_after(["\u{1b}[?1000;1006h", "\u{1b}[?1000l"]) == "[?1006h"
+    assert modes_after(["\u{1b}[?25l\u{1b}[?7h"]) == ""
+    assert modes_after(["\u{1b}[2004h\u{1b}[4h\u{1b}[1;2H\u{1b}[31m"]) == ""
+    assert modes_after(["\u{1b}[?2004h", "no escape in here"]) == "[?2004h"
+}
+
+test "input modes: each one is followed, and they are sent in a fixed order" {
+    assert modes_after(["\u{1b}[?2004;1006;1000;1004h"]) == "[?1000;1004;1006;2004h"
+    let all = "1;9;1000;1002;1003;1004;1005;1006;1007;1015;1016;2004;2031;2048"
+    assert modes_after(["\u{1b}[?${all}h"]) == "[?${all}h"
+    for m in all.split(";") { assert modes_after(["\u{1b}[?${m}h"]) == "[?${m}h" }
+}
+
+test "input modes: a sequence cut between chunks is read, one that was none is not" {
+    assert modes_after(["abc\u{1b}", "[?2004h"]) == "[?2004h"
+    assert modes_after(["\u{1b}[", "?20", "04h"]) == "[?2004h"
+    assert modes_after(["\u{1b}[?2004h", "x\u{1b}[?20", "04l"]) == ""
+    assert modes_after(["\u{1b}[31", "?2004h"]) == "" && modes_after(["\u{1b}O", "[?2004h"]) == ""
+}
+
+test "input modes: a full reset clears all, a soft one the cursor keys" {
+    assert modes_after(["\u{1b}[?2004;1000h", "\u{1b}c"]) == ""
+    assert modes_after(["\u{1b}[?2004h\u{1b}c\u{1b}[?1004h"]) == "[?1004h"
+    assert modes_after(["\u{1b}[?1;2004h", "\u{1b}[!p"]) == "[?2004h"
+}
+
+test "the alternate screen, by each of its modes" {
+    for on in ["47", "1047", "1049"] {
+        assert modes_after(["\u{1b}[?${on}h"]) == " alt"
+        for off in ["47", "1047", "1049"] { assert modes_after(["\u{1b}[?${on}h\u{1b}[?${off}l"]) == "" }
+    }
+    assert modes_after(["\u{1b}[?1049h\u{1b}c"]) == "" && modes_after(["\u{1b}[?1049h\u{1b}[!p"]) == " alt"
+}

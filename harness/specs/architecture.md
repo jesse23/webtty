@@ -336,6 +336,7 @@ native/webtty/
   client.blood                  the CLI's HTTP and WebSocket client
   server.blood                  the event loop: connections, frames, timeouts
   routes.blood  commands.blood  the HTTP routes; `/s/:id/execute`
+  messages.blood                what a tab sends: its size, acknowledgements, input
   sessions.blood  shells.blood  sessions, pacing and replay; PTYs, from start to end
   text.blood  images.blood      queries and input modes in the output; kitty graphics kept out of the scrollback
   policy.blood  origins.blood   the Host and Origin rules, IDs and paths
@@ -343,9 +344,13 @@ native/webtty/
   native.blood  process.c  assets.c   what Blood cannot do: child processes, SIGCHLD, built-in files
   LICENSES.txt                  the licences of Blood and of the library code in the program
   shell-integration/            the scripts the shells read, built in and copied to dist/shell-integration/: zsh/.zshenv, bash/webtty.bash
-  tests/                        http, sockets, robust, cli: the program beside webtty 2 (servers.ts); e2e-*: one server or
-                                CLI by itself; page-folder; shell-scripts: the scripts in real shells (shell-session.ts)
+  *_tests.blood                 the rules of each, case by case
+  tests/                        http, request-policy, sockets, tabs, robust, cli: the program beside webtty 2 (servers.ts,
+                                terminals.ts); page-contract: read by the page's code; e2e-*: one server or CLI by itself;
+                                page-folder; shell-scripts: the scripts in real shells (shell-session.ts)
 ```
+
+The rules that need no connection (queries, modes, images in the scrollback, trimming, pacing, hosts and origins, the config) are tested in Blood, in `*_tests.blood` beside what they test; `blood test` runs them, in CI before each build is used. What the page and the program have to agree on is in `tests/page-contract.test.ts`, which reads the program's output with the page's own code.
 
 The reference is the published `webtty@2.3.2`, the dev dependency `webtty-2` that the engine is compared with too ([ADR 081](../adrs/081.client.blood-only-engine.md)). `bun test` compares the program with it if it is built. The `e2e-*` tests run on the TypeScript server and CLI, or with `WEBTTY_NATIVE=<program>` on that program; the comparison then fails, not skips, without it. CI builds the four programs and runs all of `native/webtty/tests/` with each; on Alpine, which webtty 2's node-pty does not run on, only the tests without webtty 2.
 

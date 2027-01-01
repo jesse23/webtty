@@ -250,6 +250,7 @@ const CONFIGS: [name: string, text: string][] = [
   ],
   ['choices', '{"cursorStyle":"block","colorScheme":"dark","rightClickBehavior":"paste"}'],
   ['unknown choices', '{"cursorStyle":"x","colorScheme":"","rightClickBehavior":"default"}'],
+  ['two choices in one', '{"cursorStyle":"block bar","colorScheme":"auto light"}'],
   [
     'themes',
     '{"theme":{"red":"#f00","new":{"a":[1,null]}},"lightTheme":{},"darkTheme":{"background":"#111"}}',

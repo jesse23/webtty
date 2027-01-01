@@ -100,9 +100,15 @@ pub fn set_var(mut env: Vec<(str, str)>, name: str, value: str) {
 /// The environment a shell or a command starts with: the server's own without `PORT` and
 /// the mark of a started server, the config's over it, and a UTF-8 locale when neither names one (ADR 030).
 pub fn spawn_env(c: Config) -> Vec<(str, str)> needs { std.sys.Env } {
+    let own: Vec<(str, str)> = []
+    for e in std.sys.Env.vars() { own.push((e.0.clone(), e.1.clone())) }
+    layered_env(own, c.env)
+}
+
+priv fn layered_env(own: [(str, str)], config: [(str, str)]) -> Vec<(str, str)> {
     let env: Vec<(str, str)> = []
-    for e in std.sys.Env.vars() { if e.0 != "PORT" && e.0 != STARTED { env.push((e.0.clone(), e.1.clone())) } }
-    for e in c.env { set_var(mut env, e.0, e.1) }
+    for e in own { if e.0 != "PORT" && e.0 != STARTED { env.push((e.0.clone(), e.1.clone())) } }
+    for e in config { set_var(mut env, e.0, e.1) }
     for k in ["LC_ALL", "LC_CTYPE", "LANG"] { if (get_var(env, k) ?? "") != "" { return env } }
     set_var(mut env, "LANG", if std.os.target() is .MacOs { "en_US.UTF-8" } else { "C.UTF-8" })
     env
@@ -146,7 +152,7 @@ priv fn push_key(mut out: str, file: std.json.Value, key: str, rule: Rule, fallb
             },
             .Flag => if v is .Bool { value } { text = "$value" },
             .Text => if v is .Str { value } { text = std.json.encode(value) },
-            .OneOf { names } => if v is .Str { value } { if names.contains(" $value ") { text = std.json.encode(value) } },
+            .OneOf { names } => if v is .Str { value } { if !value.contains(" ") && names.contains(" $value ") { text = std.json.encode(value) } },
             .Click => if v is .Str { value } {
                 let known = value == "copyPaste" || value == "paste" || value == "none"
                 text = std.json.encode(if known { value.clone() } else { "contextMenu" })

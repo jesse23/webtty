@@ -171,6 +171,8 @@ describe('server — routes', () => {
     expect(res.status).toBe(201);
     const body = (await res.json()) as { id: string };
     expect(body.id).toMatch(/^[a-f0-9]{8}$/);
+    const other = await fetch(`${baseUrl}/api/sessions`, { method: 'POST', body: '{}' });
+    expect(((await other.json()) as { id: string }).id).not.toBe(body.id);
   });
 
   test('POST /api/sessions returns 409 for duplicate id', async () => {

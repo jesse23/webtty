@@ -180,6 +180,21 @@ pub fn drop_queries(b: [u8], mut out: std.bytes.Bytes) -> u64 {
     n
 }
 
+/// Longest unfinished query held back; anything longer is not one.
+priv const MAX_HELD: u64 = 4096
+
+/// The part of `text`, and of what was `held` back of the output before it, to send now to a tab
+/// that is not to answer queries.
+pub fn filter_queries(mut held: std.bytes.Bytes, text: [u8]) -> std.bytes.Bytes {
+    let joined = std.mem.take(mut held)
+    joined.push_bytes(text)
+    let out = std.bytes.Bytes.with_capacity(joined.len())
+    let rest = drop_queries(joined, mut out)
+    let cut = joined.view_range(rest, joined.len())
+    if cut.len() <= MAX_HELD { held.push_bytes(cut) } else { out.push_bytes(cut) }
+    out
+}
+
 /// Where the escape sequence at `from` ends, or `from` when it is none or has not ended in `b`.
 /// CAN and SUB cancel a control string, and an ESC that is not part of ST ends it before that ESC.
 pub fn sequence_end(b: [u8], from: u64) -> u64 {
