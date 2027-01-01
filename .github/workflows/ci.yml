@@ -7,6 +7,11 @@ on:
       # Where version 3 is made.
       - next
 
+# A new push ends the checks of the one before.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -37,30 +42,33 @@ jobs:
       # Blood and the Ghostty of webtty 2 after the same output (ADR 081)
       - run: bun run test:ab
 
-  # The native program (ADR 080), compared with the TypeScript server and CLI, and under webtty's
-  # own end-to-end tests. WEBTTY_NATIVE makes the tests fail, not skip, without the program.
-  native:
-    name: native (${{ matrix.system }})
+  # The native program (ADR 080), built for every system it is released for. The tests below run
+  # these files, not builds of their own.
+  native-build:
+    name: native build (${{ matrix.systems }})
     strategy:
       fail-fast: false
       matrix:
         include:
           # Its default Xcode has Apple Clang 21, which knows `#embed`.
-          - system: macOS
+          - systems: darwin-arm64 darwin-x64
             os: macos-26
             blood: macos-arm64
             sha256: 302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
-          - system: Linux
+          - systems: linux-x64
             os: ubuntu-24.04
             blood: linux-x86_64
             sha256: 634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
+          - systems: linux-arm64
+            os: ubuntu-24.04-arm
+            blood: linux-arm64
+            sha256: db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
       BLOOD_VERSION: 0.0.30
-      WEBTTY_NATIVE: ${{ github.workspace }}/native/webtty/webtty
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,16 +76,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      # The TypeScript server it is compared with runs on Node.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-      # `#embed` needs Clang 19; the image's default is older.
-      - name: Install Clang and zsh
+      # `#embed` needs Clang 19; the image's default is older. Linux is linked with musl.
+      - name: Install Clang and musl
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq --no-install-recommends clang-19 zsh
+          sudo apt-get install -yqq --no-install-recommends clang-19 musl-dev
           echo "BLOOD_CC=/usr/lib/llvm-19/bin/clang" >> "$GITHUB_ENV"
       - name: Install Blood
         env:
@@ -91,11 +95,85 @@ jobs:
           echo "BLOOD=$RUNNER_TEMP/blood/blood" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - run: bun run build:native
+      - name: Build
+        run: for system in ${{ matrix.systems }}; do bun run build:native --target "$system"; done
       - name: Unit tests
         working-directory: native/webtty
         run: '"$BLOOD" test'
+      # An artifact loses the files' modes, a tar inside it does not.
+      - run: tar -C native/webtty -cf native.tar $(cd native/webtty && ls -d webtty-*)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.blood }}
+          path: native.tar
+          retention-days: 7
+
+  # Each program compared with the TypeScript server and CLI, and under webtty's own end-to-end
+  # tests. WEBTTY_NATIVE makes the tests fail, not skip, without the program.
+  native:
+    name: native (${{ matrix.system }})
+    needs: native-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS 15 is the oldest the program runs on.
+          - { system: darwin-arm64, os: macos-15, from: macos-arm64 }
+          - { system: darwin-x64, os: macos-15-intel, from: macos-arm64 }
+          - { system: linux-x64, os: ubuntu-24.04, from: linux-x86_64 }
+          - { system: linux-arm64, os: ubuntu-24.04-arm, from: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      WEBTTY_NATIVE: ${{ github.workspace }}/native/webtty/webtty-${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      # The TypeScript server it is compared with runs on Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends zsh
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-${{ matrix.from }}
+      - run: tar -C native/webtty -xf native.tar && "$WEBTTY_NATIVE" --version
+      - run: bun install --frozen-lockfile
+      - run: bun run build
       - name: Compare with the TypeScript server and CLI
         run: bun test native/webtty/tests
       - name: End-to-end tests on the native program
         run: bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts
+
+  # The Linux program on a distribution without glibc. Only the end-to-end tests: node-pty, which
+  # the TypeScript server needs, has no build for musl.
+  native-alpine:
+    name: native (Alpine)
+    needs: native-build
+    runs-on: ubuntu-24.04
+    container: oven/bun:1.5.0-alpine
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-linux-x86_64
+      # `github.workspace` is the path outside the container.
+      - run: |
+          tar -C native/webtty -xf native.tar
+          echo "WEBTTY_NATIVE=$GITHUB_WORKSPACE/native/webtty/webtty-linux-x64" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun test src/cli/index.test.ts src/server/entry.test.ts src/server/routes.test.ts src/server/websocket.test.ts
