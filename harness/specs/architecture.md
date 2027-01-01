@@ -344,7 +344,7 @@ Features get what they need from `ClientContext` (`term`, `container`, `config`,
 
 ### The native program
 
-`native/webtty/` is webtty as one Blood program, server and CLI ([ADR 080](../adrs/080.architecture.native-program.md)). `bun run build:native` builds it from a built `dist/`; `BLOOD` names the compiler.
+`native/webtty/` is webtty as one Blood program, server and CLI ([ADR 080](../adrs/080.architecture.native-program.md)). `bun run build:native` builds it from a built `dist/`; `BLOOD` names the compiler. With `--target darwin-arm64`, `darwin-x64`, `linux-arm64` or `linux-x64` it builds the program as it is released: for any processor of that kind, and on Linux static, with musl.
 
 ```
 native/webtty/
@@ -362,7 +362,7 @@ native/webtty/
   tests/                        both servers and CLIs side by side
 ```
 
-`WEBTTY_NATIVE=<program> bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts` runs webtty's own end-to-end tests on it; `native/webtty/tests/` then fail, not skip, without the program. CI does both on macOS and Linux. The TypeScript import and size rules do not cover `native/`.
+`WEBTTY_NATIVE=<program> bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts` runs webtty's own end-to-end tests on it; `native/webtty/tests/` then fail, not skip, without the program. CI builds the four programs and does both with each; on Alpine it runs the end-to-end tests. The TypeScript import and size rules do not cover `native/`.
 
 ## Size limits
 
