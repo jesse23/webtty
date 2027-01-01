@@ -23,7 +23,7 @@ After an update without `webtty stop` the old server keeps running. The native p
 
 A second line names the way out, `webtty stop` and then `webtty start`, and that the stop closes all open sessions. The CLI never stops the server for this. Output and exit codes are otherwise as without the note.
 
-`ls`, `rm`, `mv`, `stop` and `run <id> <cmd>` say nothing: they need no page and work on an old server as on a new one, and the stderr of `run <id> <cmd>` is the command's own. The reasons for asking about both the version and the page are in [ADR 080](../adrs/080.architecture.native-program.md).
+`ls`, `rm`, `mv`, `stop` and `run <id> <cmd>` say nothing: they need no page and work on an old server as on a new one, and the stderr of `run <id> <cmd>` is the command's own. What an updated webtty 2 also loses is node-pty: shells that run go on, a new one does not start, and `run <id>` ends with 0 all the same, with the note. The reasons for asking about both the version and the page are in [ADR 080](../adrs/080.architecture.native-program.md).
 
 ## Commands
 
