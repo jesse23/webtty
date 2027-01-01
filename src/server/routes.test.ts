@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_THEME } from '../config';
-import { type LiveServer, startLiveServer } from '../test-support/live-server';
+import { startTestServer, type TestServer } from '../test-support/live-server';
 import { type TmpHome, useTmpHome } from '../test-support/server-harness';
 import { getVersion } from '../version';
 import { resolveServerPaths } from './server-paths';
@@ -15,13 +15,13 @@ import { resolveServerPaths } from './server-paths';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 describe('server — routes', () => {
-  let live: LiveServer;
+  let live: TestServer;
   let baseUrl: string;
   let home: TmpHome;
 
   beforeAll(async () => {
     home = useTmpHome('routes-test');
-    live = await startLiveServer({ paths: resolveServerPaths() });
+    live = await startTestServer({ paths: resolveServerPaths() });
     baseUrl = live.base;
   });
 
@@ -450,7 +450,7 @@ describe('server — routes', () => {
     const res = await fetch(`${baseUrl}/api/server/stop`, { method: 'POST' });
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('stopping');
-    live.server.httpServer.closeAllConnections();
+    live.dropConnections();
     await live.stopped;
     expect(live.stops()).toBe(1);
     await expect(fetch(`${baseUrl}/api/sessions`)).rejects.toThrow();

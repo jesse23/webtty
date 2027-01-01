@@ -118,14 +118,29 @@ const CASES: Case[] = [
   ['dist, encoded slashes', 'GET', '/dist/..%2f..%2fpackage.json'],
   ['unknown path', 'GET', '/nope'],
   ['options', 'OPTIONS', '/anything', [LOCAL]],
-  ['options, private network', 'OPTIONS', '/x', [LOCAL, 'Access-Control-Request-Private-Network: true']],
-  ['options, private network, no origin', 'OPTIONS', '/x', ['Access-Control-Request-Private-Network: true']],
+  [
+    'options, private network',
+    'OPTIONS',
+    '/x',
+    [LOCAL, 'Access-Control-Request-Private-Network: true'],
+  ],
+  [
+    'options, private network, no origin',
+    'OPTIONS',
+    '/x',
+    ['Access-Control-Request-Private-Network: true'],
+  ],
   ['cors on a route', 'GET', '/api/sessions/none', [LOCAL]],
   ['cors on an error', 'POST', '/api/sessions', [LOCAL], '{'],
   ['foreign origin', 'GET', '/api/config', ['Origin: https://evil.example']],
   ['null origin', 'GET', '/api/config', ['Origin: null']],
   ['allowed origin', 'GET', '/api/server/status', [`Origin: ${SAFE}`]],
-  ['allowed origin, default port', 'GET', '/api/server/status', ['Origin: https://APP.example.com:443']],
+  [
+    'allowed origin, default port',
+    'GET',
+    '/api/server/status',
+    ['Origin: https://APP.example.com:443'],
+  ],
   ['allowed origin, other port', 'GET', '/api/server/status', [`Origin: ${SAFE}:8443`]],
   ['other loopback origin', 'GET', '/api/server/status', ['Origin: https://[::1]:3']],
   ['subdomain of localhost', 'GET', '/api/server/status', ['Origin: http://x.localhost']],
@@ -141,10 +156,25 @@ const CASES: Case[] = [
   ['host of an allowed origin', 'GET', '/api/server/status', ['Host: app.example.com']],
   ['configured host', 'GET', '/api/server/status', ['Host: my-box:2346']],
   ['configured host, trailing dot', 'GET', '/api/server/status', ['Host: MY-BOX.:1']],
-  ['same host and origin', 'GET', '/api/server/status', ['Host: my-box:5', 'Origin: http://my-box:5']],
-  ['same host, other port', 'GET', '/api/server/status', ['Host: my-box:5', 'Origin: http://my-box:6']],
+  [
+    'same host and origin',
+    'GET',
+    '/api/server/status',
+    ['Host: my-box:5', 'Origin: http://my-box:5'],
+  ],
+  [
+    'same host, other port',
+    'GET',
+    '/api/server/status',
+    ['Host: my-box:5', 'Origin: http://my-box:6'],
+  ],
   ['address as host', 'GET', '/api/server/status', ['Host: 192.168.1.5:80']],
-  ['address as host and origin', 'GET', '/api/server/status', ['Host: 10.0.0.1:80', 'Origin: http://10.0.0.1']],
+  [
+    'address as host and origin',
+    'GET',
+    '/api/server/status',
+    ['Host: 10.0.0.1:80', 'Origin: http://10.0.0.1'],
+  ],
   ['short address as host', 'GET', '/api/server/status', ['Host: 127.1']],
   ['IPv6 host', 'GET', '/api/server/status', ['Host: [::1]:2346']],
   ['localhost name', 'GET', '/api/server/status', ['Host: a.localhost']],
@@ -163,14 +193,29 @@ const CONFIGS: [name: string, text: string][] = [
   ['a number', '5'],
   ['null', 'null'],
   ['broken', '{"port":'],
-  ['numbers', '{"cols":1e2,"rows":-3,"fontSize":13.50,"scrollback":0,"scrollbackLines":5.9,"padding":1e21,"mouseScrollSpeed":1e-7}'],
-  ['numbers out of range', '{"scrollbackLines":-1,"padding":-0.5,"mouseScrollSpeed":0,"fontSize":1e400}'],
-  ['wrong types', '{"cols":"1","fontFamily":5,"cursorStyleBlink":1,"bellTitle":"x","theme":"dark","lightTheme":null,"keyboardBindings":{}}'],
+  [
+    'numbers',
+    '{"cols":1e2,"rows":-3,"fontSize":13.50,"scrollback":0,"scrollbackLines":5.9,"padding":1e21,"mouseScrollSpeed":1e-7}',
+  ],
+  [
+    'numbers out of range',
+    '{"scrollbackLines":-1,"padding":-0.5,"mouseScrollSpeed":0,"fontSize":1e400}',
+  ],
+  [
+    'wrong types',
+    '{"cols":"1","fontFamily":5,"cursorStyleBlink":1,"bellTitle":"x","theme":"dark","lightTheme":null,"keyboardBindings":{}}',
+  ],
   ['choices', '{"cursorStyle":"block","colorScheme":"dark","rightClickBehavior":"paste"}'],
   ['unknown choices', '{"cursorStyle":"x","colorScheme":"","rightClickBehavior":"default"}'],
-  ['themes', '{"theme":{"red":"#f00","new":{"a":[1,null]}},"lightTheme":{},"darkTheme":{"background":"#111"}}'],
+  [
+    'themes',
+    '{"theme":{"red":"#f00","new":{"a":[1,null]}},"lightTheme":{},"darkTheme":{"background":"#111"}}',
+  ],
   ['themes as lists', '{"theme":["x"],"darkTheme":[]}'],
-  ['bindings', '{"keyboardBindings":[{"key":"Enter","mods":["Shift","bogus"],"chars":"\\u001b\\r"},{"key":"a","chars":"é\\u007f\\u2028/"},null,5,{"key":"b"},{"key":"ENTER","chars":"2","mods":["shift"],"note":{"z":1}},{"key":"k","chars":"","mods":["meta","Ctrl"]},{"key":"K","chars":"!","mods":["ctrl","meta"]},{"key":"q","chars":"q","mods":"ctrl"},{"key":"q","chars":"q","mods":null}]}'],
+  [
+    'bindings',
+    '{"keyboardBindings":[{"key":"Enter","mods":["Shift","bogus"],"chars":"\\u001b\\r"},{"key":"a","chars":"é\\u007f\\u2028/"},null,5,{"key":"b"},{"key":"ENTER","chars":"2","mods":["shift"],"note":{"z":1}},{"key":"k","chars":"","mods":["meta","Ctrl"]},{"key":"K","chars":"!","mods":["ctrl","meta"]},{"key":"q","chars":"q","mods":"ctrl"},{"key":"q","chars":"q","mods":null}]}',
+  ],
   ['repeated keys', '{"cols":5,"cols":6,"theme":{"red":"a","red":"b"}}'],
 ];
 
@@ -239,7 +284,9 @@ describe.skipIf(!fs.existsSync(NATIVE))('native HTTP', () => {
   test('two requests at once are answered in order', async () => {
     for (const s of servers) {
       const sent = 'GET /api/server/status HTTP/1.1\r\nHost: a.localhost\r\n\r\n';
-      const r = await raw(s.port, [`${sent}GET /nope HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`]);
+      const r = await raw(s.port, [
+        `${sent}GET /nope HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+      ]);
       expect([s.name, r.status]).toEqual([s.name, 200]);
     }
   });
@@ -260,7 +307,9 @@ describe.skipIf(!fs.existsSync(NATIVE))('native HTTP', () => {
 
   test('a first start writes the same config file', async () => {
     const fresh = await startBoth();
-    const files = fresh.map((s) => fs.readFileSync(path.join(s.home, '.config/webtty/config.json'), 'utf8'));
+    const files = fresh.map((s) =>
+      fs.readFileSync(path.join(s.home, '.config/webtty/config.json'), 'utf8'),
+    );
     await Promise.all(fresh.map((s) => s.stop()));
     expect(files[1]).toBe(files[0]);
   });
@@ -268,7 +317,12 @@ describe.skipIf(!fs.existsSync(NATIVE))('native HTTP', () => {
   test('stop answers, then the server ends with code 0', async () => {
     const pair = await startBoth(CONFIG);
     const replies = await Promise.all(
-      pair.map(async (s) => comparable(await raw(s.port, ['POST /api/server/stop HTTP/1.1\r\nHost: localhost\r\n\r\n']), s.home)),
+      pair.map(async (s) =>
+        comparable(
+          await raw(s.port, ['POST /api/server/stop HTTP/1.1\r\nHost: localhost\r\n\r\n']),
+          s.home,
+        ),
+      ),
     );
     await sleep(1300);
     expect(replies[1]).toEqual(replies[0]);

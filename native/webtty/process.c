@@ -15,6 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/select.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -258,4 +260,14 @@ uint64_t wt_error_name(int32_t code, uint8_t *dst, size_t cap) {
   if (n > cap) return 0;
   memcpy(dst, s, n);
   return n;
+}
+
+/* Waits for input on `fd`: 1 when there is some, 0 after `ms` milliseconds, or -1. */
+int32_t wt_wait_input(int32_t fd, int32_t ms) {
+  fd_set set;
+  FD_ZERO(&set);
+  FD_SET(fd, &set);
+  struct timeval t = {ms / 1000, (ms % 1000) * 1000};
+  int n = select(fd + 1, &set, NULL, NULL, &t);
+  return n < 0 ? (errno == EINTR ? 0 : -1) : n;
 }

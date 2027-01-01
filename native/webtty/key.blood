@@ -1,0 +1,101 @@
+/// `webtty key`: shows the bytes each key combination sends, readable and as the `chars` value
+/// of a `keyboardBindings` entry, until `q`.
+namespace webtty
+
+priv fn hex_digits(b: u8, width: u64) -> str {
+    let out = ""
+    for _ in 2..width { out.push("0") }
+    for d in [b >> 4, b & 15] { out.push("0123456789abcdef"[d.to_u64()..d.to_u64() + 1]) }
+    out
+}
+
+pub fn bytes_to_chars(buf: [u8]) -> str {
+    let out = "\""
+    for i in 0..buf.len() {
+        let b = buf[i]
+        if b == 0x1b { out.push("\\u001b") }
+        else if b == '\r' { out.push("\\r") }
+        else if b == '\t' { out.push("\\t") }
+        else if b == '\n' { out.push("\\n") }
+        else if b == '"' { out.push("\\\"") }
+        else if b == '\\' { out.push("\\\\") }
+        else if b >= 0x20 && b < 0x7f { out.push(std.text.from_utf8_lossy(buf[i..i + 1])) }
+        else { out.push("\\u"); out.push(hex_digits(b, 4)) }
+    }
+    out.push("\"")
+    out
+}
+
+pub fn bytes_to_display(buf: [u8]) -> str {
+    let out = ""
+    for i in 0..buf.len() {
+        let b = buf[i]
+        if i > 0 { out.push(" ") }
+        if b == 0x1b { out.push("ESC") }
+        else if b == '\r' { out.push("CR") }
+        else if b == '\t' { out.push("TAB") }
+        else if b == '\n' { out.push("LF") }
+        else if b == 0x20 { out.push("SPC") }
+        else if b == 0x7f { out.push("DEL") }
+        else if b > 0x20 && b < 0x7f { out.push(std.text.from_utf8_lossy(buf[i..i + 1])) }
+        else { out.push("\\x"); out.push(hex_digits(b, 2)) }
+    }
+    out
+}
+
+pub fn key_command() -> u8 needs { std.sys.Stdio, std.sys.Tty, std.sys.Signals, std.sys.Process, std.os.Libc, Native } {
+    if !std.sys.Stdio.is_tty(0) {
+        std.sys.Stdio.eprintln("webtty key: requires an interactive terminal")
+        return 1
+    }
+    let input = std.os.from_raw(0)
+    defer { let _ = std.os.into_raw(move input) }
+    let mode = try { std.sys.Tty.raw_mode(input)? } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("webtty key: cannot read single keys from this terminal")
+            return 1
+        },
+    }
+    defer { std.sys.Tty.restore(input, mode) ?? () }
+    try { watch_keys()? } catch { std.sys.IoError { .. } => return 1 }
+    0
+}
+
+priv fn watch_keys() needs { std.sys.Stdio, std.sys.Signals, std.sys.Process, Native } fails { std.sys.IoError } {
+    let signals = std.sys.Signals.open([.Int, .Term, .Hup])?
+    defer { std.sys.Signals.close(move signals) ?? () }
+    let bold = "\u{1b}[1m"
+    let dim = "\u{1b}[2m"
+    let end = "\u{1b}[0m"
+    let rule = "  "
+    for _ in 0..17 { rule.push("─") }
+    std.sys.Stdio.write_out("Press any key combo to see its chars value. q to quit.\r\n\r\n")?
+    std.sys.Stdio.write_out("  ${dim}received$end →  ${bold}chars$end\r\n$rule\r\n")?
+    let buf = std.bytes.Bytes.new()
+    loop {
+        // Keys that come within 50 ms are one combination.
+        let n = Native.wait_input(0, if buf.is_empty() { 300 } else { 50 })
+        if n < 0 || std.sys.Signals.try_recv(signals)? is .Some(_) { return }
+        if n == 0 {
+            if buf.is_empty() { continue }
+            let shown = bytes_to_display(buf)
+            while shown.len() < 8 { shown.push(" ") }
+            std.sys.Stdio.write_out("  $dim$shown$end →  $bold${bytes_to_chars(buf)}$end\r\n")?
+            buf.clear()
+            continue
+        }
+        let b = std.bytes.Bytes.zeroed(4096)
+        let got = Native.read(0, mut b.slice_mut(0, 4096))
+        if got <= 0 { return }
+        if got == 1 && b.byte(0) == 'q' {
+            std.sys.Stdio.write_out("$rule\r\n\r\n")?
+            return
+        }
+        buf.push_bytes(b.view_range(0, got.to_u64()))
+    }
+}
+
+test "key bytes are shown readable and as JSON" {
+    assert bytes_to_chars(b"\x1b[A\r\"\\\x01\xc3") == "\"\\u001b[A\\r\\\"\\\\\\u0001\\u00c3\""
+    assert bytes_to_display(b"\x1b[ \x7f\x01") == "ESC [ SPC DEL \\x01"
+}

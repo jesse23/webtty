@@ -1,0 +1,166 @@
+/// The CLI's view of the server's HTTP and WebSocket API, over one blocking connection per
+/// request. It talks to either server: the native one and the TypeScript one.
+namespace webtty
+
+/// The server does not answer.
+pub struct Unreachable {}
+
+/// A reply whose body may still be on its way.
+pub struct Reply {
+    fd: i32
+    status: u64
+    head: str
+    data: std.bytes.Bytes
+    left: u64 = 0
+    chunks: Option<http.ChunkedDecoder> = .None
+    /// The body ends with the connection.
+    open_end: bool = false
+}
+
+priv fn send_all(fd: i32, text: [u8]) -> bool needs { Native } {
+    let at: u64 = 0
+    while at < text.len() {
+        let n = Native.write(fd, text[at..text.len()])
+        if n <= 0 { return false }
+        at += n.to_u64()
+    }
+    true
+}
+
+priv fn receive(fd: i32, mut into: std.bytes.Bytes) -> bool needs { Native } {
+    let b = std.bytes.Bytes.zeroed(65536)
+    let n = Native.read(fd, mut b.slice_mut(0, 65536))
+    if n <= 0 { return false }
+    into.push_bytes(b.view_range(0, n.to_u64()))
+    true
+}
+
+/// Sends a request and reads the reply's head. `extra` is more header lines.
+pub fn open_request(port: f64, method: str, path: str, extra: str, body: str) -> Reply
+    needs { std.sys.Net, std.os.Libc, Native } fails { Unreachable }
+{
+    if port < 1.0 || port > 65535.0 || port != port.floor() { fail Unreachable {} }
+    let number = port.to_u64()
+    let socket = try { std.sys.Net.connect(std.sys.SocketAddr.localhost(number.to_u16()), .None)? } catch {
+        std.sys.IoError { .. } => fail Unreachable {},
+    }
+    let fd = std.os.into_raw(move socket)
+    let text = "$method $path HTTP/1.1\r\nHost: 127.0.0.1:$number\r\n$extra"
+    if body != "" { text.push("Content-Type: application/json\r\nContent-Length: ${body.len()}\r\n") }
+    text.push("\r\n")
+    text.push(body)
+    let data = std.bytes.Bytes.new()
+    let ok = send_all(fd, std.bytes.of_str(text))
+    let end: u64 = 0
+    while ok {
+        end = std.bytes.find(data, 0, data.len(), b"\r\n\r\n")
+        if end < data.len() { break }
+        ok = data.len() < 1048576 && receive(fd, mut data)
+    }
+    if !ok || data.len() < 12 || !std.bytes.starts_with(data, b"HTTP/1.") {
+        Native.close(fd)
+        fail Unreachable {}
+    }
+    let head = std.text.from_utf8_lossy(data.view_range(0, end))
+    let status = std.num.parse_u64(std.text.from_utf8_lossy(data.view_range(9, 12))) ?? 0
+    data.consume(end + 4)
+    let r = Reply { fd, status, head, data }
+    if r.header("transfer-encoding") is .Some(v) {
+        if v.contains("chunked") { r.chunks = .Some(http.ChunkedDecoder.new()) }
+    } else if r.header("content-length") is .Some(v) {
+        r.left = std.num.parse_u64(v) ?? 0
+    } else {
+        r.open_end = status != 204 && status != 101
+    }
+    r
+}
+
+pub fn Reply.header(r: Reply, name: str) -> Option<str> {
+    for line in r.head.split("\r\n") {
+        let at = line.find(":") ?? continue
+        if std.text.ascii_lower_str(line[0..at].clone()) == name { return .Some(line[at + 1..line.len()].trim().clone()) }
+    }
+    .None
+}
+
+pub fn Reply.ok(r: Reply) -> bool { r.status >= 200 && r.status < 300 }
+
+/// Appends the next part of the body to `out`; false at its end, or when the connection broke.
+pub fn Reply.next(mut r: Reply, mut out: std.bytes.Bytes) -> bool needs { Native } {
+    loop {
+        if r.chunks is .Some(_) {
+            let d = std.mem.replace(mut r.chunks, .None) ?? return false
+            let before = out.len()
+            let used = d.feed(r.data, mut out) ?? return false
+            let done = d.is_done()
+            r.data.consume(used)
+            if !done { r.chunks = .Some(d) }
+            if out.len() > before || done { return !done || out.len() > before }
+        } else if r.open_end {
+            if !r.data.is_empty() {
+                out.push_bytes(r.data)
+                r.data.clear()
+                return true
+            }
+        } else {
+            let n = std.num.min(r.left, r.data.len())
+            out.push_bytes(r.data.view_range(0, n))
+            r.data.consume(n)
+            r.left -= n
+            if n > 0 { return true }
+            if r.left == 0 { return false }
+        }
+        if !receive(r.fd, mut r.data) { return false }
+    }
+}
+
+pub fn Reply.close(r: Reply) needs { Native } { Native.close(r.fd) }
+
+/// One whole exchange: the reply with its body in `body`.
+pub struct Answer { reply: Reply, body: std.bytes.Bytes }
+
+pub fn request(port: f64, method: str, path: str, body: str = "") -> Answer
+    needs { std.sys.Net, std.os.Libc, Native } fails { Unreachable }
+{
+    let r = open_request(port, method, path, "Connection: close\r\n", body)?
+    let all = std.bytes.Bytes.new()
+    while r.next(mut all) {}
+    r.close()
+    Answer { reply: move r, body: move all }
+}
+
+/// Whether a webtty answers: a 2xx and a list.
+pub fn is_running(port: f64) -> bool needs { std.sys.Net, std.os.Libc, Native } {
+    let a = try { request(port, "GET", "/api/sessions")? } catch { Unreachable {} => return false }
+    if !a.reply.ok() { return false }
+    let v = json_parse(a.body) ?? return false
+    v is .List { .. }
+}
+
+pub fn session_path(id: str) -> str {
+    let s = "/api/sessions/"
+    std.url.encode_component(mut s, id)
+    s
+}
+
+/// The `error` of a reply's JSON body.
+pub fn error_of(a: Answer) -> Option<str> { json_str(json_parse(a.body) ?? return .None, "error") }
+
+/// Connects to a session's terminal and leaves again, which starts its shell. False if the
+/// server refuses.
+pub fn open_terminal(port: f64, id: str) -> bool needs { std.sys.Net, std.os.Libc, Native } {
+    let path = "/ws/"
+    std.url.encode_component(mut path, id)
+    path.push("/pty?cols=80&rows=24")
+    // The key only has to be 16 bytes; the connection is not kept.
+    let extra = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: d2VidHR5LXdhcm0tdXAwMA==\r\n"
+    let r = try { open_request(port, "GET", path, extra, "")? } catch { Unreachable {} => return false }
+    if r.status == 101 {
+        let _ = send_all(r.fd, b"\x88\x82\x00\x00\x00\x00\x03\xe8")
+        // The server answers and closes; it has started the shell by then.
+        let rest = std.bytes.Bytes.new()
+        while Native.wait_input(r.fd, 1000) == 1 && receive(r.fd, mut rest) { rest.clear() }
+    }
+    r.close()
+    r.status == 101
+}

@@ -102,7 +102,7 @@ export interface Reply {
 /** Sends raw bytes and reads one reply; `chunks` are sent one after another. */
 export function raw(port: number, chunks: (string | Buffer)[], waitMs = 1500): Promise<Reply> {
   return new Promise((resolve) => {
-    let data = Buffer.alloc(0);
+    let data: Buffer = Buffer.alloc(0);
     let closed = false;
     const socket = net.connect(port, '127.0.0.1');
     const finish = () => {
@@ -111,7 +111,7 @@ export function raw(port: number, chunks: (string | Buffer)[], waitMs = 1500): P
       resolve({ ...parseReply(data), closed });
     };
     const timer = setTimeout(finish, waitMs);
-    socket.on('data', (d) => {
+    socket.on('data', (d: Buffer) => {
       data = Buffer.concat([data, d]);
       if (isWhole(data)) setTimeout(finish, 30);
     });
@@ -157,7 +157,8 @@ function isWhole(data: Buffer): boolean {
   const parts = splitHead(data);
   if (!parts) return false;
   const h = headersOf(parts.head);
-  if (h['transfer-encoding'] === 'chunked') return parts.rest.toString('latin1').endsWith('0\r\n\r\n');
+  if (h['transfer-encoding'] === 'chunked')
+    return parts.rest.toString('latin1').endsWith('0\r\n\r\n');
   return parts.rest.length >= Number(h['content-length'] ?? 0);
 }
 

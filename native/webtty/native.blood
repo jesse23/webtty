@@ -13,6 +13,7 @@ pub shareable extern service Native {
     fn read(fd: i32, mut dst: [u8]) -> i64 = "wt_read"
     fn write(fd: i32, src: [u8]) -> i64 = "wt_write"
     fn close(fd: i32) = "wt_close"
+    fn wait_input(fd: i32, ms: i32) -> i32 = "wt_wait_input"
     fn error_name(code: i32, mut dst: [u8]) -> u64 = "wt_error_name"
 }
 
