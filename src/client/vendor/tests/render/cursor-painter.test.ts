@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { GhosttyCell } from '../../ghostty-web/engine/cell-types';
+import type { GhosttyCell } from '../../engine/cell-types';
 import {
   CURSOR_BLINK_INTERVAL_MS,
   CursorBlink,
@@ -12,7 +12,7 @@ import type { CellTextPainter, PaintSettings } from '../../ghostty-web/render/re
 import { ROW_INVALID, ROW_JOINED } from '../../ghostty-web/render/row-band';
 import { recordingContext } from '../support/recording-context';
 import { COLS, ROWS, rasterRenderer, writtenTerminal } from '../support/renderer-harness';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 describe('CursorBlink', () => {
   test('toggles every 530 ms while enabled and shows the cursor when stopped', () => {
@@ -227,7 +227,7 @@ describe('the cursor through the renderer', () => {
   });
 
   test(`the block cursor redraws the grapheme of its own screen row`, async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const term = ghostty.createTerminal(COLS, ROWS, { scrollbackLines: 10000 });
     // Every row starts with a cluster of its own, the cursor on a combining one
     term.write(Array.from({ length: ROWS }, (_, i) => `${'abcdefgh'[i]}́̂ ${i}`).join('\r\n'));

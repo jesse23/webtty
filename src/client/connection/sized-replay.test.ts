@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { loadGhostty } from '../vendor/tests/support/wasm';
+import { loadEngine } from '../vendor/tests/support/wasm';
 import { SizedReplay } from './sized-replay';
 
 /** A replay whose grid calls and writes go to `log`. */
@@ -123,7 +123,7 @@ describe('SizedReplay', () => {
     const before = lines.join('\r\n');
     // From 10 to 20 rows: ConPTY draws its 10 rows again at the top of the taller screen
     const repaint = `\x1b[H${lines.slice(-10).join('\x1b[K\r\n')}\x1b[J`;
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const shown = (sized: boolean) => {
       const term = ghostty.createTerminal(30, 20, { resizePullScrollback: false });
       const replay = new SizedReplay({

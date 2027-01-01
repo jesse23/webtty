@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { Ghostty, GhosttyTerminal } from '../../ghostty-web/ghostty';
+import type { GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { atCell, fire, selectionFixture } from '../support/selection-fixture';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // SelectionManager over the real engine: copy on select, Ghostty's selected text, the
 // gestures' absolute rows across scrolling and output, the context menu and dispose.
@@ -10,7 +10,7 @@ describe('SelectionManager copy on select', () => {
   let wasmTerm: GhosttyTerminal;
 
   beforeEach(async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     wasmTerm = ghostty.createTerminal(20, 4);
     wasmTerm.write('hello world\r\nsecond line');
   });
@@ -148,7 +148,7 @@ describe('SelectionManager copy on select', () => {
 
 describe('SelectionManager dispose', () => {
   test('removes every listener it added, stops the auto-scroll, and runs once (ADR 065)', async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const t = ghostty.createTerminal(10, 2);
     const f = selectionFixture(t);
     fire(f.canvas, 'mousedown', { button: 0, offsetX: 1, offsetY: 4 });
@@ -172,10 +172,10 @@ describe('SelectionManager dispose', () => {
 });
 
 describe("The selected text of wide characters (Ghostty's selectionText)", () => {
-  let ghostty: Ghostty;
+  let ghostty: TerminalEngine;
 
   beforeEach(async () => {
-    ghostty = await loadGhostty();
+    ghostty = await loadEngine();
   });
 
   /** The text a selection from (startCol, startRow) to (endCol, endRow) copies; rows are absolute. */
@@ -231,10 +231,10 @@ describe("The selected text of wide characters (Ghostty's selectionText)", () =>
 // Behaviour the selection keeps on any engine API: mouse gestures over rows, absolute
 // rows across scrolling and output, and the word and line a click picks.
 describe('SelectionManager gestures', () => {
-  let ghostty: Ghostty;
+  let ghostty: TerminalEngine;
 
   beforeEach(async () => {
-    ghostty = await loadGhostty();
+    ghostty = await loadEngine();
   });
 
   /**

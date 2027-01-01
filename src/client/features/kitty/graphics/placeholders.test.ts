@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { GhosttyTerminal } from '../../../vendor/ghostty-web';
-import { loadGhostty } from '../../../vendor/tests/support/wasm';
+import { loadEngine } from '../../../vendor/tests/support/wasm';
 import { DIACRITIC_COUNT, diacriticNumber } from '../protocol/rowcolumn-diacritics';
 import {
   apc,
@@ -17,7 +17,7 @@ import {
 // text has U+10EEEE cells. Cells are 10x20 px, the screen is 20x6. tmux is not run; its
 // output is written out as it redraws a pane.
 
-type Ghostty = Awaited<ReturnType<typeof loadGhostty>>;
+type Ghostty = Awaited<ReturnType<typeof loadEngine>>;
 
 const MARKS = ['\u0305', '\u030d', '\u030e', '\u0310', '\u0312'];
 const P = '\u{10eeee}';
@@ -34,7 +34,7 @@ let engine: GhosttyTerminal;
 let h: GraphicsHarness;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
+  vt = await loadEngine();
 });
 beforeEach(() => {
   engine = vt.createTerminal(20, 6, {});

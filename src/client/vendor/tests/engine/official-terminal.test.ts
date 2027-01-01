@@ -1,23 +1,30 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { EngineContext } from '../../ghostty-web/engine/engine-context';
 import { terminalSlotSpecs } from '../../ghostty-web/engine/official-terminal';
-import { Ghostty, type OfficialTerminal } from '../../ghostty-web/ghostty';
+import {
+  Ghostty,
+  type GhosttyTerminal,
+  type OfficialTerminal,
+  type TerminalEngine,
+} from '../../ghostty-web/ghostty';
 import { freeContext } from '../support/engine-harness';
 import { markedSession, rgb, rowText, scrollbackText, THEME } from '../support/terminal-text';
-import { countedGhostty, instantiateWasm, loadGhostty } from '../support/wasm';
+import { countedGhostty, instantiateWasm, loadEngine, loadGhostty } from '../support/wasm';
 
 // The official libghostty-vt terminal (ADR 042, ADR 061) on the vendored wasm: what the
 // facade itself does: the cursor and modes, resize, writes, prompt jumps and memory growth.
 // Its bindings are tested beside it in engine/, through this facade and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: cursor and modes', () => {
@@ -274,7 +281,7 @@ describe('official engine: cursor at a prompt (ADR 054)', () => {
 
 describe('official engine: memory growth', () => {
   test('reads correct cells and replies after the wasm memory has grown', () => {
-    const t = term(120, 40, { scrollbackLines: 0 });
+    const t = vt.createTerminal(120, 40, { scrollbackLines: 0 });
     const memory = vt.ex.memory;
     const before = memory.buffer.byteLength;
     let i = 0;

@@ -33,6 +33,7 @@ import { loadClientConfig } from './client-config';
 import type { ClientContext } from './client-context';
 import { ClientTheme } from './client-theme';
 import { connectPty } from './connect-pty';
+import { engineChoice } from './engine-choice';
 import { detectMac } from './platform';
 import { toTerminalOptions } from './terminal-options';
 
@@ -136,8 +137,9 @@ async function bootstrap(env: ClientEnv, store: DisposableStore): Promise<Bootst
   // The vendored ghostty-web is bundled into /dist/client-browser.js, so its default wasm
   // lookup (relative to its own module URL) would depend on where the bundle sits. Load
   // the wasm from the path the server serves it at instead (ADR 041). It is Ghostty's
-  // official libghostty-vt wasm, the only engine (ADR 042, ADR 047).
-  const ghostty = await env.loadEngine('/ghostty-vt-small.wasm');
+  // official libghostty-vt wasm (ADR 042, ADR 047), or Blood's pkg/vt if the page's address
+  // asks for it (ADR 079).
+  const ghostty = await env.loadEngine(engineChoice(env.window.location.search));
   // The config's theme, or its light or dark one as the scheme says (ADR 078)
   const theme = store.add(new ClientTheme(config, env.window));
   const term = store.add(env.createTerminal(toTerminalOptions(config, theme, ghostty)));

@@ -11,7 +11,7 @@ import {
   zeros,
 } from '../../client/features/kitty/graphics/test-support/graphics-harness';
 import { rowText } from '../../client/vendor/tests/support/terminal-text';
-import { loadGhostty } from '../../client/vendor/tests/support/wasm';
+import { loadEngine } from '../../client/vendor/tests/support/wasm';
 import { ImageMoves } from './image-moves';
 import { KittyStripper } from './kitty-stripper';
 
@@ -120,7 +120,7 @@ describe('in the client', () => {
   });
 
   test('text drawn beside an image lands on the same rows of a real terminal', async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const screenOf = (chunks: string[]): string[] => {
       const vt = ghostty.createTerminal(40, 10);
       const { g, written, cursor } = graphicsHarness();

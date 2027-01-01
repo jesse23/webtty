@@ -25,6 +25,10 @@ describe('routes golden — pages', () => {
     body: '',
   });
 
+  test('GET / keeps the query of the address', async () => {
+    expect(await call('GET', '/?vt=blood')).toEqual(redirect('/s/main?vt=blood'));
+  });
+
   test('GET / and /index.html create "main" when nothing was used and redirect to it', async () => {
     expect(await call('GET', '/')).toEqual(redirect('/s/main'));
     expect(h.store.list().map((s) => s.id)).toEqual(['main']);

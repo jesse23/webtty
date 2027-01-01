@@ -2,7 +2,7 @@
 // The browser key table (constants): KeyboardEvent.code to the Ghostty `Key` the encoder
 // takes, one entry per physical key, so the file is an exempt data table (ADR 061).
 
-import { Key } from './key-types';
+import { Key } from '../../engine/key-types';
 
 /**
  * Map KeyboardEvent.code values to USB HID Key enum values

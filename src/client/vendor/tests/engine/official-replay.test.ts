@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Ghostty, GhosttyTerminal } from '../../ghostty-web/ghostty';
-import { FIXTURES_DIR, loadGhostty } from '../support/wasm';
+import type { GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
+import { randomSteps } from '../support/random-output';
+import { FIXTURES_DIR, loadEngine } from '../support/wasm';
 
 // The official engine (ADR 042, ADR 047) replaying the same input two ways, cell
 // for cell. A terminal that was scrolled, paged and cached while the input arrived
@@ -14,16 +15,18 @@ import { FIXTURES_DIR, loadGhostty } from '../support/wasm';
 // recorded from an empty HOME in a scratch directory holding only a four-line
 // sample.c: vim and nvim editing sample.c (`vim -u NONE`, `nvim --clean`), `man ls`
 // in less, `ls -laG /usr/bin | head -80`, `top` showing one `sleep` process,
-// `seq 5000`, an SGR/256-colour/truecolor test and a Unicode test.
+// `seq 5000`, an SGR/256-colour/truecolor test and a Unicode test. gitdiff, pager and zsh
+// are `git diff` of a made-up repository, without and with its pager, and a zsh prompt with
+// completion, recorded the same way.
 
 const COLS = 120;
 const ROWS = 40;
 const THEME = { fgColor: 0xd4d4d4, bgColor: 0x1e1e1e };
 
-let vt: Ghostty;
+let vt: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
+  vt = await loadEngine();
 });
 
 interface Cell {
@@ -176,7 +179,10 @@ function hasHindiConjunct(grid: Row[]): boolean {
   );
 }
 
-const CAPTURES = ['ls', 'vim', 'nvim', 'less', 'top', 'sgr', 'uni', 'seq'];
+const CAPTURES = [
+  ...['ls', 'vim', 'nvim', 'less', 'top', 'sgr', 'uni', 'seq'],
+  ...['gitdiff', 'pager', 'zsh'],
+];
 
 describe('PTY captures at 120x40: 1-byte writes match 512-byte writes', () => {
   for (const name of CAPTURES) {
@@ -523,5 +529,24 @@ describe('coder/ghostty-web#180 stress payload', () => {
     }
     expect(failures.slice(0, 5)).toEqual([]);
     t.free();
+  });
+});
+
+describe('random output and resizes', () => {
+  // Read after every step, as the page does each frame, at the bottom or scrolled back. What a
+  // step left unread or stale shows as a difference from a terminal that never was read.
+  test.each(Array.from({ length: 60 }, (_, seed) => seed))('run %d', (seed) => {
+    const tw = new Twin(40, 12, { ...THEME, scrollbackLines: 1000 });
+    for (const [i, step] of randomSteps(seed).entries()) {
+      if (typeof step === 'string') tw.write(step);
+      else tw.resize(...step);
+      if (i % 3 === 1) shownRows(tw.t, Math.min(5, tw.t.getScrollbackLength()));
+      else screen(tw.t);
+    }
+    expect(tw.screenDiff()).toEqual([]);
+    for (const k of [1, 20]) {
+      if (k <= tw.t.getScrollbackLength()) expect(tw.shownDiff(k)).toEqual([]);
+    }
+    tw.free();
   });
 });

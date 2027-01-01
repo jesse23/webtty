@@ -1,27 +1,27 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { GridRefs, gridRefSlots } from '../../ghostty-web/engine/grid-refs';
 import { SearchBinding, searchSlots } from '../../ghostty-web/engine/search-binding';
-import type { Ghostty, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { countedGhostty, loadGhostty } from '../support/wasm';
+import { countedGhostty, loadEngine } from '../support/wasm';
 
 // The wasm search (ADR 055, ADR 061): matches found a step at a time, newest first, the
 // selected match, and the restart and pruning rules, through OfficialTerminal and directly.
 
-let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: search (ADR 055)', () => {
   /** Runs the search to completion and returns its matches as [col, row, col, row] tuples. */
-  function run(t: OfficialTerminal): number[][] {
+  function run(t: GhosttyTerminal): number[][] {
     while (t.searchStep(50)) {}
     const m = t.searchMatches();
     return Array.from({ length: m.length / 4 }, (_, i) => Array.from(m.slice(i * 4, i * 4 + 4)));

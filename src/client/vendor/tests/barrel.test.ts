@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { loadBlood } from '../blood/load-blood';
 import * as barrel from '../ghostty-web';
-import { WASM_PATH } from './support/wasm';
+import { BLOOD_WASM_PATH, WASM_PATH } from './support/wasm';
 
 // The vendored layer's public barrel is the only path app code imports it through
 // (ADR 060, ADR 061). Its runtime surface is pinned here so the splits behind the
@@ -38,10 +39,12 @@ describe('the ghostty-web barrel', () => {
     ]);
   });
 
-  test('loads the official wasm from a path, as the page does, and runs a terminal', async () => {
-    const ghostty = await barrel.Ghostty.load(WASM_PATH);
-    const term = ghostty.createTerminal(10, 2);
-    expect(term).toBeInstanceOf(barrel.OfficialTerminal);
+  test.each([
+    ['the official wasm', (path: string) => barrel.Ghostty.load(path), WASM_PATH],
+    ["Blood's pkg/vt", loadBlood, BLOOD_WASM_PATH],
+  ])('loads %s from a path, as the page does, and runs a terminal', async (_, load, path) => {
+    const engine: barrel.TerminalEngine = await load(path);
+    const term = engine.createTerminal(10, 2);
     term.write('hi\r\nthere');
     const text = (y: number) =>
       (term.getLine(y) ?? []).map((cell) => String.fromCodePoint(cell.codepoint || 32)).join('');

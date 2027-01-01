@@ -8,7 +8,7 @@ import {
   stubGlobals,
   type TerminalHarness,
 } from '../support/terminal-harness';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // A disposed terminal leaves nothing behind (ADR 065): every listener added to the
 // container, the canvases, the textarea, the document, the window and the media queries is
@@ -87,7 +87,7 @@ describe('Terminal.dispose()', () => {
   });
 
   test('an open() that fails part way leaves nothing behind', async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     globals = stubGlobals();
     const container = globals.element();
     // The InputHandler is made after the DOM, focus and renderer listeners

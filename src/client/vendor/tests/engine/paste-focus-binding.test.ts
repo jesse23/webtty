@@ -5,22 +5,24 @@ import {
   PasteFocusBinding,
   pasteFocusSlots,
 } from '../../ghostty-web/engine/paste-focus-binding';
-import type { Ghostty, GhosttyTerminal, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext, trackedHost } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine, loadGhostty, TEST_ENGINE } from '../support/wasm';
 
 // The wasm paste and focus encoders (ADR 049, ADR 053, ADR 061): bracketed and plain
 // pastes made safe, and focus reports, through OfficialTerminal and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: paste (ADR 049)', () => {
@@ -41,7 +43,9 @@ describe('official engine: paste (ADR 049)', () => {
     const t = term();
     expect(paste(t, 'hello')).toBe('hello');
     expect(paste(t, 'one\ntwo')).toBe('one\rtwo');
-    expect(paste(t, 'one\r\ntwo\n')).toBe('one\r\rtwo\r');
+    // pkg/vt sends one CR for a CRLF (ADR 079)
+    const crlf = TEST_ENGINE === 'blood' ? '\r' : '\r\r';
+    expect(paste(t, 'one\r\ntwo\n')).toBe(`one${crlf}two\r`);
     t.free();
   });
 

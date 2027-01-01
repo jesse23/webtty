@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isTextMime } from '../../ghostty-web/engine/text-mime';
+import { isTextMime } from '../../engine/text-mime';
 
 // Ghostty's plain-text MIME names for clipboard writes (ADR 052).
 

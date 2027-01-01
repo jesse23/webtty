@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { KeyEncoder } from '../../ghostty-web/engine/engine-types';
+import type { KeyEncoder } from '../../engine/engine-types';
+import { Key, KeyAction, KeyEncoderOption, type KeyEvent, Mods } from '../../engine/key-types';
 import {
   encodeKeyPress,
   encoderText,
@@ -10,14 +11,7 @@ import {
   plainKeySequence,
 } from '../../ghostty-web/input/key-encoding';
 import { KEY_MAP } from '../../ghostty-web/input/key-map';
-import {
-  Key,
-  KeyAction,
-  KeyEncoderOption,
-  type KeyEvent,
-  Mods,
-} from '../../ghostty-web/input/key-types';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The DOM key to bytes path of the InputHandler (ADR 047, ADR 061).
 
@@ -153,7 +147,7 @@ describe('encodeKeyPress', () => {
   });
 
   test('the official encoder gives the xterm bytes', async () => {
-    const encoder = (await loadGhostty()).createKeyEncoder();
+    const encoder = (await loadEngine()).createKeyEncoder();
     expect(encodeKeyPress(encoder, Key.UP, Mods.NONE, 'ArrowUp', false)).toBe('\x1b[A');
     expect(encodeKeyPress(encoder, Key.UP, Mods.NONE, 'ArrowUp', true)).toBe('\x1bOA');
     expect(encodeKeyPress(encoder, Key.C, Mods.CTRL, 'c', false)).toBe('\x03');

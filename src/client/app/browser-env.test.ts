@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
+import { Blood } from '../vendor/blood/blood';
 import { Ghostty, Terminal } from '../vendor/ghostty-web';
+import { BLOOD_WASM_PATH } from '../vendor/tests/support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 
 const WASM = path.join(
@@ -74,12 +76,18 @@ describe('browserEnv', () => {
 
   test('loadEngine loads libghostty-vt and createTerminal builds the vendored Terminal', async () => {
     const env = browserEnv(dom.window);
-    const ghostty = await env.loadEngine(WASM);
+    const ghostty = await env.loadEngine({ name: 'ghostty', url: WASM });
     expect(ghostty).toBeInstanceOf(Ghostty);
     const term = env.createTerminal({ ghostty, cols: 40, rows: 10 });
     expect(term).toBeInstanceOf(Terminal);
     expect([term.cols, term.rows]).toEqual([40, 10]);
     term.dispose();
+  });
+
+  test("loadEngine loads Blood's pkg/vt when it is chosen (ADR 079)", async () => {
+    const env = browserEnv(dom.window);
+    const url = BLOOD_WASM_PATH;
+    expect(await env.loadEngine({ name: 'blood', url })).toBeInstanceOf(Blood);
   });
 
   test("frameWindow reads the window's pixel ratio live and frames through env", () => {

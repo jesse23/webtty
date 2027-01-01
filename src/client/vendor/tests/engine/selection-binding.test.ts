@@ -6,22 +6,24 @@ import {
   selectionRange,
   selectionSlots,
 } from '../../ghostty-web/engine/selection-binding';
-import type { Ghostty, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { markedSession, THEME } from '../support/terminal-text';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine, loadGhostty } from '../support/wasm';
 
 // Ghostty's selection rules (ADR 050, ADR 057, ADR 061): words, lines and command output
 // picked from a cell, and the selected text, through OfficialTerminal and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: selection (ADR 050)', () => {

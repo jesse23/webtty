@@ -5,7 +5,7 @@
 
 import type { EngineContext } from './engine-context';
 import type { RenderState } from './render-state';
-import type { RowRef } from './row-ref';
+import type { RowRef } from '../../engine/row-ref';
 
 /** At most this many pages of scrollback rows stay cached per generation. */
 export const PAGE_CACHE_SIZE = 16;

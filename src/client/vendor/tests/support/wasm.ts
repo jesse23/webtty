@@ -4,7 +4,9 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Ghostty } from '../../ghostty-web/ghostty';
+import { Blood } from '../../blood/blood';
+import { type BloodExports, instantiateBlood } from '../../blood/blood-context';
+import { Ghostty, type TerminalEngine } from '../../ghostty-web/ghostty';
 
 const VENDOR_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -13,6 +15,12 @@ export const GHOSTTY_VT_DIR = path.join(VENDOR_DIR, 'ghostty-vt');
 
 /** The official libghostty-vt wasm every engine test runs on (ADR 042, ADR 047). */
 export const WASM_PATH = path.join(GHOSTTY_VT_DIR, 'ghostty-vt-small.wasm');
+
+/** Blood's pkg/vt as the page loads it (ADR 079). */
+export const BLOOD_WASM_PATH = path.join(VENDOR_DIR, 'blood', 'blood-vt.wasm');
+
+/** The engine `loadEngine` loads: Blood with `WEBTTY_TEST_ENGINE=blood`, else Ghostty. */
+export const TEST_ENGINE = process.env.WEBTTY_TEST_ENGINE === 'blood' ? 'blood' : 'ghostty';
 
 /** The PTY captures the replay test feeds the engine. */
 export const FIXTURES_DIR = path.join(VENDOR_DIR, 'tests', 'fixtures');
@@ -39,6 +47,29 @@ export async function instantiateWasm(): Promise<WebAssembly.Instance> {
 export async function loadGhostty(): Promise<Ghostty> {
   const instance = await instantiateWasm();
   return new Ghostty(instance.exports as unknown as ConstructorParameters<typeof Ghostty>[0]);
+}
+
+let compiledBlood: Promise<WebAssembly.Module> | undefined;
+
+/** The exports of a fresh instance of Blood's wasm, for tests of the parts on it. */
+export async function bloodExports(): Promise<BloodExports> {
+  compiledBlood ??= Bun.file(BLOOD_WASM_PATH)
+    .arrayBuffer()
+    .then((bytes) => WebAssembly.compile(bytes));
+  return instantiateBlood(await compiledBlood);
+}
+
+/** A Blood on a fresh instance. */
+export async function loadBlood(): Promise<Blood> {
+  return new Blood(await bloodExports());
+}
+
+/**
+ * The engine under test, for every test that is about what a terminal does and not about one
+ * engine's bindings. `bun run test:blood` runs them all on the other engine. (ADR 079)
+ */
+export function loadEngine(): Promise<TerminalEngine> {
+  return TEST_ENGINE === 'blood' ? loadBlood() : loadGhostty();
 }
 
 /** Export call counts by name, filled in by a `countedGhostty` instance. */

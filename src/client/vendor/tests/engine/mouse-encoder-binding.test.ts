@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { Mods } from '../../engine/key-types';
 import {
   MOUSE_REPORT_MAX,
   MouseEncoderBinding,
@@ -8,24 +9,25 @@ import type {
   Ghostty,
   GhosttyTerminal,
   MouseInput,
-  OfficialTerminal,
+  TerminalEngine,
 } from '../../ghostty-web/ghostty';
-import { Mods } from '../../ghostty-web/input/key-types';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { countedGhostty, loadGhostty } from '../support/wasm';
+import { countedGhostty, loadEngine, loadGhostty, TEST_ENGINE } from '../support/wasm';
 
 // The wasm mouse encoder (ADR 049, ADR 061): every tracking mode and report format, the
 // modifiers, the padding and the last-cell de-dup, through OfficialTerminal and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: mouse encoder (ADR 049)', () => {
@@ -104,8 +106,8 @@ describe('official engine: mouse encoder (ADR 049)', () => {
     const t = tracking('\x1b[?1003h\x1b[?1006h');
     expect(report(t, 'motion', null, at(2, 2))).toBe('\x1b[<35;2;2M');
     expect(report(t, 'motion', null, at(2, 2))).toBe('');
-    // The format last set wins
-    t.write('\x1b[?1015h');
+    // The format last set wins; on Blood the most exact one does
+    t.write(TEST_ENGINE === 'blood' ? '\x1b[?1006l\x1b[?1015h' : '\x1b[?1015h');
     expect(report(t, 'motion', null, at(2, 2))).toBe('\x1b[67;2;2M');
     t.free();
   });

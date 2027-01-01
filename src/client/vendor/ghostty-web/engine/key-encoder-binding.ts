@@ -3,8 +3,9 @@
 // ghostty-web key events into the bytes the app expects. Not to be confused with
 // input/key-encoding.ts, the DOM key table lookup.
 
-import type { KeyEncoderOption, KeyEvent } from '../input/key-types';
-import type { EngineHost, KeyEncoder } from './engine-types';
+import type { KeyEncoderOption, KeyEvent } from '../../engine/key-types';
+import type { EngineHost } from './engine-host';
+import type { KeyEncoder } from '../../engine/engine-types';
 import type { OfficialWasmExports } from './wasm-exports';
 
 /**

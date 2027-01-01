@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ListenerRecord, RecordingTarget } from '../../../test-support/recording-target';
 import { Terminal } from '../../ghostty-web/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from '../support/fake-event-target';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The baseline the vendor split (ADR 061) is held to: every listener Terminal.open() adds,
 // in order, with its target, type and flags, and whether dispose() removes it (ADR 064).
@@ -105,7 +105,7 @@ describe('Terminal listener snapshot', () => {
   /** Opens a terminal as webtty does: copy on select, a blinking cursor, OSC 52 and OSC 9 reports on. */
   async function openTerminal(): Promise<Terminal> {
     const term = new Terminal({
-      ghostty: await loadGhostty(),
+      ghostty: await loadEngine(),
       cols: 80,
       rows: 24,
       cursorBlink: true,

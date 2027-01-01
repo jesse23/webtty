@@ -4,7 +4,7 @@
 // their teardown, which also takes down a set left partial by a failed open() (ADR 061,
 // ADR 065).
 
-import type { GhosttyTerminal } from '../engine/engine-types';
+import type { GhosttyTerminal } from '../../engine/engine-types';
 import type { Disposable } from '../lifecycle/disposable-store';
 import type { SearchHighlights } from '../search';
 import type { LinkSource, MenuSelection, MouseRenderer } from './host-types';

@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - main
+      # Where version 3 is made.
+      - next
 
 jobs:
   lint:
@@ -32,6 +34,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: bun install --frozen-lockfile
       - run: bun run test
+      # Both engines after the same output, and the client's tests on Blood's engine (ADR 079)
+      - run: bun run test:ab
 
   # The native program (ADR 080), compared with the TypeScript server and CLI, and under webtty's
   # own end-to-end tests. WEBTTY_NATIVE makes the tests fail, not skip, without the program.

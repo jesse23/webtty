@@ -2,12 +2,15 @@
 // own as the production value (adapter, ADR 060, ADR 064). A test passes fakes, or a
 // happy-dom window, so the whole root runs without a browser.
 
+import { loadBlood } from '../vendor/blood/load-blood';
 import {
   Ghostty,
   type ITerminalOptions,
   type ListenerTarget,
   Terminal,
+  type TerminalEngine,
 } from '../vendor/ghostty-web';
+import type { EngineChoice } from './engine-choice';
 
 /** The window as the root uses it: its URL, pixel ratio, close and focus, and its listeners. */
 export interface ClientWindow
@@ -30,8 +33,8 @@ export interface ClientEnv {
   clearTimeout(id: number): void;
   requestAnimationFrame(callback: FrameRequestCallback): number;
   cancelAnimationFrame(id: number): void;
-  /** Loads libghostty-vt from the URL the server serves it at (ADR 041, ADR 047). */
-  loadEngine(url: string): Promise<Ghostty>;
+  /** Loads the chosen engine from the URL the server serves it at (ADR 041, ADR 047, ADR 079). */
+  loadEngine(engine: EngineChoice): Promise<TerminalEngine>;
   /** Builds the vendored terminal; a test returns a fake. */
   createTerminal(options: ITerminalOptions): Terminal;
 }
@@ -54,7 +57,7 @@ export function browserEnv(win: Window & typeof globalThis = window): ClientEnv 
     clearTimeout: (id) => win.clearTimeout(id),
     requestAnimationFrame: (callback) => win.requestAnimationFrame(callback),
     cancelAnimationFrame: (id) => win.cancelAnimationFrame(id),
-    loadEngine: (url) => Ghostty.load(url),
+    loadEngine: ({ name, url }) => (name === 'blood' ? loadBlood(url) : Ghostty.load(url)),
     createTerminal: (options) => new Terminal(options),
   };
 }

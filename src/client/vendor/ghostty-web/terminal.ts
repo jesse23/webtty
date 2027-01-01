@@ -29,7 +29,7 @@ import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
 import type {
   DesktopNotification,
-  Ghostty,
+  TerminalEngine,
   GhosttyCell,
   GhosttyTerminal,
   SearchState,
@@ -71,7 +71,7 @@ export class Terminal implements ITerminalCore {
   /** The options; a change after open() is applied (xterm.js compatibility). */
   public readonly options: TerminalOptionValues;
 
-  private ghostty?: Ghostty;
+  private ghostty?: TerminalEngine;
   private parts?: TerminalParts;
   private isOpen = false;
   private isDisposed = false;

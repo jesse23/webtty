@@ -1,7 +1,15 @@
 // The SPEC's file size limits: which limit applies to which file, the exempt data
 // tables with their reasons, and the check (constants + util, ADR 059).
 
-import { isTestFile, lineCount, type SourceFile, VENDOR_ROOT, type Violation } from './source-file';
+import {
+  ENGINE_ROOT,
+  isTestFile,
+  layerOf,
+  lineCount,
+  type SourceFile,
+  VENDOR_ROOT,
+  type Violation,
+} from './source-file';
 
 /** The limit on one file, in lines, and why it is not the default for its layer. */
 export interface SizeLimit {
@@ -35,7 +43,7 @@ export const OWN_LIMITS: Record<string, number> = {
 /** Data tables with no size limit: splitting a table across files would not help a reader. */
 export const EXEMPT: Record<string, string> = {
   [`${VENDOR_ROOT}input/key-map.ts`]: 'data table: one entry per browser key code',
-  [`${VENDOR_ROOT}input/key-types.ts`]:
+  [`${ENGINE_ROOT}key-types.ts`]:
     "data table: the Key enum, one member per key, translated to libghostty-vt's by name",
   [`${VENDOR_ROOT}engine/official-layout.ts`]:
     "data table: libghostty-vt's struct field offsets, one entry per field",
@@ -50,7 +58,7 @@ export function limitFor(file: string): SizeLimit {
       max: OWN_LIMITS[file],
       reason: 'entry, facade or engine file, limit in the SPEC tree',
     };
-  if (file.startsWith(VENDOR_ROOT)) return { max: VENDOR_LIMIT, reason: 'vendored source' };
+  if (layerOf(file) === 'vendor') return { max: VENDOR_LIMIT, reason: 'vendored source' };
   return { max: SOURCE_LIMIT, reason: 'source' };
 }
 

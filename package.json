@@ -23,6 +23,8 @@
     "lint": "tsc --noEmit -p tsconfig.lint.json && biome check .",
     "lint:fix": "tsc --noEmit -p tsconfig.lint.json && bunx biome check --write .",
     "test": "bun test",
+    "test:blood": "WEBTTY_TEST_ENGINE=blood bun test src/client src/server/sessions",
+    "test:ab": "bun scripts/vt-compare/ab.ts",
     "test:coverage": "bun test --coverage --coverage-reporter=lcov --coverage-reporter=text && bun scripts/check-coverage.ts",
     "build": "bun run scripts/build.ts",
     "build:native": "bun run scripts/build-native.ts",

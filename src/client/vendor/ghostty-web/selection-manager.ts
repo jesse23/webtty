@@ -9,7 +9,7 @@ import type {
   SelectionEngineSource,
   SelectionHost,
 } from './core/host-types';
-import type { ScreenRange } from './engine/engine-types';
+import type { ScreenRange } from '../engine/engine-types';
 import { EventEmitter } from './event-emitter';
 import type { IEvent } from './interfaces';
 import { pressToApp } from './mouse-route';

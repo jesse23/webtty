@@ -3,10 +3,11 @@
 // decorations, on the context it is given, with the colour precedence in two pure
 // functions. The per-cell hot path: no allocation per cell beyond the colour string (ADR 061).
 
-import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../engine/cell-types';
+import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
 import type { ITheme } from '../interfaces';
 import { highlightAt } from '../search';
 import { cellInRange } from './cell-range';
+import { drawCellShape, isCellShape } from './cell-shapes';
 import type {
   CellTextPainter,
   DrawCounter,
@@ -271,8 +272,11 @@ export class CellPainter implements RowPainter, CellTextPainter {
     if (faint) ctx.globalAlpha = 0.5;
 
     // A cell with extra codepoints draws its whole grapheme cluster, a simple cell its
-    // one codepoint (a space if null)
-    if (!blank) {
+    // one codepoint (a space if null), or the shape that fills the cell in its place (webtty)
+    if (cell.grapheme_len === 0 && isCellShape(cell.codepoint)) {
+      const { devicePixelRatio } = this.settings;
+      drawCellShape(ctx, cell.codepoint, cellX, cellY, cellWidth, metrics.height, devicePixelRatio);
+    } else if (!blank) {
       const char = cell.grapheme_len > 0 ? grapheme(x) : String.fromCodePoint(cell.codepoint);
       ctx.fillText(char, cellX, cellY + metrics.baseline);
     }

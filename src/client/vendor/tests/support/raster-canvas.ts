@@ -58,7 +58,8 @@ interface State {
  * A 2D context that rasterises into one string per device pixel: enough of canvas to
  * compare a partial frame with a full redraw. Glyphs fill their cell; a combining acute
  * also covers the bottom of the row above and a `g` the top of the row below, like
- * glyphs that overflow their cell. Like Chrome, a glyph whose cell lies outside the clip
+ * glyphs that overflow their cell, and a Powerline symbol or block element covers 3 px of
+ * both, like a font whose line is higher than the cell. Like Chrome, a glyph whose cell lies outside the clip
  * is not drawn at all, even where its overflow reaches into the clip. A translucent
  * `rgba()` fill blends over what is there, so drawing it twice differs from drawing it
  * once. `lose()` blanks the canvas and resets the context, as a lost and restored
@@ -81,6 +82,7 @@ export function rasterCanvas(log: DrawLog = { rows: [], copies: 0 }) {
   let stack: State[] = [];
   let path: Rect | null = null;
   let line: number[] = [];
+  let outline: [number, number][] = [];
   const reset = () => {
     pixels = new Array(width * height).fill('');
     st = fresh();
@@ -125,13 +127,15 @@ export function rasterCanvas(log: DrawLog = { rows: [], copies: 0 }) {
       fillText: (text: string, x: number, y: number) => {
         const cell = device(x, y - 11, 8, 15);
         if (st.clip && (cell[3] <= st.clip[1] || cell[1] >= st.clip[3])) return;
-        const up = text.includes('́') ? 4 : 0;
-        const down = text === 'g' ? 4 : 0;
+        const tall = /^[\u2580-\u259f\ue0b0-\ue0bf]$/.test(text) ? 3 : 0;
+        const up = text.includes('́') ? 4 : tall;
+        const down = text === 'g' ? 4 : tall;
         paint(device(x, y - 11 - up, 8, 15 + up + down), ink(`${st.fillStyle} ${st.font} ${text}`));
       },
       beginPath: () => {
         path = null;
         line = [];
+        outline = [];
       },
       rect: (x: number, y: number, w: number, h: number) => {
         path = device(x, y, w, h);
@@ -148,9 +152,48 @@ export function rasterCanvas(log: DrawLog = { rows: [], copies: 0 }) {
       },
       moveTo: (x: number, y: number) => {
         line = [x, y];
+        outline = [[x, y]];
       },
-      lineTo: (x: number) => {
+      lineTo: (x: number, y: number) => {
         line = [line[0], line[1], x];
+        outline.push([x, y]);
+      },
+      ellipse: (
+        x: number,
+        y: number,
+        rx: number,
+        ry: number,
+        _rotation: number,
+        from: number,
+        to: number,
+        back = false,
+      ) => {
+        // Half an ellipse, which is all that is drawn, as 64 straight pieces
+        for (let i = 0; i <= 64; i++) {
+          const angle = from + ((back ? -Math.PI : Math.PI) * i) / 64;
+          outline.push([x + rx * Math.cos(angle), y + ry * Math.sin(angle)]);
+        }
+        expect(Math.abs(to - from)).toBeCloseTo(Math.PI);
+      },
+      // Every device pixel the outline touches the middle of, without soft edges
+      fill: () => {
+        const [sx, sy, tx, ty] = st.m;
+        const points = outline.map(([x, y]) => [x * sx + tx, y * sy + ty]);
+        const xs = points.map((p) => p[0]);
+        const ys = points.map((p) => p[1]);
+        for (let y = Math.floor(Math.min(...ys)); y < Math.max(...ys); y++) {
+          for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++) {
+            let inside = false;
+            points.forEach(([x1, y1], i) => {
+              const [x0, y0] = points[(i || points.length) - 1];
+              const crosses = y1 > y + 0.5 !== y0 > y + 0.5;
+              if (crosses && x + 0.5 < ((x0 - x1) * (y + 0.5 - y1)) / (y0 - y1) + x1) {
+                inside = !inside;
+              }
+            });
+            if (inside) paint([x, y, x + 1, y + 1], ink(st.fillStyle));
+          }
+        }
       },
       stroke: () =>
         paint(device(line[0], line[1] - 0.5, line[2] - line[0], 1), `line ${st.strokeStyle}`),

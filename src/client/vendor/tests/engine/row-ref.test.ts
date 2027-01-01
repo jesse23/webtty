@@ -6,7 +6,7 @@ import {
   graphemeOf,
   type RowRef,
   setRgb,
-} from '../../ghostty-web/engine/row-ref';
+} from '../../engine/row-ref';
 
 // The decoded row helpers (ADR 061): blank cells, colour writes, row copies and the text
 // of one cell.

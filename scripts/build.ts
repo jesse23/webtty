@@ -1,11 +1,13 @@
-// Builds dist/: the server and CLI bundles for Node, the minified browser bundle, the page
-// and stylesheet, the verified libghostty-vt wasm, the shell integration scripts and
-// THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074). The output names are fixed;
+// Builds dist/: the server and CLI bundles for Node, the minified browser bundles, the page
+// and stylesheet, the verified libghostty-vt and Blood wasm, the shell integration scripts and
+// THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074, ADR 079). The output names are fixed;
 // package.json and the server serve them by name.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LICENSE_FILES, verifiedWasm } from './blood-vt/pin';
+import { buildClientBundles } from './client-bundles';
 
 const serverResult = await Bun.build({
   entrypoints: ['./src/server/index.ts', './src/cli/index.ts'],
@@ -23,18 +25,12 @@ if (!serverResult.success) {
   process.exit(1);
 }
 
-const clientResult = await Bun.build({
-  entrypoints: ['./src/client/index.ts'],
-  outdir: './dist',
-  target: 'browser',
-  format: 'esm',
-  minify: true,
-  naming: 'client-browser.js',
-});
+const clientResults = await buildClientBundles('./dist');
 
-if (!clientResult.success) {
+for (const { success, logs } of clientResults) {
+  if (success) continue;
   console.error('Client build failed:');
-  for (const log of clientResult.logs) console.error(log);
+  for (const log of logs) console.error(log);
   process.exit(1);
 }
 
@@ -61,6 +57,11 @@ if (officialWasm.byteLength !== officialSidecar.size || officialSha256 !== offic
 }
 fs.writeFileSync(path.resolve('./dist', officialSidecar.file), officialWasm);
 
+// The other engine's wasm, which a page loads only when its address asks for it (ADR 079).
+const bloodDir = path.resolve('./src/client/vendor/blood');
+const blood = verifiedWasm(bloodDir);
+fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
+
 // The zsh and bash prompt mark scripts, which the shells read from dist/ (ADR 074). Removed
 // first, so that no file of an older build stays.
 const shellIntegrationDir = path.resolve('./dist/shell-integration');
@@ -68,12 +69,12 @@ fs.rmSync(shellIntegrationDir, { recursive: true, force: true });
 fs.cpSync(path.resolve('./src/pty/shell-integration'), shellIntegrationDir, { recursive: true });
 
 // The vendored TS has no licence headers, so nothing survives minification; the
-// MIT notices for the code in client-browser.js and the wasm ship here instead.
+// MIT notices for the code in the client bundles and the wasm ship here instead.
 const vendorDir = './src/client/vendor/ghostty-web';
 fs.writeFileSync(
   path.resolve('./dist/THIRD_PARTY_LICENSES'),
   [
-    'ghostty-web (TypeScript bundled in client-browser.js)',
+    'ghostty-web (TypeScript bundled in client-browser.js and client-blood.js)',
     'https://github.com/coder/ghostty-web',
     '',
     fs.readFileSync(path.resolve(vendorDir, 'LICENSE'), 'utf8').trim(),
@@ -92,8 +93,18 @@ fs.writeFileSync(
     '',
     fs.readFileSync(path.resolve(vendorDir, 'LICENSE.ghostty-vt-js'), 'utf8').trim(),
     '',
+    '---',
+    '',
+    `Blood pkg/vt (${blood.pin.file}, built with webtty's wrapper)`,
+    blood.pin.repo,
+    '',
+    ...LICENSE_FILES.flatMap((file) => [
+      fs.readFileSync(path.join(bloodDir, file), 'utf8').trim(),
+      '',
+    ]),
   ].join('\n'),
 );
 
-const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 6;
+const clientFiles = clientResults.flatMap(({ outputs }) => outputs).length;
+const totalFiles = serverResult.outputs.length + clientFiles + 7;
 console.log(`✓ Build complete (${totalFiles} files)`);

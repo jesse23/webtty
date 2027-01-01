@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { Key, KeyEncoderOption } from '../../engine/key-types';
 import {
   OFFICIAL_ENCODER_OPTION_NAMES,
   OFFICIAL_KEY_NAMES,
   translateEnum,
 } from '../../ghostty-web/engine/key-tables';
 import { VtLayout } from '../../ghostty-web/engine/vt-layout';
-import { Key, KeyEncoderOption } from '../../ghostty-web/input/key-types';
 
 // The by-name translation of ghostty-web's enums to libghostty-vt's (ADR 042), without the wasm.
 

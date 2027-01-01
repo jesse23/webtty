@@ -7,6 +7,8 @@ import { INPUT_NAMES, INPUT_PROFILES, type InputName, isInputName } from './inpu
 export interface BaseTarget {
   label: string;
   url: string;
+  /** The query of its pages, as in `?vt=blood`, or '' (ADR 079). */
+  query: string;
 }
 
 /** What one benchmark invocation runs. */
@@ -29,7 +31,7 @@ export const USAGE = `usage: bun scripts/scroll-bench/bench.ts --base [label=]ht
          [--dump DIR]
 
   --base       a server to measure; repeat it to compare builds (label defaults to host:port;
-               letters, digits and . _ : - only)
+               letters, digits and . _ : - only); a query, as in ?vt=blood, is kept
   --scenarios  a JSON array of scenarios (see scripts/scroll-bench/scenarios.example.json)
   --inputs     the input profiles to play, comma separated (default: all)
   --runs       runs of each scenario and input per server (default ${DEFAULT_RUNS})
@@ -59,7 +61,7 @@ export function parseBase(value: string): BaseTarget {
   const name = label || url.host;
   if (!LABEL_RE.test(name))
     throw new Error(`--base: a label is letters, digits and . _ : -: ${name}`);
-  return { label: name, url: url.origin };
+  return { label: name, url: url.origin, query: url.search };
 }
 
 function positiveInt(flag: string, value: string): number {

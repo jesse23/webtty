@@ -12,7 +12,7 @@ import type { CanvasRenderer } from '../../ghostty-web/renderer';
 import { Terminal } from '../../ghostty-web/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from './fake-event-target';
 import { rowText, scrollbackText } from './terminal-text';
-import { loadGhostty } from './wasm';
+import { loadEngine } from './wasm';
 
 /** An open terminal on fakes, what it sent through onData, and its teardown. */
 export interface TerminalHarness {
@@ -82,7 +82,7 @@ export function stubGlobals(): StubbedGlobals {
 export async function openTerminal(
   options: Omit<ITerminalOptions, 'ghostty'> = {},
 ): Promise<TerminalHarness> {
-  const ghostty = await loadGhostty();
+  const ghostty = await loadEngine();
   const globals = stubGlobals();
   const container = globals.element();
   const term = new Terminal({ ghostty, cols: 20, rows: 5, ...options });

@@ -3,25 +3,24 @@
 // and colours applied at creation, and the cursor blink that DECSCUSR sets, kept in
 // Ghostty's mode 12 bit after every write.
 
-import type { RenderStateCursor } from './cell-types';
+import type { RenderStateCursor } from '../../engine/cell-types';
 import { scanCursorBlink } from './cursor-blink';
 import type { EngineContext } from './engine-context';
+import {
+  DEFAULT_SCROLLBACK_LINES,
+  FALLBACK_BACKGROUND,
+  FALLBACK_FOREGROUND,
+} from '../../engine/engine-defaults';
 import type {
   ColorOverrides,
   ConfigColors,
   EngineColors,
   GhosttyTerminalConfig,
-} from './engine-types';
+} from '../../engine/engine-types';
 import type { OfficialLayout } from './official-layout';
 
 /** The scrollback byte ceiling under the line limit (ADR 046). */
 export const SCROLLBACK_CEILING_BYTES = 32 * 1024 * 1024;
-/** History in lines when the config gives none (ADR 046, ADR 047). */
-export const DEFAULT_SCROLLBACK_LINES = 10000;
-/** webtty's default foreground, used when the theme leaves it unset. */
-export const FALLBACK_FOREGROUND = 0xcccccc;
-/** webtty's default background, used when the theme leaves it unset. */
-export const FALLBACK_BACKGROUND = 0x000000;
 /** DEC private mode 12, AT&T cursor blink (ATT610). */
 const MODE_CURSOR_BLINK = 12;
 /** Grapheme clustering, on by default. */
