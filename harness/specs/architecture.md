@@ -186,6 +186,7 @@ src/
       tests/                    vendor tests, Biome-linted, mirroring ghostty-web/ (engine/, core/, render/, input/, selection/, lifecycle/, links/, addons/)
         support/                wasm.ts (the one WASM path, a cached loadGhostty(), countedGhostty()), fake-canvas.ts, fake-event-target.ts,
                                 engine-harness.ts (engine parts without the facade), terminal-text.ts (row text, cell colours),
+                                hostile-output.ts (sequences that ask for an answer), random-output.ts (output and resizes by seed),
                                 selection-fixture.ts (a SelectionManager on a recording canvas and document),
                                 raster-canvas.ts and renderer-harness.ts (renderers on canvases that record or rasterise),
                                 recording-context.ts (a 2D context that logs the painters' calls, shared by the painter tests),

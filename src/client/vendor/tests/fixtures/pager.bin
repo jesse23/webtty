@@ -1,0 +1,219 @@
+[1m[7m%[27m[1m[0m                                                                                                                        ]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004hggit -c core.pager="less -R" diff --color[?2004l
+]133;C[?1h=[1mdiff --git a/README.md b/README.md[m[m
+[1mindex 90c249d..69e6911 100644[m[m
+[1m--- a/README.md[m[m
+[1m+++ b/README.md[m[m
+[36m@@ -1,30 +1,40 @@[m[m
+[31m-Line 0 of the notes, with some words.[m[m
+[32m+[m[32mRow 0 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 1 of the notes, with some words.[m[m
+ Line 2 of the notes, with some words.[m[m
+ Line 3 of the notes, with some words.[m[m
+[31m-Line 4 of the notes, with some words.[m[m
+[32m+[m[32mRow 4 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 5 of the notes, with some words.[m[m
+ Line 6 of the notes, with some words.[m[m
+ Line 7 of the notes, with some words.[m[m
+[31m-Line 8 of the notes, with some words.[m[m
+[32m+[m[32mRow 8 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 9 of the notes, with some words.[m[m
+ Line 10 of the notes, with some words.[m[m
+ Line 11 of the notes, with some words.[m[m
+[31m-Line 12 of the notes, with some words.[m[m
+[32m+[m[32mRow 12 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 13 of the notes, with some words.[m[m
+ Line 14 of the notes, with some words.[m[m
+ Line 15 of the notes, with some words.[m[m
+[31m-Line 16 of the notes, with some words.[m[m
+[32m+[m[32mRow 16 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 17 of the notes, with some words.[m[m
+ Line 18 of the notes, with some words.[m[m
+ Line 19 of the notes, with some words.[m[m
+[31m-Line 20 of the notes, with some words.[m[m
+[32m+[m[32mRow 20 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 21 of the notes, with some words.[m[m
+ Line 22 of the notes, with some words.[m[m
+ Line 23 of the notes, with some words.[m[m
+[31m-Line 24 of the notes, with some words.[m[m
+[32m+[m[32mRow 24 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 25 of the notes, with some words.[m[m
+ Line 26 of the notes, with some words.[m[m
+:[K[K Line 27 of the notes, with some words.[m[m
+[31m-Line 28 of the notes, with some words.[m[m
+[32m+[m[32mRow 28 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 29 of the notes, with some words.[m[m
+[32m+[m[32mLine 30 of the notes, with some words.[m[m
+[32m+[m[32mLine 31 of the notes, with some words.[m[m
+[32m+[m[32mRow 32 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[32m+[m[32mLine 33 of the notes, with some words.[m[m
+[32m+[m[32mLine 34 of the notes, with some words.[m[m
+[32m+[m[32mLine 35 of the notes, with some words.[m[m
+[32m+[m[32mRow 36 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[32m+[m[32mLine 37 of the notes, with some words.[m[m
+[32m+[m[32mLine 38 of the notes, with some words.[m[m
+[32m+[m[32mLine 39 of the notes, with some words.[m[m
+[1mdiff --git a/src/main.c b/src/main.c[m[m
+[1mindex 57ebd6f..e502e41 100644[m[m
+[1m--- a/src/main.c[m[m
+[1m+++ b/src/main.c[m[m
+[36m@@ -1,6 +1,7 @@[m[m
+ #include <stdio.h>[m[m
+[32m+[m[32m#include <string.h>[m[m
+ [m[m
+[31m-int main(void) {[m[m
+[31m-       printf("hello, 世界\n");[m[m
+[31m-       return 0;[m[m
+[32m+[m[32mint main(int argc, char **argv) {[m[m
+[32m+[m       [32mprintf("hello, 世界 and 👩‍👩‍👧\n");[m[41m  [m[m
+[32m+[m       [32mreturn argc > 1 ? strlen(argv[1]) : 0;[m[m
+ }[m[m
+[7m(END)[27m[K[K/[Kww[Koo[Krr[Kdd[Kss[K[1;1H[K Line 19 of the notes, with some words.[m[m
+[2;1H[K[31m-Line 20 of the notes, with some words.[m[m
+[3;1H[K[32m+[m[32mRow 20 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[4;1H[K Line 21 of the notes, with some words.[m[m
+[5;1H[K Line 22 of the notes, with some words.[m[m
+[6;1H[K Line 23 of the notes, with some words.[m[m
+[7;1H[K[31m-Line 24 of the notes, with some words.[m[m
+[8;1H[K[32m+[m[32mRow 24 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[9;1H[K Line 25 of the notes, with some words.[m[m
+[10;1H[K Line 26 of the notes, with some words.[m[m
+[11;1H[K Line 27 of the notes, with some words.[m[m
+[12;1H[K[31m-Line 28 of the notes, with some words.[m[m
+[13;1H[K[32m+[m[32mRow 28 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[14;1H[K Line 29 of the notes, with some words.[m[m
+[15;1H[K[32m+[m[32mLine 30 of the notes, with some words.[m[m
+[16;1H[K[32m+[m[32mLine 31 of the notes, with some words.[m[m
+[17;1H[K[32m+[m[32mRow 32 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[18;1H[K[32m+[m[32mLine 33 of the notes, with some words.[m[m
+[19;1H[K[32m+[m[32mLine 34 of the notes, with some words.[m[m
+[20;1H[K[32m+[m[32mLine 35 of the notes, with some words.[m[m
+[21;1H[K[32m+[m[32mRow 36 of the notes, with a few words more, so that it is long enough to go on to the next row of the terminal.[m[m
+[22;1H[K[32m+[m[32mLine 37 of the notes, with some words.[m[m
+[23;1H[K[32m+[m[32mLine 38 of the notes, with some words.[m[m
+[24;1H[K[32m+[m[32mLine 39 of the notes, with some words.[m[m
+[25;1H[K[1mdiff --git a/src/main.c b/src/main.c[m[m
+[26;1H[K[1mindex 57ebd6f..e502e41 100644[m[m
+[27;1H[K[1m--- a/src/main.c[m[m
+[28;1H[K[1m+++ b/src/main.c[m[m
+[29;1H[K[36m@@ -1,6 +1,7 @@[m[m
+[30;1H[K #include <stdio.h>[m[m
+[31;1H[K[32m+[m[32m#include <string.h>[m[m
+[32;1H[K [m[m
+[33;1H[K[31m-int main(void) {[m[m
+[34;1H[K[31m-       printf("hello, 世界\n");[m[m
+[35;1H[K[31m-       return 0;[m[m
+[36;1H[K[32m+[m[32mint main(int argc, char **argv) {[m[m
+[37;1H[K[32m+[m       [32mprintf("hello, 世界 and 👩‍👩‍👧\n");[m[41m  [m[m
+[38;1H[K[32m+[m       [32mreturn argc > 1 ? strlen(argv[1]) : 0;[m[m
+[39;1H[K }[m[m
+[40;1H[1;1H[K Line 19 of the notes, with some [7mwords[27m.[m[m
+[2;1H[K[31m-Line 20 of the notes, with some [7mwords[27m[31m.[m[m
+[3;1H[K[32m+[m[32mRow 20 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[4;1H[K Line 21 of the notes, with some [7mwords[27m.[m[m
+[5;1H[K Line 22 of the notes, with some [7mwords[27m.[m[m
+[6;1H[K Line 23 of the notes, with some [7mwords[27m.[m[m
+[7;1H[K[31m-Line 24 of the notes, with some [7mwords[27m[31m.[m[m
+[8;1H[K[32m+[m[32mRow 24 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[9;1H[K Line 25 of the notes, with some [7mwords[27m.[m[m
+[10;1H[K Line 26 of the notes, with some [7mwords[27m.[m[m
+[11;1H[K Line 27 of the notes, with some [7mwords[27m.[m[m
+[12;1H[K[31m-Line 28 of the notes, with some [7mwords[27m[31m.[m[m
+[13;1H[K[32m+[m[32mRow 28 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[14;1H[K Line 29 of the notes, with some [7mwords[27m.[m[m
+[15;1H[K[32m+[m[32mLine 30 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[16;1H[K[32m+[m[32mLine 31 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[17;1H[K[32m+[m[32mRow 32 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[18;1H[K[32m+[m[32mLine 33 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[19;1H[K[32m+[m[32mLine 34 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[20;1H[K[32m+[m[32mLine 35 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[21;1H[K[32m+[m[32mRow 36 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[22;1H[K[32m+[m[32mLine 37 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[23;1H[K[32m+[m[32mLine 38 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[24;1H[K[32m+[m[32mLine 39 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[25;1H[K[1mdiff --git a/src/main.c b/src/main.c[m[m
+[26;1H[K[1mindex 57ebd6f..e502e41 100644[m[m
+[27;1H[K[1m--- a/src/main.c[m[m
+[28;1H[K[1m+++ b/src/main.c[m[m
+[29;1H[K[36m@@ -1,6 +1,7 @@[m[m
+[30;1H[K #include <stdio.h>[m[m
+[31;1H[K[32m+[m[32m#include <string.h>[m[m
+[32;1H[K [m[m
+[33;1H[K[31m-int main(void) {[m[m
+[34;1H[K[31m-       printf("hello, 世界\n");[m[m
+[35;1H[K[31m-       return 0;[m[m
+[36;1H[K[32m+[m[32mint main(int argc, char **argv) {[m[m
+[37;1H[K[32m+[m       [32mprintf("hello, 世界 and 👩‍👩‍👧\n");[m[41m  [m[m
+[38;1H[K[32m+[m       [32mreturn argc > 1 ? strlen(argv[1]) : 0;[m[m
+[39;1H[K }[m[m
+[40;1H[K[7m(END)[27m[K[K/[K[1m~[0m
+[7m(END)[27m[K[K/[K[1m~[0m
+[7m(END)[27m[K[K...skipping...
+ Line 19 of the notes, with some [7mwords[27m.[m[m
+[31m-Line 20 of the notes, with some [7mwords[27m[31m.[m[m
+[32m+[m[32mRow 20 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 21 of the notes, with some [7mwords[27m.[m[m
+ Line 22 of the notes, with some [7mwords[27m.[m[m
+ Line 23 of the notes, with some [7mwords[27m.[m[m
+[31m-Line 24 of the notes, with some [7mwords[27m[31m.[m[m
+[32m+[m[32mRow 24 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 25 of the notes, with some [7mwords[27m.[m[m
+ Line 26 of the notes, with some [7mwords[27m.[m[m
+ Line 27 of the notes, with some [7mwords[27m.[m[m
+[31m-Line 28 of the notes, with some [7mwords[27m[31m.[m[m
+[32m+[m[32mRow 28 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+ Line 29 of the notes, with some [7mwords[27m.[m[m
+[32m+[m[32mLine 30 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mLine 31 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mRow 32 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[32m+[m[32mLine 33 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mLine 34 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mLine 35 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mRow 36 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[32m+[m[32mLine 37 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mLine 38 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[32m+[m[32mLine 39 of the notes, with some [7mwords[27m[32m[m[32m.[m[m
+[1mdiff --git a/src/main.c b/src/main.c[m[m
+[1mindex 57ebd6f..e502e41 100644[m[m
+[1m--- a/src/main.c[m[m
+[1m+++ b/src/main.c[m[m
+[36m@@ -1,6 +1,7 @@[m[m
+ #include <stdio.h>[m[m
+[32m+[m[32m#include <string.h>[m[m
+ [m[m
+[31m-int main(void) {[m[m
+[31m-       printf("hello, 世界\n");[m[m
+[31m-       return 0;[m[m
+[32m+[m[32mint main(int argc, char **argv) {[m[m
+[32m+[m       [32mprintf("hello, 世界 and 👩‍👩‍👧\n");[m[41m  [m[m
+[32m+[m       [32mreturn argc > 1 ? strlen(argv[1]) : 0;[m[m
+ }[m[m
+[7m(END)[27m[K[K[HM Line 18 of the notes, with some [7mwords[27m.[m[m
+[HM Line 17 of the notes, with some [7mwords[27m.[m[m
+[HM[32m+[m[32mRow 16 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[HM[31m-Line 16 of the notes, with some [7mwords[27m[31m.[m[m
+[HM Line 15 of the notes, with some [7mwords[27m.[m[m
+[HM Line 14 of the notes, with some [7mwords[27m.[m[m
+[HM Line 13 of the notes, with some [7mwords[27m.[m[m
+[HM[32m+[m[32mRow 12 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[HM[31m-Line 12 of the notes, with some [7mwords[27m[31m.[m[m
+[HM Line 11 of the notes, with some [7mwords[27m.[m[m
+[HM Line 10 of the notes, with some [7mwords[27m.[m[m
+[HM Line 9 of the notes, with some [7mwords[27m.[m[m
+[HM[32m+[m[32mRow 8 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[HM[31m-Line 8 of the notes, with some [7mwords[27m[31m.[m[m
+[HM Line 7 of the notes, with some [7mwords[27m.[m[m
+[HM Line 6 of the notes, with some [7mwords[27m.[m[m
+[HM Line 5 of the notes, with some [7mwords[27m.[m[m
+[HM[32m+[m[32mRow 4 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[HM[31m-Line 4 of the notes, with some [7mwords[27m[31m.[m[m
+[HM Line 3 of the notes, with some [7mwords[27m.[m[m
+[HM Line 2 of the notes, with some [7mwords[27m.[m[m
+[HM Line 1 of the notes, with some [7mwords[27m.[m[m
+[HM[32m+[m[32mRow 0 of the notes, with a few [7mwords[27m[32m[m[32m more, so that it is long enough to go on to the next row of the terminal.[m[m
+[HM[31m-Line 0 of the notes, with some [7mwords[27m[31m.[m[m
+[HM[36m@@ -1,30 +1,40 @@[m[m
+[HM[1m+++ b/README.md[m[m
+[HM[1m--- a/README.md[m[m
+[HM[1mindex 90c249d..69e6911 100644[m[m
+[HM[1mdiff --git a/README.md b/README.md[m[m
+[40;1H[K:[K[K[?1l>[1m[7m%[27m[1m[0m                                                                                                                        ]133;D;0]133;A[0m[27m[24m[J[34m~/work[39m % ]133;B[K[108C[32mok[39m[110D[?2004h
