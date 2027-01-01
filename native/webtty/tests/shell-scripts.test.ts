@@ -54,6 +54,8 @@ beforeAll(() => {
   Object.assign(process.env, { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR: saved.TMPDIR });
   if (saved.TMPDIR === undefined) delete process.env.TMPDIR;
   process.env.BASH_SILENCE_DEPRECATION_WARNING = '1';
+  // Ubuntu's own zshrc runs compinit, which asks a question where others may write to its folders
+  process.env.skip_global_compinit = '1';
 });
 afterAll(() => {
   for (const key of Object.keys(process.env)) delete process.env[key];
