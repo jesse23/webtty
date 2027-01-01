@@ -1,0 +1,810 @@
+/// The server: one thread and one readiness queue, which holds the listener, every browser
+/// socket, every shell and every command. A token is an id times 8 plus what it belongs to:
+/// 0 a connection, 1 a shell, 2 to 4 a command's stdin, stdout and stderr.
+namespace webtty
+
+priv const LISTENER: u64 = 0
+priv const SIGNALS: u64 = 1
+priv const CHILDREN: u64 = 2
+priv const READ_MAX: u64 = 65536
+/// How long output waits for more of it, once the tabs were sent some.
+priv const BATCH_NS: u64 = 1000000
+/// What is still read from a shell that has ended while something else writes to its terminal.
+priv const DRAIN_MAX: u64 = 4194304
+priv const MAX_HEAD: u64 = 16384
+/// The largest JSON body and NDJSON line, in UTF-16 units.
+priv const MAX_BODY: u64 = 65536
+/// The largest WebSocket message.
+priv const MAX_MESSAGE: u64 = 104857600
+/// Bytes waiting for a client past which its next request stays unread.
+priv const MAX_QUEUED: u64 = 1048576
+priv const STOP_WAIT: u64 = SECOND
+
+priv fn now() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }
+
+// ---- Requests
+
+/// One whole request head is at the start of `rx`. False drops the connection.
+priv fn on_head(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.os.Libc, pty.PtySys, Native }
+{
+    c.keep = head.keep_alive
+    c.old = head.minor == 0
+    c.head_only = head.method is .Head
+    c.cors = ""
+    c.left = head.content_length
+    c.chunks = if head.chunked { .Some(http.ChunkedDecoder.new()) } else { .None }
+    c.data.clear()
+    c.body = .Discard
+    c.deadline = now() + REQUEST_WAIT
+    let upgrade = head.is_upgrade()
+    let origin: Option<str> = .None
+    match check_request(rx, head) {
+        .Refused { reason } => {
+            if upgrade {
+                refuse(mut c, 403, "text/plain", reason)
+            } else {
+                respond(mut c, 403, "Content-Type: text/plain\r\n", std.bytes.of_str(reason))
+            }
+            return true
+        },
+        .Allowed { origin: o } => { origin = o },
+    }
+    let from = head.target.off.to_u64()
+    let target = std.text.from_utf8_lossy(rx[from..from + head.target.len.to_u64()])
+    let .Some(path) = url_path(target) else {
+        if upgrade { return false }
+        failed(mut c)
+        return true
+    }
+    if upgrade { return on_upgrade(mut srv, mut c, rx, head, path, mut ptys, mut poll) }
+    c.cors = "Vary: Origin\r\n"
+    if origin is .Some(o) {
+        c.cors.push("Access-Control-Allow-Origin: $o\r\nAccess-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n")
+    }
+    if head.expect_continue && (head.chunked || head.content_length > 0) { c.outbox.push_str("HTTP/1.1 100 Continue\r\n\r\n") }
+    route(mut srv, mut c, rx, head, path)
+    true
+}
+
+priv fn on_upgrade(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, path: str, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.os.Libc, pty.PtySys, Native }
+{
+    let terminal = segment(path, "/ws/", "/pty")
+    let raw = terminal ?? segment(path, "/ws/", "/events") ?? return false
+    if !(head.method is .Get) { refuse(mut c, 405, "text/html", "Invalid HTTP method"); return true }
+    if !(header_text(rx, head, "Upgrade") ?? "").eq_ignore_ascii_case("websocket") {
+        refuse(mut c, 400, "text/html", "Invalid Upgrade header")
+        return true
+    }
+    let accept = http.websocket_accept_key(header_text(rx, head, "Sec-WebSocket-Key") ?? "")
+    if accept == "" { refuse(mut c, 400, "text/html", "Missing or invalid Sec-WebSocket-Key header"); return true }
+    let version = header_text(rx, head, "Sec-WebSocket-Version") ?? ""
+    if version != "13" && version != "8" {
+        refuse(mut c, 400, "text/html", "Missing or invalid Sec-WebSocket-Version header")
+        return true
+    }
+    c.outbox.push_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n")
+    c.role = if terminal is .Some(_) { .Terminal } else { .Events }
+    c.body = .Idle
+    c.deadline = 0
+    c.data = std.bytes.Bytes.new()
+    let id = decode_id(raw) ?? ""
+    if id == "" { close_ws(mut c, 1008, "Bad Request", now()); return true }
+    let .Some(i) = find_named(srv.sessions, id) else {
+        close_ws(mut c, 4001, "session deleted", now())
+        return true
+    }
+    if terminal is .Some(_) {
+        attach(mut srv, mut c, i, http.query_text(rx, head), mut ptys, mut poll)
+    } else if srv.sessions[i].running {
+        c.session = srv.sessions[i].key
+    } else {
+        close_ws(mut c, 4002, "PTY not running", now())
+    }
+    true
+}
+
+priv enum Progress { More, Done, Drop }
+
+/// Takes what has arrived of a request's body.
+priv fn read_body(mut srv: Server, mut c: Conn) -> Progress needs { std.sys.Clock } {
+    let fresh = std.bytes.Bytes.new()
+    let done = false
+    if c.chunks is .Some(_) {
+        let d = std.mem.replace(mut c.chunks, .None) ?? return .Drop
+        let used = try { d.feed_bounded(c.inbox, mut fresh, std.u64.MAX / 4)? } catch {
+            http.BadReply { .. } => { refuse(mut c, 400, "", ""); return .Done },
+            http.BodyTooLarge { .. } => return .Drop,
+        }
+        done = d.is_done()
+        c.chunks = .Some(d)
+        c.inbox.consume(used)
+    } else {
+        let n = std.num.min(c.left, c.inbox.len())
+        fresh.push_bytes(c.inbox.view_range(0, n))
+        c.inbox.consume(n)
+        c.left -= n
+        done = c.left == 0
+    }
+    if c.body is .Publish { key } {
+        c.data.push_bytes(fresh)
+        publish_lines(mut srv, mut c, key, done)
+    } else if !(c.body is .Discard) {
+        c.data.push_bytes(fresh)
+        // The connection just ends, as it does today.
+        if c.data.len() > MAX_BODY && utf16_len(c.data) > MAX_BODY { return .Drop }
+    }
+    if done { .Done } else { .More }
+}
+
+/// Sends the session's subscribers each whole line of `c.data` that is valid JSON.
+priv fn publish_lines(mut srv: Server, mut c: Conn, key: u64, at_end: bool) needs { std.sys.Clock } {
+    let n = c.data.len()
+    let at: u64 = 0
+    while at < n {
+        let end = std.bytes.find_byte(c.data, at, n, '\n')
+        if end == n && !at_end { break }
+        let stop = if end > at && c.data.byte(end - 1) == '\r' { end - 1 } else { end }
+        if stop > at {
+            let line = std.text.from_utf8_lossy(c.data.view_range(at, stop))
+            if json_parse(std.bytes.of_str(line)) is .Some(_) {
+                for s in mut srv.conns {
+                    if s.role is .Events && s.session == key { send_event(mut s, std.bytes.of_str(line), now()) }
+                }
+            }
+        }
+        at = end + 1
+    }
+    if at >= n { c.data.clear() } else { c.data.consume(at) }
+    if c.data.len() > MAX_BODY && utf16_len(c.data) > MAX_BODY { c.data.clear() }
+}
+
+/// The body is complete: runs the route that waited for it.
+priv fn end_body(mut srv: Server, mut c: Conn, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, Native }
+{
+    match std.mem.replace(mut c.body, .Discard) {
+        .Create => create_route(mut srv, mut c),
+        .Rename { id } => rename_route(mut srv, mut c, id),
+        .Execute { key } => execute_route(mut srv, mut c, key, mut poll),
+        .Publish { .. } => respond(mut c, 204, "", b""),
+        _ => (),
+    }
+    if !(c.body is .Running { .. }) { finish_request(mut c) }
+}
+
+/// Takes everything whole out of a socket's inbox. False drops the connection.
+priv fn consume(mut srv: Server, mut c: Conn, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.os.Libc, pty.PtySys, Native }
+{
+    while c.role is .Http {
+        if c.last { c.inbox.clear(); return true }
+        if c.body is .Running { .. } { return true }
+        if c.body is .Idle {
+            if c.waiting() > MAX_QUEUED { return true }
+            // Empty lines before a request are allowed.
+            let skip: u64 = 0
+            while skip < c.inbox.len() && (c.inbox.byte(skip) == '\r' || c.inbox.byte(skip) == '\n') { skip += 1 }
+            if skip > 0 { c.inbox.consume(skip) }
+            let n = c.inbox.len()
+            if n == 0 { return true }
+            let end = std.bytes.find(c.inbox, 0, n, b"\r\n\r\n")
+            if end > MAX_HEAD { refuse(mut c, 431, "", ""); continue }
+            if end == n { return true }
+            let limits = http.ConnLimits { max_head: MAX_HEAD + 4, max_headers: 1000 }
+            let head = try { http.parse_head(c.inbox, end + 4, limits)? } catch {
+                http.Rejected { status, .. } => { refuse(mut c, status.to_u64(), "", ""); continue },
+            }
+            let rx = std.mem.take(mut c.inbox)
+            let ok = on_head(mut srv, mut c, rx, head, mut ptys, mut poll)
+            rx.consume(end + 4)
+            c.inbox = move rx
+            if !ok { return false }
+            continue
+        }
+        match read_body(mut srv, mut c) {
+            .Drop => return false,
+            .More => return true,
+            .Done => if !c.last { end_body(mut srv, mut c, mut poll) },
+        }
+    }
+    read_frames(mut srv, mut c, mut ptys, mut poll)
+    true
+}
+
+// ---- WebSocket
+
+priv fn read_frames(mut srv: Server, mut c: Conn, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys }
+{
+    let rx = std.mem.take(mut c.inbox)
+    let at: u64 = 0
+    while !c.last {
+        match http.ws_decode_frame(rx.view_range(at, rx.len()), MAX_MESSAGE) {
+            .Incomplete => break,
+            .Frame { frame, consumed } => {
+                at += consumed
+                on_frame(mut srv, mut c, frame, mut ptys, mut poll)
+            },
+            .TooLarge { .. } => fail_ws(mut c, 1009),
+            .Malformed => fail_ws(mut c, 1002),
+        }
+    }
+    if c.last { return }
+    rx.consume(at)
+    c.inbox = move rx
+}
+
+/// The client broke the protocol: it is told and the socket ends.
+priv fn fail_ws(mut c: Conn, code: u16) needs { std.sys.Clock } {
+    close_ws(mut c, code, "", now())
+    c.last = true
+}
+
+priv fn on_frame(mut srv: Server, mut c: Conn, frame: http.WsFrame, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys }
+{
+    let op = frame.opcode
+    if !frame.masked { fail_ws(mut c, 1002); return }
+    if op == http.WS_OPCODE_CLOSE {
+        // The answer has the client's own code.
+        let code: u16 = if frame.payload.len() >= 2 { frame.payload[0].to_u16() << 8 | frame.payload[1].to_u16() } else { 0 }
+        close_ws(mut c, code, "", now())
+        c.last = true
+        return
+    }
+    if c.closed || op == http.WS_OPCODE_PONG { return }
+    if op == http.WS_OPCODE_PING {
+        http.ws_encode_frame_into(mut c.outbox, true, http.WS_OPCODE_PONG, frame.payload, .None)
+        return
+    }
+    let first = op != http.WS_OPCODE_CONTINUATION
+    if first == (c.frag_op != 0) { fail_ws(mut c, 1002); return }
+    if first && frame.fin {
+        on_data(mut srv, mut c, op, frame.payload, mut ptys, mut poll)
+        return
+    }
+    if first { c.frag_op = op }
+    if c.frag.len() + frame.payload.len() > MAX_MESSAGE { fail_ws(mut c, 1009); return }
+    c.frag.push_bytes(frame.payload)
+    if frame.fin {
+        let whole = std.mem.take(mut c.frag)
+        let kind = c.frag_op
+        c.frag_op = 0
+        if kind == http.WS_OPCODE_TEXT && !std.bytes.is_valid_utf8(whole) { fail_ws(mut c, 1007); return }
+        on_data(mut srv, mut c, kind, whole, mut ptys, mut poll)
+    }
+}
+
+priv fn on_data(mut srv: Server, mut c: Conn, op: u8, data: [u8], mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys }
+{
+    if !(c.role is .Terminal) { return }
+    if op == http.WS_OPCODE_BINARY && !std.bytes.is_valid_utf8(data) {
+        let fixed = std.text.from_utf8_lossy(data)
+        on_message(mut srv, mut c, std.bytes.of_str(fixed), mut ptys, mut poll)
+    } else {
+        on_message(mut srv, mut c, data, mut ptys, mut poll)
+    }
+}
+
+/// A tab connected: starts the shell, or replays what it wrote so far.
+priv fn attach(mut srv: Server, mut c: Conn, i: u64, query: str, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.os.Libc, pty.PtySys, Native }
+{
+    let cols = clamp_size(if param(query, "cols") is .Some(v) { parse_int(v) } else { .Some(80) }, 80, 1000)
+    let rows = clamp_size(if param(query, "rows") is .Some(v) { parse_int(v) } else { .Some(24) }, 24, 500)
+    c.acks = (param(query, "flow") ?? "") == "1"
+    let sized = (param(query, "sizes") ?? "") == "1"
+    let key = srv.sessions[i].key
+    c.session = key
+    flush_batch(mut srv.sessions[i], mut srv.conns, now())
+    if c.acks { srv.sessions[i].tabs.push(c.id) }
+    srv.last_used = srv.sessions[i].name.clone()
+    if srv.sessions[i].running {
+        replay(mut srv.sessions[i], mut c, sized, now())
+        let same = srv.sessions[i].cols == cols && srv.sessions[i].rows == rows
+        resize(mut srv.sessions[i], cols, rows, mut ptys)
+        // A full-screen program writes only what changes, so it is made to draw its whole screen:
+        // one row less for a moment, as a size that stays the same tells it nothing.
+        if same && srv.sessions[i].modes.alternate() && rows > 1 && srv.sessions[i].redraw_at == 0 {
+            resize_pty(mut ptys, key, cols, rows - 1)
+            srv.sessions[i].redraw_at = now() + SECOND / 10
+        }
+        return
+    }
+    try { spawn_shell(mut srv.sessions[i], cols, rows, mut ptys, mut poll)? } catch {
+        NoShell { text } => {
+            // The client tries again every two seconds, so a repaired config helps at once.
+            std.sys.Stdio.eprintln("[webtty] $text")
+            send(mut c, std.bytes.of_str("$text\r\n"), now())
+            close_ws(mut c, 1011, "no shell", now())
+            return
+        },
+    }
+    let text = banner()
+    send(mut c, std.bytes.of_str(text), now())
+    store(mut srv.sessions[i], std.bytes.of_str(text))
+    srv.sessions[i].input.push_str("\n")
+    write_shell(mut srv.sessions[i], mut ptys, mut poll)
+}
+
+priv fn param(query: str, key: str) -> Option<str> {
+    try { .Some(std.url.query_param(query, key)?) } catch { _ => .None }
+}
+
+priv fn resize(mut s: Session, cols: u64, rows: u64, mut ptys: Vec<PtySlot>) needs { pty.PtySys } {
+    // A joining tab sends its size again once it is open, which must not end a redraw.
+    if s.cols == cols && s.rows == rows { return }
+    s.redraw_at = 0
+    resize_pty(mut ptys, s.key, cols, rows)
+    resized(mut s, cols, rows)
+}
+
+/// A size in a message: the whole part of any number.
+priv fn whole(v: std.json.Value, key: str) -> Option<i64> {
+    let x = json_to_number(v, key)
+    if x.is_nan() { .None } else { .Some(std.num.clamp(x.trunc(), -1000000.0, 1000000.0).to_i64()) }
+}
+
+/// An acknowledgement, a new size, or anything else, which is input for the shell.
+priv fn on_message(mut srv: Server, mut c: Conn, text: [u8], mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys }
+{
+    let at = find_session(srv.sessions, c.session)
+    if text.len() > 0 && text[0] == '{' {
+        if json_parse(text) is .Some(v) {
+            let kind = json_str(v, "type") ?? ""
+            if kind == "ack" {
+                ack(mut c, json_to_number(v, "chars"), now())
+                return
+            }
+            if kind == "resize" {
+                let cols = clamp_size(whole(v, "cols"), 80, 1000)
+                let rows = clamp_size(whole(v, "rows"), 24, 500)
+                if at is .Some(i) { resize(mut srv.sessions[i], cols, rows, mut ptys) }
+                return
+            }
+        }
+    }
+    let .Some(i) = at else { return }
+    let n = srv.sessions[i].tabs.len()
+    if c.acks && n > 0 && srv.sessions[i].tabs[n - 1] != c.id {
+        srv.sessions[i].tabs.retain { t => t != c.id }
+        srv.sessions[i].tabs.push(c.id)
+        release_held(mut c, now())
+    }
+    srv.sessions[i].input.push_bytes(text)
+    write_shell(mut srv.sessions[i], mut ptys, mut poll)
+}
+
+// ---- Sockets
+
+/// Sends what the socket takes. False once the connection is finished or broken.
+priv fn flush(mut c: Conn) -> bool needs { std.sys.Clock, std.sys.Net, std.os.Libc } {
+    if c.outbox.is_empty() { return !c.last }
+    let fd = std.os.from_raw(c.fd)
+    defer { let _ = std.os.into_raw(move fd) }
+    let before = c.out_at
+    while c.out_at < c.outbox.len() {
+        let n: u64 = try { std.sys.Net.send_from(fd, c.outbox, c.out_at)? } catch {
+            std.sys.IoError { kind, .. } => if kind is .WouldBlock { 0 } else { return false },
+        }
+        if n == 0 { break }
+        c.out_at += n
+    }
+    // A client that reads nothing for a while loses its reply; one that reads slowly does not.
+    if c.out_at > before && c.deadline != 0 { c.deadline = std.num.max(c.deadline, now() + if c.out_at < c.outbox.len() { HEAD_WAIT } else { IDLE_WAIT }) }
+    if c.out_at == c.outbox.len() {
+        c.outbox = std.bytes.Bytes.new()
+        c.out_at = 0
+        return !c.last
+    }
+    if c.out_at > 1048576 {
+        c.outbox.consume(c.out_at)
+        c.out_at = 0
+    }
+    true
+}
+
+/// Asks the queue for what the connection can go on with now.
+priv fn sync_watch(mut c: Conn, mut poll: std.sys.Poller) needs { std.sys.Poll } {
+    let reads = !(c.role is .Http) || c.inbox.len() < 4 * READ_MAX
+    let writes = c.waiting() > 0
+    if reads == c.reads && writes == c.writes { return }
+    c.reads = reads
+    c.writes = writes
+    watch(mut poll, c.fd, c.id * 8, reads, writes)
+}
+
+priv fn on_socket(mut srv: Server, mut c: Conn, readable: bool, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.sys.Net, std.os.Libc, pty.PtySys, Native }
+{
+    if readable {
+        let was_empty = c.inbox.is_empty()
+        let fd = std.os.from_raw(c.fd)
+        let n: i64 = try { std.sys.Net.recv_upto(fd, mut c.inbox, 4 * READ_MAX)?.to_i64() } catch {
+            std.sys.IoError { kind, .. } => if kind is .WouldBlock { -1 } else { 0 },
+        }
+        let _ = std.os.into_raw(move fd)
+        if n == 0 { return false }
+        if was_empty && c.role is .Http && c.body is .Idle { c.deadline = now() + HEAD_WAIT }
+        if n > 0 && !consume(mut srv, mut c, mut ptys, mut poll) { return false }
+    }
+    flush(mut c)
+}
+
+/// The connection is over: its command is stopped and its session forgets it.
+priv fn close_conn(mut srv: Server, move c: Conn, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Poll, std.sys.Process, std.os.Libc }
+{
+    std.sys.Poll.deregister(mut poll, c.fd) ?? ()
+    std.os.close_quiet(std.os.from_raw(c.fd))
+    if c.body is .Running { child } { for ch in mut srv.children { if ch.id == child { stop_child(mut ch) } } }
+    let .Some(i) = find_session(srv.sessions, c.session) else { return }
+    let n = srv.sessions[i].tabs.len()
+    let answered = n > 0 && srv.sessions[i].tabs[n - 1] == c.id
+    srv.sessions[i].tabs.retain { t => t != c.id }
+    if answered && n > 1 {
+        let next = srv.sessions[i].tabs[n - 2]
+        if find_conn(srv.conns, next) is .Some(k) { release_held(mut srv.conns[k], now()) }
+    }
+}
+
+priv fn accept_all(mut srv: Server, listener: std.os.Fd, mut poll: std.sys.Poller) needs { std.sys.Clock, std.sys.Poll, std.sys.Net } {
+    loop {
+        let refused = false
+        let next: Option<std.os.Fd> = try { .Some(std.sys.Net.accept_nonblocking(listener)?) } catch {
+            std.sys.IoError { kind, .. } => {
+                refused = !(kind is .WouldBlock)
+                .None
+            },
+        }
+        match move next {
+            .None => {
+                // Out of descriptors, most likely: waiting connections would wake us all the time.
+                if refused {
+                    srv.accept_at = now() + SECOND / 4
+                    watch(mut poll, listener.borrow().raw_fd(), LISTENER, false, false)
+                }
+                return
+            },
+            .Some(fd) => {
+                let raw = std.os.into_raw(move fd)
+                let id = srv.next_id
+                srv.next_id += 1
+                watch(mut poll, raw, id * 8, true, false)
+                srv.conns.push(Conn.new(id, raw, now() + HEAD_WAIT))
+                continue
+            },
+        }
+    }
+}
+
+// ---- Shells
+
+/// Reads what a shell wrote, stores it and sends it to the session's tabs.
+priv fn on_shell(mut srv: Server, key: u64, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller, mut rx: std.bytes.Bytes)
+    needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys }
+{
+    let at = find_session(srv.sessions, key)
+    if at is .Some(i) { if srv.sessions[i].writing { write_shell(mut srv.sessions[i], mut ptys, mut poll) } }
+    let paused = if at is .Some(i) { srv.sessions[i].paused } else { false }
+    let held = take_pty(mut ptys, key)
+    rx.clear()
+    if move held is .Some(p) {
+        if !paused && !p.eof {
+            // The kernel hands out about 1 KiB a read; one frame holds many.
+            while rx.len() < READ_MAX {
+                let n: u64 = p.handle.read_some(mut rx) ?? 0
+                if n == 0 { break }
+            }
+            // Its end is reported on its own: a program may close its terminal and go on.
+            if p.handle.is_eof() {
+                p.eof = true
+                std.sys.Poll.deregister(mut poll, raw_fd(p)) ?? ()
+            }
+        }
+        ptys.push_linear(move p)
+    }
+    if at is .Some(i) { if rx.len() > 0 { on_output(mut srv, i, rx) } }
+}
+
+priv fn on_output(mut srv: Server, i: u64, raw: [u8]) needs { std.sys.Clock } {
+    let b = std.mem.take(mut srv.sessions[i].tail)
+    b.push_bytes(raw)
+    // A character cut off at the end waits for the rest; other bad bytes become U+FFFD.
+    let n = std.bytes.utf8_safe_prefix_len(b, b.len())
+    if n < b.len() {
+        srv.sessions[i].tail.push_bytes(b.view_range(n, b.len()))
+        b.truncate(n)
+    }
+    if !std.bytes.is_valid_utf8(b) {
+        let fixed = std.text.from_utf8_lossy(b)
+        b.clear()
+        b.push_str(fixed)
+    }
+    if b.is_empty() { return }
+    output(mut srv.sessions[i], b)
+    // The first output after a quiet moment goes at once; the rest waits up to a millisecond.
+    let t = now()
+    if t >= srv.sessions[i].last_sent + BATCH_NS || srv.sessions[i].batch.len() >= READ_MAX / 2 {
+        flush_batch(mut srv.sessions[i], mut srv.conns, t)
+    } else if srv.sessions[i].batch_at == 0 {
+        srv.sessions[i].batch_at = srv.sessions[i].last_sent + BATCH_NS
+    }
+}
+
+/// Some child has ended: finds out which. A shell counts as ended also while a job it left
+/// behind keeps the terminal open.
+priv fn on_child_end(mut srv: Server, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Poll, std.os.Libc, pty.PtySys, Native }
+{
+    Native.child_events_clear()
+    for ch in mut srv.children { if ch.exit < 0 { ch.exit = Native.wait(ch.pid, 0) } }
+    for key in pty_keys(ptys) {
+        let held = take_pty(mut ptys, key)
+        let .Some(p) = move held else { continue }
+        if p.handle.try_wait() is .None {
+            ptys.push_linear(move p)
+            continue
+        }
+        let rest = std.bytes.Bytes.new()
+        if !p.dying && !p.eof {
+            while rest.len() < DRAIN_MAX {
+                let n: u64 = p.handle.read_some(mut rest) ?? 0
+                if n == 0 { break }
+            }
+        }
+        close_pty(move p, mut poll)
+        srv.ended = true
+        let .Some(i) = find_session(srv.sessions, key) else { continue }
+        if rest.len() > 0 { on_output(mut srv, i, rest) }
+        shell_gone(mut srv, i)
+    }
+}
+
+/// The session ends with its shell: subscribers are closed at once, tabs get what is queued for
+/// them first.
+priv fn shell_gone(mut srv: Server, i: u64) needs { std.sys.Clock } {
+    flush_batch(mut srv.sessions[i], mut srv.conns, now())
+    let s = srv.sessions.remove(i) ?? return
+    for c in mut srv.conns {
+        if c.session != s.key || c.closed || c.role is .Http { continue }
+        if c.role is .Events {
+            close_ws(mut c, 4001, "shell exited", now())
+        } else {
+            c.end_code = 4001
+            c.end_reason = "shell exited"
+            c.end_at = now() + END_WAIT
+        }
+    }
+}
+
+// ---- The loop
+
+/// What has to happen after every round: closes, deletions, pauses, timers.
+priv fn settle(mut srv: Server, listener: std.os.Fd, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.sys.Net, std.sys.Process, std.os.Libc, pty.PtySys, Native }
+{
+    let t = now()
+    if srv.accept_at != 0 && t >= srv.accept_at {
+        srv.accept_at = 0
+        watch(mut poll, listener.borrow().raw_fd(), LISTENER, true, false)
+    }
+    for key in std.mem.take(mut srv.gone) {
+        for c in mut srv.conns { if !(c.role is .Http) && c.session == key { close_ws(mut c, 4001, "session deleted", t) } }
+        hang_up(mut ptys, key, mut poll, t)
+    }
+    kill_late(mut ptys, t)
+    for i in 0..srv.sessions.len() {
+        let key = srv.sessions[i].key
+        if srv.sessions[i].redraw_at != 0 && t >= srv.sessions[i].redraw_at {
+            srv.sessions[i].redraw_at = 0
+            resize_pty(mut ptys, key, srv.sessions[i].cols, srv.sessions[i].rows)
+        }
+        if srv.sessions[i].batch_at != 0 && t >= srv.sessions[i].batch_at { flush_batch(mut srv.sessions[i], mut srv.conns, t) }
+        // The shell is paused while every tab of it is behind.
+        let tabs: u64 = 0
+        let behind: u64 = 0
+        for c in srv.conns {
+            if c.role is .Terminal && c.session == key && !c.closed {
+                tabs += 1
+                if c.blocked { behind += 1 }
+            }
+        }
+        if srv.sessions[i].running { pause_shell(mut srv.sessions[i], tabs > 0 && tabs == behind, mut ptys, mut poll) }
+    }
+    let k: u64 = 0
+    while k < srv.children.len() {
+        if settle_child(mut srv.children[k], mut srv.conns, mut poll) { let _ = srv.children.swap_remove(k) ?? return } else { k += 1 }
+    }
+    k = 0
+    while k < srv.conns.len() {
+        // Out of the list while it is served, so the rest of the state stays free.
+        let c = srv.conns.swap_remove(k) ?? return
+        if settle_conn(mut srv, mut c, t, mut ptys, mut poll) {
+            sync_watch(mut c, mut poll)
+            srv.conns.push(move c)
+            // The last one now stands at `k`; put the served one back in its place.
+            let last = srv.conns.len() - 1
+            if k != last { srv.conns.swap(k, last) }
+            k += 1
+        } else {
+            close_conn(mut srv, move c, mut poll)
+        }
+    }
+}
+
+priv fn settle_conn(mut srv: Server, mut c: Conn, t: u64, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.sys.Net, std.os.Libc, pty.PtySys, Native }
+{
+    if c.end_code != 0 && !c.closed && (c.pending.is_empty() || t >= c.end_at) { close_ws(mut c, c.end_code, c.end_reason, t) }
+    if c.closed && t >= c.end_at { return false }
+    if c.role is .Http {
+        // A request that waited for its turn: after a command, or after a large reply was sent.
+        if c.body is .Idle && !c.inbox.is_empty() && !consume(mut srv, mut c, mut ptys, mut poll) { return false }
+        if c.deadline != 0 && t >= c.deadline {
+            // An idle connection is just closed; a request that takes too long is told.
+            if c.last || (c.body is .Idle && c.inbox.is_empty()) || c.waiting() > 0 { return false }
+            refuse(mut c, 408, "", "")
+            c.deadline = t + IDLE_WAIT
+        }
+    }
+    flush(mut c)
+}
+
+/// How long the next wait may last: until the nearest deadline, or for good.
+priv fn timeout(srv: Server, ptys: Vec<PtySlot>) -> Option<u64> needs { std.sys.Clock } {
+    let at = next_kill(ptys)
+    for s in srv.sessions {
+        if s.batch_at != 0 { at = std.num.min(at, s.batch_at) }
+        if s.redraw_at != 0 { at = std.num.min(at, s.redraw_at) }
+    }
+    for c in srv.conns {
+        if c.end_at != 0 { at = std.num.min(at, c.end_at) }
+        if c.deadline != 0 { at = std.num.min(at, c.deadline) }
+    }
+    if srv.accept_at != 0 { at = std.num.min(at, srv.accept_at) }
+    if srv.stop_at != 0 { at = std.num.min(at, srv.stop_at + STOP_WAIT) }
+    let t = now()
+    if at == std.u64.MAX { .None } else if at <= t { .Some(0) } else { .Some(at - t) }
+}
+
+/// Ends every session and tells every client. True once they are gone or had their time.
+priv fn stopping(mut srv: Server, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) -> bool needs { std.sys.Clock, std.sys.Poll, std.sys.Process } {
+    let t = now()
+    for s in std.mem.take(mut srv.sessions) { hang_up(mut ptys, s.key, mut poll, t) }
+    let waiting = false
+    for c in mut srv.conns {
+        if !(c.role is .Http) { close_ws(mut c, 1001, "server stopped", t) }
+        if !(c.role is .Http) || c.waiting() > 0 || c.body is .Running { .. } { waiting = true }
+    }
+    !waiting || t >= srv.stop_at + STOP_WAIT
+}
+
+priv fn run(mut srv: Server, listener: std.os.Fd, mut poll: std.sys.Poller, signals: std.sys.SignalWatcher, mut ptys: Vec<PtySlot>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.sys.Random, std.sys.Net, std.sys.Process, std.sys.Signals, std.os.Libc, pty.PtySys, Native }
+    fails { std.sys.IoError }
+{
+    let ready = Vec.with_capacity(std.sys.POLL_BATCH)
+    let rx = std.bytes.Bytes.with_capacity(2 * READ_MAX)
+    loop {
+        let _ = std.sys.Poll.wait(mut poll, mut ready, timeout(srv, ptys))?
+        let children = false
+        for ev in ready {
+            let id = ev.token.raw / 8
+            let kind = ev.token.raw % 8
+            let any = ev.readable || ev.hangup || ev.error
+            if ev.token.raw == LISTENER {
+                accept_all(mut srv, listener, mut poll)
+            } else if ev.token.raw == SIGNALS {
+                if std.sys.Signals.try_recv(signals)? is .Some(_) {
+                    std.sys.Stdio.write_out("\n\nShutting down...\n") ?? ()
+                    if srv.stop_at == 0 { srv.stop_at = now() }
+                }
+            } else if ev.token.raw == CHILDREN {
+                // Last, so that output that came with the end is read in order.
+                children = true
+            } else if kind == 1 {
+                on_shell(mut srv, id, mut ptys, mut poll, mut rx)
+            } else if kind >= 2 {
+                for k in 0..srv.children.len() {
+                    if srv.children[k].id != id { continue }
+                    if kind == 2 { feed(mut srv.children[k], mut poll) } else { read_output(mut srv.children[k], kind - 2, mut srv.conns, mut poll) }
+                }
+            } else {
+                let .Some(k) = find_conn(srv.conns, id) else { continue }
+                let c = srv.conns.swap_remove(k) ?? return
+                if on_socket(mut srv, mut c, any, mut ptys, mut poll) { srv.conns.push(move c) } else { close_conn(mut srv, move c, mut poll) }
+            }
+        }
+        if children { on_child_end(mut srv, mut ptys, mut poll) }
+        settle(mut srv, listener, mut ptys, mut poll)
+        // The server stops with its last shell, once the tabs have their last output.
+        if srv.ended {
+            let flushing = false
+            for c in srv.conns { if c.end_code != 0 && !c.closed { flushing = true } }
+            if !flushing {
+                srv.ended = false
+                if srv.sessions.is_empty() && srv.stop_at == 0 { srv.stop_at = now() }
+            }
+        }
+        if srv.stop_at != 0 && stopping(mut srv, mut ptys, mut poll) {
+            for c in mut srv.conns { let _ = flush(mut c) }
+            return
+        }
+    }
+}
+
+/// Where to listen for the configured host, as an address.
+priv fn listen_address(host: str, port: u16) -> Option<std.sys.SocketAddr> needs { std.sys.Dns } {
+    // localhost may mean ::1, which a browser then does not find.
+    let name = if host == "localhost" { "127.0.0.1" } else { host.clone() }
+    let text = if name.starts_with("[") && name.ends_with("]") { name[1..name.len() - 1].clone() } else { name.clone() }
+    let ip = try { std.sys.IpAddr.parse(text)? } catch {
+        std.Malformed { .. } => {
+            let found = try { std.sys.Dns.resolve(name)? } catch { _ => return .None }
+            if found.is_empty() { return .None }
+            try { std.sys.IpAddr.parse(found[0])? } catch { std.Malformed { .. } => return .None }
+        },
+    }
+    match ip {
+        .V4(a) => .Some(std.sys.SocketAddr.v4(a, port)),
+        .V6(a) => .Some(std.sys.SocketAddr.v6(a, port)),
+    }
+}
+
+/// `webtty serve`: runs until it is stopped or the last shell ends. Returns the exit code.
+pub fn serve() -> u8 needs { std.sys.Host, std.os.Libc, pty.PtySys, Native } {
+    let conf = try { load_config()? } catch { BadConfig { text } => { std.sys.Stdio.eprintln(text); return 1 } }
+    let asked = std.num.parse_f64(std.sys.Env.var("PORT") ?? "") ?? 0.0
+    let port = if asked == 0.0 { conf.port } else { asked }
+    if port < 0.0 || port > 65535.0 || port != port.floor() {
+        let shown = ""
+        push_number(mut shown, port)
+        std.sys.Stdio.eprintln("webtty: port must be from 0 to 65535, not $shown")
+        return 1
+    }
+    let host = conf.host.clone()
+    let number = port.to_u64()
+    let .Some(address) = listen_address(host, number.to_u16()) else {
+        std.sys.Stdio.eprintln("webtty: cannot find the host $host")
+        return 1
+    }
+    let _ = Native.raise_open_files()
+    std.sys.Process.ignore_sigpipe()
+    let options = std.sys.ListenOptions { backlog: 511 }
+    if address is .V6 { .. } { options.v6_only = .Some(false) }
+    try {
+        let listener = std.sys.Net.listen(address, options)?
+        defer std.sys.Net.close_quiet(move listener)
+        std.sys.Net.set_nonblocking(listener, true)?
+        let poll = std.sys.Poll.open()?
+        let signals = std.sys.Signals.open([.Int, .Term])?
+        defer { std.sys.Signals.close(move signals) ?? () }
+        if std.sys.Signals.poll_fd(signals) is .Some(s) { watch(mut poll, s.raw_fd(), SIGNALS, true, false) }
+        watch(mut poll, Native.child_events(), CHILDREN, true, false)
+        watch(mut poll, listener.borrow().raw_fd(), LISTENER, true, false)
+        std.sys.Stdio.write_out("listening on http://$host:$number\n") ?? ()
+        let srv = Server { conns: [], sessions: [], children: [], gone: [] }
+        let ptys = Vec.new_linear<PtySlot>()
+        // The shells were told to go; the process does not wait for them.
+        defer { Vec.drain_with<PtySlot>(move ptys, { move p: PtySlot => abandon(move p) }) }
+        run(mut srv, listener, mut poll, signals, mut ptys)?
+        0
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("webtty: cannot listen on $host:$number: $kind")
+            1
+        },
+    }
+}
+
+/// Exits with shells left over, whose terminals the system then closes.
+priv fn abandon(move p: PtySlot) needs { std.sys.Process, std.os.Libc, pty.PtySys } {
+    std.sys.Process.exit(0)
+    let PtySlot { handle, .. } = move p
+    let _ = pty.Pty.close(move handle)
+}

@@ -1,0 +1,157 @@
+/// JSON as the browser and the current clients expect it: the last of several equal keys
+/// counts, and numbers are written as JavaScript writes them.
+namespace webtty
+
+pub fn json_parse(text: [u8]) -> Option<std.json.Value> {
+    try { .Some(std.json.decode_value_bytes(text, 256)?) } catch { std.json.Bad { .. } => .None }
+}
+
+/// The value of `key` in an object; none for anything that is not an object.
+pub fn json_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    match v {
+        .Object { keys, values } => {
+            let i = keys.len()
+            while i > 0 {
+                i -= 1
+                if keys[i] == key { return .Some(values[i].clone()) }
+            }
+            .None
+        },
+        _ => .None,
+    }
+}
+
+pub fn json_str(v: std.json.Value, key: str) -> Option<str> {
+    if json_get(v, key) is .Some(x) { if x is .Str { value } { return .Some(value.clone()) } }
+    .None
+}
+
+pub fn json_bool(v: std.json.Value, key: str) -> Option<bool> {
+    if json_get(v, key) is .Some(x) { if x is .Bool { value } { return .Some(value) } }
+    .None
+}
+
+pub fn json_num(v: std.json.Value, key: str) -> Option<f64> {
+    if json_get(v, key) is .Some(x) { if x is .Number { value } { return .Some(std.num.parse_f64(value.text) ?? 0.0) } }
+    .None
+}
+
+/// What JavaScript's `Number(x)` makes of a value; NaN for a missing key or an object.
+pub fn json_to_number(v: std.json.Value, key: str) -> f64 {
+    let nan: f64 = std.f64.NAN
+    let x = json_get(v, key) ?? return nan
+    match x {
+        .Null => 0.0,
+        .Bool { value } => if value { 1.0 } else { 0.0 },
+        .Number { value } => std.num.parse_f64(value.text) ?? nan,
+        .Str { value } => {
+            let t = value.trim()
+            if t.len() == 0 { 0.0 } else { std.num.parse_f64(t) ?? nan }
+        },
+        _ => nan,
+    }
+}
+
+/// Writes a number as `JSON.stringify` does: shortest digits, an exponent only outside
+/// 1e-7 to 1e21, and `null` for what is not finite.
+pub fn push_number(mut out: str, x: f64) {
+    if x.is_nan() || x.is_infinite() { out.push("null"); return }
+    if x == 0.0 { out.push("0"); return }
+    // The shortest digits that read back as `x`, then where the decimal point goes.
+    let raw = std.bytes.Bytes.zeroed(64)
+    let n: u64 = 0
+    std.json.put_f64(mut raw.slice_mut(0, 64), mut n, x)
+    let digits = ""
+    let point: i64 = 0
+    let seen_point = false
+    let exp: i64 = 0
+    let i: u64 = 0
+    while i < n {
+        let c = raw.byte(i)
+        if c == '-' {
+            out.push("-")
+        } else if c == '.' {
+            seen_point = true
+        } else if c == 'e' || c == 'E' {
+            let from = if raw.byte(i + 1) == '+' { i + 2 } else { i + 1 }
+            exp = std.num.parse_i64(std.text.from_utf8_lossy(raw.view_range(from, n))) ?? 0
+            break
+        } else {
+            if c == '0' && digits.len() == 0 {
+                if seen_point { point -= 1 }
+            } else {
+                digits.push(std.text.from_utf8_lossy(raw.view_range(i, i + 1)))
+                if !seen_point { point += 1 }
+            }
+        }
+        i += 1
+    }
+    point += exp
+    while digits.ends_with("0") { digits = digits[0..digits.len() - 1].clone() }
+    let k = digits.len().to_i64()
+    if point > 21 || point < -5 {
+        out.push(digits[0..1])
+        if k > 1 { out.push("."); out.push(digits[1..digits.len()]) }
+        out.push(if point > 0 { "e+" } else { "e" })
+        out.push_i64(point - 1)
+    } else if point <= 0 {
+        out.push("0.")
+        for _ in point..0 { out.push("0") }
+        out.push(digits)
+    } else if point >= k {
+        out.push(digits)
+        for _ in k..point { out.push("0") }
+    } else {
+        out.push(digits[0..point.to_u64()])
+        out.push(".")
+        out.push(digits[point.to_u64()..digits.len()])
+    }
+}
+
+pub fn push_json(mut out: str, v: std.json.Value) {
+    match v {
+        .Null => out.push("null"),
+        .Bool { value } => out.push(if value { "true" } else { "false" }),
+        .Number { value } => push_number(mut out, std.num.parse_f64(value.text) ?? 0.0),
+        .Str { value } => out.push(std.json.encode(value)),
+        .List { items } => {
+            out.push("[")
+            for i in 0..items.len() {
+                if i > 0 { out.push(",") }
+                push_json(mut out, items[i])
+            }
+            out.push("]")
+        },
+        .Object { keys, values } => {
+            out.push("{")
+            let first = true
+            for i in 0..keys.len() {
+                let earlier = false
+                for j in 0..i { if keys[j] == keys[i] { earlier = true } }
+                if earlier { continue }
+                let last = i
+                for j in i..keys.len() { if keys[j] == keys[i] { last = j } }
+                if !first { out.push(",") }
+                first = false
+                out.push(std.json.encode(keys[i]))
+                out.push(":")
+                push_json(mut out, values[last])
+            }
+            out.push("}")
+        },
+    }
+}
+
+priv fn rewritten(s: str) -> str {
+    let out = ""
+    if json_parse(std.bytes.of_str(s)) is .Some(v) { push_json(mut out, v) } else { out = "bad" }
+    out
+}
+
+test "JSON is written as JavaScript writes it" {
+    assert rewritten("[13.50,1e3,0.1,-2.25,1e21,1.5e22,1e-6,1.5e-7,123456789012345680000,-0,100]") == "[13.5,1000,0.1,-2.25,1e+21,1.5e+22,0.000001,1.5e-7,123456789012345680000,0,100]"
+    assert rewritten("{\"a\":1,\"b\":[true,null],\"a\":\"x\\n\\u00e9\"}") == "{\"a\":\"x\\n\u{e9}\",\"b\":[true,null]}"
+    assert rewritten("{\"a\":1,}") == "bad"
+    assert rewritten("[1] x") == "bad"
+    assert rewritten("") == "bad"
+}

@@ -1,0 +1,209 @@
+/// Reads host names and web origins out of text a stranger may have written: the Host and
+/// Origin headers and the `allowedOrigins` setting (ADR 071). Normalises as browsers do.
+namespace webtty
+
+/// A host and its port, empty when there is none. IPv6 is in brackets.
+@derive(Eq)
+pub struct HostParts { hostname: str, port: str }
+
+@derive(Eq)
+pub struct OriginParts { scheme: str, hostname: str, port: str, origin: str }
+
+/// Characters that would let a URL hide its real host, and the `*` wildcard.
+priv fn is_host_char(c: u8) -> bool {
+    !(c <= 0x20 || c == 0x7f || c == '/' || c == '?' || c == '#' || c == '@' || c == '\\' || c == ':'
+        || c == '%' || c == '*' || c == '[' || c == ']')
+}
+
+/// Parses `name`, `name:port`, an IPv4 address or a bracketed IPv6 one.
+pub fn parse_host(value: str) -> Option<HostParts> {
+    let n = value.len()
+    let end: u64 = 0
+    if value.starts_with("[") {
+        end = (value.find("]") ?? return .None) + 1
+    } else {
+        while end < n && is_host_char(value.byte(end)) { end += 1 }
+    }
+    if end == 0 { return .None }
+    let port = ""
+    if end < n {
+        let digits = n - end - 1
+        if value.byte(end) != ':' || digits == 0 || digits > 5 { return .None }
+        for i in end + 1..n { if value.byte(i) < '0' || value.byte(i) > '9' { return .None } }
+        let p = std.num.parse_u64(value[end + 1..n]) ?? return .None
+        if p > 65535 { return .None }
+        port = "$p"
+    }
+    let name = normal_host(value[0..end].clone()) ?? return .None
+    .Some(HostParts { hostname: name, port })
+}
+
+/// The host in the form browsers compare it by: lower case, punycode, the usual form of an IP
+/// address (`127.1` is `127.0.0.1`), no trailing dot.
+priv fn normal_host(raw: str) -> Option<str> {
+    if raw.starts_with("[") { return normal_ipv6(raw[1..raw.len() - 1].clone()) }
+    let name = std.text.ascii_lower_str(raw)
+    for i in 0..name.len() {
+        if name.byte(i) >= 0x80 {
+            name = try { std.url.domain_to_ascii(name)? } catch { std.Malformed { .. } => return .None }
+            break
+        }
+    }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !is_host_char(c) || c == '<' || c == '>' || c == '^' || c == '|' { return .None }
+    }
+    if name.ends_with(".") { name = name[0..name.len() - 1].clone() }
+    if name.len() == 0 { return .None }
+    let from = try { std.text.rfind(name, ".")? + 1 } catch { NotFound {} => 0 }
+    let last = name[from..name.len()].clone()
+    if ends_in_number(last) { return normal_ipv4(name) }
+    .Some(name)
+}
+
+priv fn ends_in_number(label: str) -> bool {
+    if label.len() == 0 { return false }
+    let digits = true
+    for i in 0..label.len() { if label.byte(i) < '0' || label.byte(i) > '9' { digits = false } }
+    digits || ipv4_number(label) is .Some(_)
+}
+
+/// One part of an IPv4 address: decimal, octal with a leading 0, or hexadecimal with 0x.
+priv fn ipv4_number(s: str) -> Option<u64> {
+    if s.len() == 0 { return .None }
+    let base: u64 = 10
+    let at: u64 = 0
+    if s.starts_with("0x") { base = 16; at = 2 } else if s.len() > 1 && s.byte(0) == '0' { base = 8; at = 1 }
+    let n: u64 = 0
+    while at < s.len() {
+        let c = s.byte(at)
+        let d: u64 = if c >= '0' && c <= '9' { (c - '0').to_u64() } else if c >= 'a' && c <= 'f' { (c - 'a').to_u64() + 10 } else { 99 }
+        if d >= base { return .None }
+        if n <= 0xffff_ffff { n = n * base + d }
+        at += 1
+    }
+    .Some(n)
+}
+
+priv fn normal_ipv4(name: str) -> Option<str> {
+    let parts: Vec<u64> = []
+    let at: u64 = 0
+    while at <= name.len() {
+        let e = std.bytes.find_byte(std.bytes.of_str(name), at, name.len(), '.')
+        parts.push(ipv4_number(name[at..e].clone()) ?? return .None)
+        at = e + 1
+    }
+    let k = parts.len()
+    if k > 4 { return .None }
+    let ip: u64 = 0
+    for i in 0..k - 1 {
+        if parts[i] > 255 { return .None }
+        ip |= parts[i] << (24 - 8 * i)
+    }
+    let room: u64 = 1 << (8 * (5 - k))
+    if parts[k - 1] >= room { return .None }
+    .Some(std.sys.Ipv4Addr.from_bits((ip | parts[k - 1]).to_u32()).text())
+}
+
+/// IPv6 in brackets, the longest run of zeros shortened, and never with a dotted IPv4 end.
+priv fn normal_ipv6(inner: str) -> Option<str> {
+    let b = try { std.sys.Ipv6Addr.parse(inner)?.octets() } catch { std.Malformed { .. } => return .None }
+    let w: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    for i in 0..8 { w[i] = b[2 * i].to_u32() << 8 | b[2 * i + 1].to_u32() }
+    let best: u64 = 8
+    let best_len: u64 = 1
+    for i in 0..8 {
+        let j: u64 = i
+        while j < 8 && w[j] == 0 { j += 1 }
+        if j - i > best_len { best = i; best_len = j - i }
+    }
+    let out = "["
+    let i: u64 = 0
+    while i < 8 {
+        if i == best {
+            out.push("::")
+            i += best_len
+            continue
+        }
+        if i > 0 && i != best + best_len { out.push(":") }
+        let started = false
+        for shift in [12u32, 8, 4, 0] {
+            let d = w[i] >> shift & 15
+            if d != 0 || started || shift == 0 {
+                started = true
+                out.push("0123456789abcdef"[d.to_u64()..d.to_u64() + 1])
+            }
+        }
+        i += 1
+    }
+    out.push("]")
+    .Some(out)
+}
+
+/// The port to compare under `scheme`: empty when it is the scheme's default.
+pub fn effective_port(scheme: str, port: str) -> str {
+    let own = if scheme == "http" || scheme == "ws" { "80" } else if scheme == "https" || scheme == "wss" { "443" } else { "" }
+    if own == port { "" } else { port.clone() }
+}
+
+/// Parses `scheme://host[:port]` with nothing after it; none for `null`, `*` and the rest.
+pub fn parse_origin(value: str) -> Option<OriginParts> {
+    let at = value.find("://") ?? return .None
+    if at == 0 { return .None }
+    let scheme = std.text.ascii_lower_str(value[0..at].clone())
+    for i in 0..at {
+        let c = scheme.byte(i)
+        let letter = c >= 'a' && c <= 'z'
+        let other = (c >= '0' && c <= '9') || c == '+' || c == '.' || c == '-'
+        if !letter && (i == 0 || !other) { return .None }
+    }
+    let h = parse_host(value[at + 3..value.len()].clone()) ?? return .None
+    let port = effective_port(scheme, h.port)
+    let tail = if port == "" { "" } else { ":$port" }
+    let origin = "$scheme://${h.hostname}$tail"
+    .Some(OriginParts { scheme, hostname: h.hostname.clone(), port, origin })
+}
+
+/// `localhost`, `*.localhost`, 127.0.0.0/8 or ::1, on a name `parse_host` returned.
+pub fn is_loopback(h: str) -> bool {
+    h == "localhost" || h.ends_with(".localhost") || h == "[::1]" || (h.starts_with("127.") && is_address(h))
+}
+
+/// An IP address. DNS rebinding needs a name, so an address is safe as a Host.
+pub fn is_address(h: str) -> bool {
+    if h.starts_with("[") { return true }
+    try { let _ = std.sys.Ipv4Addr.parse(h)?; true } catch { std.Malformed { .. } => false }
+}
+
+priv fn host_text(s: str) -> str {
+    let h = parse_host(s) ?? return "-"
+    "${h.hostname}|${h.port}"
+}
+
+test "hosts are normalised as browsers do" {
+    assert host_text("LocalHost:2346") == "localhost|2346"
+    assert host_text("127.1") == "127.0.0.1|"
+    assert host_text("0x7f.1:080") == "127.0.0.1|80"
+    assert host_text("2130706433") == "127.0.0.1|"
+    assert host_text("[::1]:80") == "[::1]|80"
+    assert host_text("[0:0:0:0:0:0:0:1]") == "[::1]|"
+    assert host_text("[2001:DB8:0:0:1:0:0:1]") == "[2001:db8::1:0:0:1]|"
+    assert host_text("[::ffff:127.0.0.1]") == "[::ffff:7f00:1]|"
+    assert host_text("[1:2:3:4:5:6:7:0]") == "[1:2:3:4:5:6:7:0]|"
+    assert host_text("box.") == "box|"
+    assert host_text("b\u{fc}cher.example") == "xn--bcher-kva.example|"
+}
+
+test "anything that is not a host is refused" {
+    for s in ["", "a b", "a/b", "user@host", "host:", "host:999999", "host:70000", "host:1x", "*", "a:b:c", "1.2.3.4.5", "256.1.1.1", "[::1", "[x]", "a%62", "."] {
+        assert host_text(s) == "-"
+    }
+}
+
+test "origins" {
+    let o = parse_origin("HTTPS://App.Example.com:443") ?? return
+    assert o.origin == "https://app.example.com" && o.port == ""
+    let p = parse_origin("http://app.example.com:8080") ?? return
+    assert p.origin == "http://app.example.com:8080"
+    for s in ["null", "*", "", "http://", "http://a/", "1a://b", "https://*.example.com"] { assert parse_origin(s) is .None }
+}

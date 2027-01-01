@@ -1,0 +1,82 @@
+/// The C side of the package: the embedded files (assets.c) and process control (process.c).
+namespace webtty
+
+pub shareable extern service Native {
+    fn asset_len(i: u32) -> u64 = "wt_asset_len"
+    fn asset_copy(i: u32, mut dst: [u8]) -> u64 = "wt_asset_copy"
+    fn child_events() -> i32 = "wt_child_events"
+    fn child_events_clear() = "wt_child_events_clear"
+    fn raise_open_files() -> u64 = "wt_raise_open_files"
+    fn home(mut dst: [u8]) -> u64 = "wt_home"
+    fn spawn(blob: [u8], argc: u32, envc: u32, mode: i32, mut fds: [i32]) -> i64 = "wt_spawn"
+    fn wait(pid: i64, block: i32) -> i32 = "wt_wait"
+    fn read(fd: i32, mut dst: [u8]) -> i64 = "wt_read"
+    fn write(fd: i32, src: [u8]) -> i64 = "wt_write"
+    fn close(fd: i32) = "wt_close"
+    fn error_name(code: i32, mut dst: [u8]) -> u64 = "wt_error_name"
+}
+
+pub const HTML: u32 = 0
+pub const CSS: u32 = 1
+pub const SCRIPT: u32 = 2
+pub const WASM: u32 = 3
+pub const LICENSES: u32 = 4
+pub const BASH_MARKS: u32 = 5
+pub const ZSH_MARKS: u32 = 6
+pub const VERSION: u32 = 7
+
+pub fn asset(i: u32) -> std.bytes.Bytes needs { Native } {
+    let b = std.bytes.Bytes.zeroed(Native.asset_len(i))
+    let n = b.len()
+    let _ = Native.asset_copy(i, mut b.slice_mut(0, n))
+    b
+}
+
+pub fn version() -> str needs { Native } { std.text.from_utf8_lossy(asset(VERSION)) }
+
+/// `HOME` if it is an absolute path, else the home directory in the user database.
+pub fn home_dir() -> str needs { std.sys.Env, Native } {
+    let own = std.sys.Env.var("HOME") ?? ""
+    if own.starts_with("/") { return own }
+    let b = std.bytes.Bytes.zeroed(4096)
+    let n = Native.home(mut b.slice_mut(0, 4096))
+    if n == 0 { "/" } else { std.text.from_utf8_lossy(b.view_range(0, n)) }
+}
+
+/// How a program is started: its pipes are polled, it lives on without us, or it has our terminal.
+pub enum SpawnMode { Pipes, Detached, Inherit }
+
+pub struct Started {
+    pid: i64
+    fds: [i32; 3]
+}
+
+/// Starts `argv` with exactly `env`. Fails with the system's error number.
+pub fn spawn_program(argv: [str], env: [(str, str)], cwd: str, log: str, mode: SpawnMode) -> Started
+    needs { Native } fails { SpawnError }
+{
+    let blob = std.bytes.Bytes.new()
+    blob.push_str(cwd)
+    blob.push_byte(0)
+    blob.push_str(log)
+    blob.push_byte(0)
+    for a in argv { blob.push_str(a); blob.push_byte(0) }
+    for e in env {
+        blob.push_str(e.0)
+        blob.push_str("=")
+        blob.push_str(e.1)
+        blob.push_byte(0)
+    }
+    let fds: [i32; 3] = [-1, -1, -1]
+    let m: i32 = match mode { .Pipes => 0, .Detached => 1, .Inherit => 2 }
+    let pid = Native.spawn(blob, argv.len().to_u32(), env.len().to_u32(), m, mut fds)
+    if pid < 0 {
+        let name = std.bytes.Bytes.zeroed(16)
+        let n = Native.error_name((0 - pid).to_i32(), mut name.slice_mut(0, 16))
+        fail SpawnError { name: std.text.from_utf8_lossy(name.view_range(0, n)) }
+    }
+    Started { pid, fds }
+}
+
+/// The name of the system error, such as `ENOENT`.
+pub struct SpawnError { name: str }

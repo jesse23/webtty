@@ -1,0 +1,133 @@
+/// Commands run for `POST /s/:id/execute`: their output is sent on line by line as JSON, then
+/// how they ended. One command belongs to one connection and is told to stop when that goes.
+namespace webtty
+
+pub struct Child {
+    id: u64
+    conn: u64
+    pid: i64
+    /// Our ends of its stdin, stdout and stderr, or -1.
+    fds: [i32; 3]
+    input: std.bytes.Bytes
+    /// The start of a character whose rest has not come, for stdout and stderr.
+    out_tail: std.bytes.Bytes
+    err_tail: std.bytes.Bytes
+    exit: i32 = -1
+    paused: bool = false
+}
+
+priv const SIGTERM: i32 = 15
+/// Bytes waiting for a client past which its command's output is left in the pipe.
+priv const MAX_WAITING: u64 = 1048576
+
+/// One piece of a streamed reply; an old client, which knows no chunks, gets it as it is.
+priv fn push_chunk(mut c: Conn, text: str) {
+    if c.old {
+        c.outbox.push_str(text)
+        return
+    }
+    let digits = ""
+    let n = text.len()
+    while n > 0 {
+        let d = n % 16
+        digits = "${"0123456789abcdef"[d..d + 1]}$digits"
+        n /= 16
+    }
+    c.outbox.push_str("$digits\r\n")
+    c.outbox.push_str(text)
+    c.outbox.push_str("\r\n")
+}
+
+pub fn begin_stream(mut c: Conn) needs { std.sys.Clock } {
+    if c.old { c.keep = false }
+    c.outbox.push_str("HTTP/1.1 200 OK\r\n")
+    push_common(mut c)
+    c.outbox.push_str("Content-Type: application/x-ndjson\r\nCache-Control: no-cache\r\n")
+    c.outbox.push_str(if c.old { "\r\n" } else { "Transfer-Encoding: chunked\r\n\r\n" })
+}
+
+pub fn end_stream(mut c: Conn) { if !c.old { c.outbox.push_str("0\r\n\r\n") } }
+
+/// The reply to a command that could not be started.
+pub fn push_failure(mut c: Conn, cmd: str, code: str) {
+    let message = "spawn $cmd $code"
+    let text = std.json.encode(message)
+    let line = std.json.encode("$message\n")
+    push_chunk(mut c, "{\"stream\":\"stderr\",\"data\":$line}\n")
+    push_chunk(mut c, "{\"exit\":1,\"error\":$text,\"code\":\"$code\"}\n")
+}
+
+priv fn push_output(mut c: Conn, name: str, mut tail: std.bytes.Bytes, data: [u8], at_end: bool) {
+    tail.push_bytes(data)
+    let n = if at_end { tail.len() } else { std.bytes.utf8_safe_prefix_len(tail, tail.len()) }
+    if n == 0 { return }
+    let text = std.json.encode(std.text.from_utf8_lossy(tail.view_range(0, n)))
+    tail.consume(n)
+    push_chunk(mut c, "{\"stream\":\"$name\",\"data\":$text}\n")
+}
+
+priv fn close_pipe(mut ch: Child, k: u64, mut poll: std.sys.Poller) needs { std.sys.Poll, Native } {
+    if ch.fds[k] < 0 { return }
+    std.sys.Poll.deregister(mut poll, ch.fds[k]) ?? ()
+    Native.close(ch.fds[k])
+    ch.fds[k] = -1
+}
+
+/// Writes what the command will take of its input, then closes it.
+pub fn feed(mut ch: Child, mut poll: std.sys.Poller) needs { std.sys.Poll, Native } {
+    while ch.fds[0] >= 0 && !ch.input.is_empty() {
+        let n = Native.write(ch.fds[0], ch.input)
+        if n == -1 {
+            watch(mut poll, ch.fds[0], ch.id * 8 + 2, false, true)
+            return
+        }
+        if n < 0 { ch.input.clear() } else { ch.input.consume(n.to_u64()) }
+    }
+    close_pipe(mut ch, 0, mut poll)
+}
+
+/// Reads one of the command's outputs once.
+pub fn read_output(mut ch: Child, k: u64, mut conns: Vec<Conn>, mut poll: std.sys.Poller) needs { std.sys.Poll, Native } {
+    if ch.fds[k] < 0 { return }
+    let buf = std.bytes.Bytes.zeroed(65536)
+    let n = Native.read(ch.fds[k], mut buf.slice_mut(0, 65536))
+    if n == -1 { return }
+    let at_end = n <= 0
+    let data = buf.view_range(0, if at_end { 0 } else { n.to_u64() })
+    if find_conn(conns, ch.conn) is .Some(i) {
+        if k == 1 {
+            push_output(mut conns[i], "stdout", mut ch.out_tail, data, at_end)
+        } else {
+            push_output(mut conns[i], "stderr", mut ch.err_tail, data, at_end)
+        }
+    }
+    if at_end { close_pipe(mut ch, k, mut poll) }
+}
+
+/// Leaves output in the pipes while the client is slow. True once the command is over.
+pub fn settle_child(mut ch: Child, mut conns: Vec<Conn>, mut poll: std.sys.Poller) -> bool needs { std.sys.Clock, std.sys.Poll, Native } {
+    let at = find_conn(conns, ch.conn)
+    if ch.exit >= 0 && ch.fds[1] < 0 && ch.fds[2] < 0 {
+        close_pipe(mut ch, 0, mut poll)
+        if at is .Some(i) {
+            // A command ended by a signal has no exit code; that counts as 1.
+            let code = if ch.exit > 255 { 1 } else { ch.exit }
+            push_chunk(mut conns[i], "{\"exit\":$code}\n")
+            end_stream(mut conns[i])
+            finish_request(mut conns[i])
+        }
+        return true
+    }
+    let pause = if at is .Some(i) { conns[i].waiting() > MAX_WAITING } else { false }
+    if pause != ch.paused {
+        ch.paused = pause
+        for k in 1u64..3 { if ch.fds[k] >= 0 { watch(mut poll, ch.fds[k], ch.id * 8 + 2 + k, !pause, false) } }
+    }
+    false
+}
+
+/// The client went away.
+pub fn stop_child(mut ch: Child) needs { std.sys.Process } {
+    ch.conn = 0
+    if ch.exit < 0 { std.sys.Process.kill(ch.pid.to_u64(), SIGTERM) ?? () }
+}

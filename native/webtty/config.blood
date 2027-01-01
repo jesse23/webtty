@@ -1,0 +1,318 @@
+/// The config file (ADR 009): the values the server and the CLI use, and the client's view of
+/// the rest. A key that is unknown or has the wrong type falls back to its default.
+namespace webtty
+
+pub struct Config {
+    port: f64 = 2346.0
+    host: str = "127.0.0.1"
+    origins: Vec<str>
+    shell: str
+    detect: bool = true
+    term: str = "xterm-256color"
+    color_term: str = "truecolor"
+    scrollback: f64 = 262144.0
+    cols: f64 = 80.0
+    rows: f64 = 24.0
+    logs: bool = false
+    env: Vec<(str, str)>
+    /// The whole file, for the client's view.
+    file: std.json.Value
+}
+
+/// Why the config file could not be used, as the user is told.
+pub struct BadConfig { text: str }
+
+pub fn config_dir() -> str needs { std.sys.Env, Native } { std.path.join(home_dir(), ".config/webtty") }
+
+pub fn config_path() -> str needs { std.sys.Env, Native } { std.path.join(config_dir(), "config.json") }
+
+/// Reads the file, and writes one with the port and host if there is none.
+pub fn load_config() -> Config needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, Native } fails { BadConfig } {
+    let path = config_path()
+    if !(std.sys.Fs.exists(path) ?? false) {
+        let stub = "{\n  \"port\": 2346,\n  \"host\": \"127.0.0.1\"\n}"
+        try {
+            std.sys.Fs.make_dir_all(config_dir())?
+            std.sys.Fs.write(path, std.bytes.of_str(stub))?
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                std.sys.Stdio.eprintln("webtty: failed to write default config to $path: $kind")
+                return parse_config(.Null)
+            },
+        }
+    }
+    let text = try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { kind, .. } => fail BadConfig { text: "webtty: failed to read config at $path: $kind" },
+    }
+    let v = json_parse(text) ?? fail BadConfig { text: "webtty: invalid JSON in config file $path" }
+    if v is .Null { fail BadConfig { text: "webtty: no settings in config file $path" } }
+    parse_config(v)
+}
+
+pub fn parse_config(move v: std.json.Value) -> Config needs { std.sys.Env } {
+    let c = Config { shell: std.sys.Env.var("SHELL") ?? "/bin/bash", origins: [], env: [], file: .Null }
+    c.port = json_num(v, "port") ?? c.port
+    c.host = json_str(v, "host") ?? c.host
+    c.shell = json_str(v, "shell") ?? c.shell
+    c.detect = (json_str(v, "shellIntegration") ?? "") != "none"
+    c.term = json_str(v, "term") ?? c.term
+    c.color_term = json_str(v, "colorTerm") ?? c.color_term
+    c.scrollback = json_num(v, "scrollback") ?? c.scrollback
+    c.cols = json_num(v, "cols") ?? c.cols
+    c.rows = json_num(v, "rows") ?? c.rows
+    c.logs = json_bool(v, "logs") ?? c.logs
+    if json_get(v, "allowedOrigins") is .Some(list) {
+        if list is .List { items } {
+            for i in 0..items.len() {
+                if items[i] is .Str { value } {
+                    let o = parse_origin(value) ?? continue
+                    if !c.origins.contains(o.origin) { c.origins.push(o.origin.clone()) }
+                }
+            }
+        }
+    }
+    if json_get(v, "env") is .Some(vars) {
+        if vars is .Object { keys, values } {
+            for i in 0..keys.len() {
+                if values[i] is .Str { value } { set_var(mut c.env, keys[i], value) }
+            }
+        }
+    }
+    c.file = move v
+    c
+}
+
+pub fn get_var(env: [(str, str)], name: str) -> Option<str> {
+    for e in env { if e.0 == name { return .Some(e.1.clone()) } }
+    .None
+}
+
+pub fn set_var(mut env: Vec<(str, str)>, name: str, value: str) {
+    for e in mut env {
+        if e.0 == name {
+            e.1 = value.clone()
+            return
+        }
+    }
+    env.push((name.clone(), value.clone()))
+}
+
+/// The environment a shell or a command starts with: the server's own without `PORT`, the
+/// config's over it, and a UTF-8 locale when neither names one (ADR 030).
+pub fn spawn_env(c: Config) -> Vec<(str, str)> needs { std.sys.Env } {
+    let env: Vec<(str, str)> = []
+    for e in std.sys.Env.vars() { if e.0 != "PORT" { env.push((e.0.clone(), e.1.clone())) } }
+    for e in c.env { set_var(mut env, e.0, e.1) }
+    for k in ["LC_ALL", "LC_CTYPE", "LANG"] { if (get_var(env, k) ?? "") != "" { return env } }
+    set_var(mut env, "LANG", if std.os.target() is .MacOs { "en_US.UTF-8" } else { "C.UTF-8" })
+    env
+}
+
+// ---- The client's view
+
+priv const THEME: [(str, str); 20] = [
+    ("background", "#000000"), ("foreground", "#CCCCCC"), ("cursor", "#FFFFFF"), ("selection", "#FFFFFF"),
+    ("black", "#0C0C0C"), ("red", "#C50F1F"), ("green", "#13A10E"), ("yellow", "#C19C00"),
+    ("blue", "#0037DA"), ("purple", "#881798"), ("cyan", "#3A96DD"), ("white", "#CCCCCC"),
+    ("brightBlack", "#767676"), ("brightRed", "#E74856"), ("brightGreen", "#16C60C"), ("brightYellow", "#F9F1A5"),
+    ("brightBlue", "#3B78FF"), ("brightPurple", "#B4009E"), ("brightCyan", "#61D6D6"), ("brightWhite", "#F2F2F2"),
+]
+
+/// What a key accepts.
+priv enum Rule { Number, Above, Whole, Flag, Text, OneOf { names: str }, Click, Theme, Bindings }
+
+priv fn number_ok(rule: Rule, x: f64) -> bool {
+    match rule {
+        .Above => x > 0.0,
+        .Whole => x >= 0.0 && !x.is_infinite(),
+        _ => true,
+    }
+}
+
+/// Appends `"key":value` for the file's value if `rule` takes it, else for the default, which
+/// is JSON; an empty default leaves the key out.
+priv fn push_key(mut out: str, file: std.json.Value, key: str, rule: Rule, fallback: str) {
+    let text = fallback.clone()
+    if json_get(file, key) is .Some(v) {
+        match rule {
+            .Number | .Above | .Whole => {
+                if v is .Number { value } {
+                    let x = std.num.parse_f64(value.text) ?? 0.0
+                    if number_ok(rule, x) {
+                        text = ""
+                        push_number(mut text, if rule is .Whole { x.floor() } else { x })
+                    }
+                }
+            },
+            .Flag => if v is .Bool { value } { text = "$value" },
+            .Text => if v is .Str { value } { text = std.json.encode(value) },
+            .OneOf { names } => if v is .Str { value } { if names.contains(" $value ") { text = std.json.encode(value) } },
+            .Click => if v is .Str { value } {
+                let known = value == "copyPaste" || value == "paste" || value == "none"
+                text = std.json.encode(if known { value.clone() } else { "contextMenu" })
+            },
+            .Theme => if v is .Object { .. } | .List { .. } { text = theme_json(v) },
+            .Bindings => if v is .List { .. } { text = bindings_json(v) },
+        }
+    }
+    if text == "" { return }
+    if out.len() > 1 { out.push(",") }
+    out.push("\"$key\":")
+    out.push(text)
+}
+
+/// A theme over the default palette; keys webtty does not know are passed on.
+priv fn theme_json(v: std.json.Value) -> str {
+    let keys: Vec<str> = []
+    let values: Vec<str> = []
+    // JavaScript puts numbered keys first.
+    if v is .List { items } {
+        for i in 0..items.len() {
+            let text = ""
+            push_json(mut text, items[i])
+            keys.push("$i")
+            values.push(text)
+        }
+    }
+    for t in THEME { keys.push(t.0.clone()); values.push("\"${t.1}\"") }
+    let own: Vec<(str, std.json.Value)> = []
+    match v {
+        .Object { keys: ks, values: vs } => for i in 0..ks.len() { own.push((ks[i].clone(), vs[i].clone())) },
+        _ => (),
+    }
+    for o in own {
+        let text = ""
+        push_json(mut text, o.1)
+        let at: Option<u64> = .None
+        for i in 0..keys.len() { if keys[i] == o.0 { at = .Some(i) } }
+        if at is .Some(i) { values[i] = text } else { keys.push(o.0.clone()); values.push(text) }
+    }
+    let out = "{"
+    for i in 0..keys.len() {
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode(keys[i]))
+        out.push(":")
+        out.push(values[i])
+    }
+    out.push("}")
+    out
+}
+
+/// The valid bindings with key and modifiers in lower case; of two for the same key and
+/// modifiers the later one counts, in the place of the first.
+priv fn bindings_json(v: std.json.Value) -> str {
+    let ids: Vec<str> = []
+    let texts: Vec<str> = []
+    if v is .List { items } {
+        for i in 0..items.len() {
+            let key = json_str(items[i], "key") ?? continue
+            if json_str(items[i], "chars") is .None { continue }
+            let mods: Vec<str> = []
+            if json_get(items[i], "mods") is .Some(m) {
+                if m is .List { items: names } {
+                    for j in 0..names.len() {
+                        if names[j] is .Str { value } {
+                            let name = std.text.lower(value)
+                            if name == "shift" || name == "ctrl" || name == "alt" || name == "meta" { mods.push(name) }
+                        }
+                    }
+                } else {
+                    continue
+                }
+            }
+            let lower = std.text.lower(key)
+            let sorted = mods.clone()
+            sorted.sort_by { a, b => a.cmp(b) }
+            let id = "$lower|"
+            for m in sorted { id.push("$m+") }
+            let text = binding_json(items[i], lower, mods)
+            let at: Option<u64> = .None
+            for j in 0..ids.len() { if ids[j] == id { at = .Some(j) } }
+            if at is .Some(j) { texts[j] = text } else { ids.push(id); texts.push(text) }
+        }
+    }
+    let out = "["
+    for i in 0..texts.len() {
+        if i > 0 { out.push(",") }
+        out.push(texts[i])
+    }
+    out.push("]")
+    out
+}
+
+priv fn binding_json(v: std.json.Value, key: str, mods: Vec<str>) -> str {
+    let list = "["
+    for i in 0..mods.len() {
+        if i > 0 { list.push(",") }
+        list.push("\"${mods[i]}\"")
+    }
+    list.push("]")
+    let out = "{"
+    let had_mods = false
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let again = false
+            for j in 0..i { if keys[j] == keys[i] { again = true } }
+            if again { continue }
+            if out.len() > 1 { out.push(",") }
+            out.push(std.json.encode(keys[i]))
+            out.push(":")
+            if keys[i] == "key" {
+                out.push(std.json.encode(key))
+            } else if keys[i] == "mods" {
+                had_mods = true
+                out.push(list)
+            } else if json_get(v, keys[i]) is .Some(x) {
+                push_json(mut out, x)
+            }
+        }
+    }
+    if !had_mods { out.push(",\"mods\":$list") }
+    out.push("}")
+    out
+}
+
+/// `GET /api/config`: only what the browser needs, in a fixed order.
+pub fn client_config(c: Config) -> str {
+    let f = c.file
+    let out = "{"
+    push_key(mut out, f, "cols", .Number, "80")
+    push_key(mut out, f, "rows", .Number, "24")
+    push_key(mut out, f, "fontSize", .Number, "13")
+    push_key(mut out, f, "fontFamily", .Text, "\"Menlo, Consolas, 'DejaVu Sans Mono', monospace, 'STIX Two Text'\"")
+    push_key(mut out, f, "cursorStyle", .OneOf { names: " block bar underline " }, "\"bar\"")
+    push_key(mut out, f, "cursorStyleBlink", .Flag, "true")
+    push_key(mut out, f, "scrollback", .Number, "262144")
+    push_key(mut out, f, "scrollbackLines", .Whole, "10000")
+    push_key(mut out, f, "theme", .Theme, theme_json(.Null))
+    push_key(mut out, f, "lightTheme", .Theme, "")
+    push_key(mut out, f, "darkTheme", .Theme, "")
+    push_key(mut out, f, "colorScheme", .OneOf { names: " auto light dark " }, "\"auto\"")
+    push_key(mut out, f, "copyOnSelect", .Flag, "true")
+    push_key(mut out, f, "rightClickBehavior", .Click, "\"contextMenu\"")
+    push_key(mut out, f, "clipboardWrite", .Flag, "true")
+    push_key(mut out, f, "bellTitle", .Flag, "true")
+    push_key(mut out, f, "desktopNotifications", .Flag, "true")
+    push_key(mut out, f, "mouseScrollSpeed", .Above, "1")
+    push_key(mut out, f, "padding", .Whole, "0")
+    push_key(mut out, f, "keyboardBindings", .Bindings, "[]")
+    out.push(",\"conpty\":false}")
+    out
+}
+
+test "settings of the wrong type fall back, good ones are normalised" {
+    provide { std.sys.SystemEnv } {
+        let text = "{\"port\":\"x\",\"host\":\"0.0.0.0\",\"cols\":\"a\",\"rows\":30,\"padding\":3.7,\"cursorStyle\":\"oval\",\"mouseScrollSpeed\":0,\"rightClickBehavior\":\"default\",\"allowedOrigins\":[\"https://A.example:443\",1,\"https://a.example\"],\"env\":{\"A\":\"1\",\"B\":2},\"theme\":{\"red\":\"#f00\",\"extra\":1},\"keyboardBindings\":[{\"key\":\"A\",\"mods\":[\"Ctrl\",\"x\"],\"chars\":\"1\"},{\"chars\":\"2\",\"key\":\"a\",\"mods\":[\"ctrl\"]},{\"key\":\"b\"}]}"
+        let c = parse_config(json_parse(std.bytes.of_str(text)) ?? .Null)
+        assert c.port == 2346.0 && c.host == "0.0.0.0"
+        assert c.origins.len() == 1 && c.origins[0] == "https://a.example"
+        assert c.env.len() == 1 && c.env[0].0 == "A"
+        let out = client_config(c)
+        assert out.starts_with("{\"cols\":80,\"rows\":30,\"fontSize\":13,")
+        assert out.contains("\"cursorStyle\":\"bar\"") && out.contains("\"padding\":3,")
+        assert out.contains("\"mouseScrollSpeed\":1,") && out.contains("\"rightClickBehavior\":\"contextMenu\"")
+        assert out.contains("\"red\":\"#f00\"") && out.contains("\"brightWhite\":\"#F2F2F2\",\"extra\":1}")
+        assert out.contains("\"keyboardBindings\":[{\"chars\":\"2\",\"key\":\"a\",\"mods\":[\"ctrl\"]}]")
+        assert !out.contains("lightTheme")
+    }
+}

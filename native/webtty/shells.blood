@@ -1,0 +1,232 @@
+/// Starting, feeding and ending shells (ADR 074, ADR 030). Nothing here waits: a shell that is
+/// told to go is kept in the list until the system reports its end.
+namespace webtty
+
+pub struct PtySlot {
+    key: u64
+    pid: u64
+    /// Its session is gone; the output is thrown away.
+    dying: bool = false
+    /// When a dying shell is killed, or 0.
+    kill_at: u64 = 0
+    eof: bool = false
+    handle: pty.Pty
+}
+
+priv const SIGHUP: i32 = 1
+priv const SIGKILL: i32 = 9
+/// How long a shell that ignores the hangup may go on.
+priv const HANGUP_WAIT: u64 = 5 * SECOND
+
+pub fn take_pty(mut v: Vec<PtySlot>, key: u64) -> Option<PtySlot> {
+    let at: Option<u64> = {
+        let items = v.view_linear()
+        let found: Option<u64> = .None
+        for i in 0..items.len() { if items[i].key == key { found = .Some(i) } }
+        found
+    }
+    let .Some(i) = at else { return .None }
+    try { .Some(v.swap_remove(i)?) } catch { NotFound {} => .None }
+}
+
+pub fn pty_keys(v: Vec<PtySlot>) -> Vec<u64> {
+    let keys: Vec<u64> = []
+    let items = v.view_linear()
+    for i in 0..items.len() { keys.push(items[i].key) }
+    keys
+}
+
+pub fn raw_fd(p: PtySlot) -> i32 { p.handle.wait_handle().as_raw_fd() ?? -1 }
+
+/// Asks the queue for exactly this readiness on `fd`.
+pub fn watch(mut poll: std.sys.Poller, fd: i32, token: u64, read: bool, write: bool) needs { std.sys.Poll } {
+    if !read && !write {
+        std.sys.Poll.deregister(mut poll, fd) ?? ()
+        return
+    }
+    let i = std.sys.Interest.empty()
+    if read { i = i.with(.Readable) }
+    if write { i = i.with(.Writable) }
+    let t = std.sys.Token { raw: token }
+    try { std.sys.Poll.modify(mut poll, fd, t, i)? } catch {
+        std.sys.IoError { .. } => { std.sys.Poll.register(mut poll, fd, t, i) ?? () },
+    }
+}
+
+/// Without `#` comments: Debian's own zshenv names NO_RCS in one.
+priv fn zshenv_interferes(text: str) -> bool {
+    for line in text.split("\n") {
+        let b = std.bytes.of_str(line)
+        let end: u64 = 0
+        while end < b.len() && !(b[end] == '#' && (end == 0 || b[end - 1] == ' ' || b[end - 1] == '\t')) { end += 1 }
+        let code = std.text.ascii_lower_str(line[0..end].clone())
+        if code.contains("zdotdir") || code.contains("rcs") { return true }
+    }
+    false
+}
+
+/// The zsh or bash arguments and environment that load webtty's prompt marks. The scripts are
+/// in the binary, and a shell needs them as files, so they are written beside the config.
+priv fn shell_start(conf: Config, mut env: Vec<(str, str)>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, Native } {
+    let from = try { std.text.rfind(conf.shell, "/")? + 1 } catch { NotFound {} => 0 }
+    let name = conf.shell[from..conf.shell.len()].clone()
+    if !conf.detect || (name != "zsh" && name != "bash") { return [] }
+    if name == "zsh" {
+        // It runs before webtty's file and would act on webtty's ZDOTDIR.
+        for f in ["/etc/zshenv", "/etc/zsh/zshenv"] {
+            let text = try { std.text.from_utf8_lossy(std.sys.Fs.read(f)?) } catch { std.sys.IoError { .. } => "" }
+            if zshenv_interferes(text) { return [] }
+        }
+    }
+    let dir = std.path.join(std.path.join(config_dir(), "shell-integration"), name)
+    let file = std.path.join(dir, if name == "zsh" { ".zshenv" } else { "webtty.bash" })
+    let script = asset(if name == "zsh" { ZSH_MARKS } else { BASH_MARKS })
+    try {
+        let have = try { std.sys.Fs.read(file)? } catch { std.sys.IoError { .. } => [] }
+        if !std.bytes.eq(have, script) {
+            std.sys.Fs.make_dir_all(dir)?
+            std.sys.Fs.write_atomic(file, script)?
+        }
+    } catch { std.sys.IoError { .. } => return [] }
+    if name == "bash" { return ["--rcfile", file] }
+    if get_var(env, "ZDOTDIR") is .Some(z) { set_var(mut env, "WEBTTY_ZDOTDIR", z) }
+    set_var(mut env, "ZDOTDIR", dir)
+    []
+}
+
+pub struct NoShell { text: str }
+
+pub fn spawn_shell(mut s: Session, cols: u64, rows: u64, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.os.Libc, pty.PtySys, Native } fails { NoShell }
+{
+    let conf = try { load_config()? } catch { BadConfig { text } => fail NoShell { text } }
+    let env = spawn_env(conf)
+    let args = shell_start(conf, mut env)
+    set_var(mut env, "TERM", conf.term)
+    set_var(mut env, "COLORTERM", conf.color_term)
+    let p = try {
+        pty.Pty.spawn(conf.shell, args, pty.SpawnOptions {
+            cwd: s.base_dir.clone(),
+            env: .Clear(move env),
+            size: pty.WinSize.new(rows.to_u16(), cols.to_u16()),
+        })?
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            let shell = conf.shell.clone()
+            let dir = s.base_dir.clone()
+            fail NoShell { text: "webtty: cannot start $shell in $dir: $kind" }
+        },
+    }
+    let fd = p.wait_handle().as_raw_fd() ?? -1
+    std.os.fcntl_nonblocking(fd, true) ?? ()
+    s.pid = p.process_id().raw().to_u64()
+    s.limit = if conf.scrollback > 0.0 { conf.scrollback.ceil().to_u64() } else { 0 }
+    s.running = true
+    resized(mut s, cols, rows)
+    watch(mut poll, fd, s.key * 8 + 1, true, false)
+    ptys.push_linear(PtySlot { key: s.key, pid: s.pid, handle: move p })
+}
+
+pub fn resize_pty(mut ptys: Vec<PtySlot>, key: u64, cols: u64, rows: u64) needs { pty.PtySys } {
+    let held = take_pty(mut ptys, key)
+    if move held is .Some(p) {
+        p.handle.resize(pty.WinSize.new(rows.to_u16(), cols.to_u16())) ?? ()
+        ptys.push_linear(move p)
+    }
+}
+
+/// Writes what the shell will take now and keeps the rest until it reads again.
+pub fn write_shell(mut s: Session, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) needs { std.sys.Poll, std.os.Libc, pty.PtySys } {
+    let held = take_pty(mut ptys, s.key)
+    if move held is .Some(p) {
+        let at: u64 = 0
+        while at < s.input.len() && !p.eof {
+            let n = p.handle.write_some(s.input.view_range(at, s.input.len())) ?? 0
+            if n == 0 { break }
+            at += n
+        }
+        if at > 0 { s.input.consume(at) }
+        if p.eof { s.input.clear() }
+        let more = s.input.len() > 0
+        if more != s.writing {
+            s.writing = more
+            watch(mut poll, raw_fd(p), s.key * 8 + 1, !s.paused, more)
+        }
+        ptys.push_linear(move p)
+    }
+}
+
+/// Stops or goes on reading a shell's output.
+pub fn pause_shell(mut s: Session, pause: bool, mut ptys: Vec<PtySlot>, mut poll: std.sys.Poller) needs { std.sys.Poll } {
+    if s.paused == pause { return }
+    s.paused = pause
+    let held = take_pty(mut ptys, s.key)
+    if move held is .Some(p) {
+        if !p.eof { watch(mut poll, raw_fd(p), s.key * 8 + 1, !pause, s.writing) }
+        ptys.push_linear(move p)
+    }
+}
+
+/// Tells a shell its terminal is gone, as a closing window does; an interactive shell passes it
+/// to its jobs. Its output is read and dropped until it ends.
+pub fn hang_up(mut ptys: Vec<PtySlot>, key: u64, mut poll: std.sys.Poller, now: u64) needs { std.sys.Poll, std.sys.Process } {
+    let held = take_pty(mut ptys, key)
+    if move held is .Some(p) {
+        p.dying = true
+        p.kill_at = now + HANGUP_WAIT
+        std.sys.Process.kill(p.pid, SIGHUP) ?? ()
+        if !p.eof { watch(mut poll, raw_fd(p), key * 8 + 1, true, false) }
+        ptys.push_linear(move p)
+    }
+}
+
+/// Kills the dying shells whose time is up.
+pub fn kill_late(mut ptys: Vec<PtySlot>, now: u64) needs { std.sys.Process } {
+    for key in pty_keys(ptys) {
+        let held = take_pty(mut ptys, key)
+        if move held is .Some(p) {
+            if p.kill_at != 0 && now >= p.kill_at {
+                p.kill_at = 0
+                std.sys.Process.kill(p.pid, SIGKILL) ?? ()
+            }
+            ptys.push_linear(move p)
+        }
+    }
+}
+
+pub fn next_kill(ptys: Vec<PtySlot>) -> u64 {
+    let at: u64 = std.u64.MAX
+    let items = ptys.view_linear()
+    for i in 0..items.len() { if items[i].kill_at != 0 { at = std.num.min(at, items[i].kill_at) } }
+    at
+}
+
+/// Lets go of a shell that has ended.
+pub fn close_pty(move p: PtySlot, mut poll: std.sys.Poller) needs { std.sys.Poll, std.os.Libc, pty.PtySys } {
+    let fd = raw_fd(p)
+    let PtySlot { handle, eof, .. } = move p
+    if !eof { std.sys.Poll.deregister(mut poll, fd) ?? () }
+    let _ = pty.Pty.close(move handle)
+}
+
+/// The box a new session starts with, before the shell's first prompt.
+pub fn banner() -> str {
+    let cyan = "\u{1b}[1;36m"
+    let dim = "\u{1b}[2m"
+    let end = "\u{1b}[0m"
+    let command = "npx webtty help"
+    let bar = ""
+    let gap = ""
+    for _ in 0..48 { bar.push("═"); gap.push(" ") }
+    let title_pad = gap[0..48 - " [ webtty ]   Terminal UI in the browser".len()].clone()
+    let help_pad = gap[0..48 - " Run `$command` for more information.".len()].clone()
+    let title = " $dim[$end \u{1b}[1m\u{1b}[1;33mwebtty$end $dim]   Terminal UI in the browser$end$title_pad"
+    let help = " ${dim}Run `$end\u{1b}[3m$command$end$dim` for more information.$end$help_pad"
+    let blank = "$cyan║$end$gap$cyan║$end\r\n"
+    "$cyan╔$bar╗$end\r\n$blank$cyan║$end$title$cyan║$end\r\n$blank$cyan║$end$help$cyan║$end\r\n$blank$cyan╚$bar╝$end\r\n\r\n"
+}
+
+test "a system zshenv that touches startup files is noticed, its comments are not" {
+    assert zshenv_interferes("export ZDOTDIR=/x") && zshenv_interferes("setopt NO_RCS # x")
+    assert !zshenv_interferes("# setopt NO_RCS\nexport A=1 # zdotdir") && zshenv_interferes("A=b#rcs")
+}
