@@ -23,7 +23,7 @@ webtty/
 ├── docs/                        # public pages and images
 ├── src/                         # cli/, server/, pty/, config/, client/ (tree in specs/architecture.md)
 ├── native/webtty/               # the same server and CLI as one native program (ADR 080)
-├── scripts/                     # build, architecture and coverage checks, ghostty-vt updater
+├── scripts/                     # build, architecture and coverage checks, comparison with webtty 2
 └── README.md
 ```
 

@@ -1,6 +1,6 @@
-// What is known to differ between the two engines and accepted, each group with its reason
-// (util, ADR 079). A difference that is not here fails the comparison, and one that is here and
-// has gone is reported, so that the entry can go too.
+// What is known to differ between Blood and the Ghostty of webtty 2 and accepted, each group with
+// its reason (util, ADR 079). A difference that is not here fails the comparison, and one that is
+// here and has gone is reported, so that the entry can go too.
 
 import path from 'node:path';
 import prints from './known-prints.json';
@@ -34,7 +34,7 @@ const asked = (...questions: string[]) =>
   questions.map((question) => `query ${JSON.stringify(question)}`);
 
 export const KNOWN: readonly KnownGroup[] = [
-  // What a user may notice
+  // What a user may notice, in plain words in docs/version-3.md
   {
     why: 'Blood leaves the text where it is when the window gets shorter and a saved cursor stands below the text. Ghostty scrolls the text away.',
     names: [
@@ -50,7 +50,7 @@ export const KNOWN: readonly KnownGroup[] = [
     ],
   },
   {
-    why: 'A long line was cut by a clear of the screen, and then the window got wider: Blood shows less of the old line.',
+    why: 'A long line was cut by a clear of the screen, and then the window got wider: Blood leaves its first part in the scrollback, Ghostty brings it back to the screen.',
     names: [
       'a cleared screen after a long line, made wider',
       'a long line over a cleared screen, then a wider window',

@@ -8,7 +8,7 @@
 
 Display images from PTY programs using the
 [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/),
-which the wasm32 libghostty-vt build leaves out ([ADR 041](../adrs/041.client.libghostty-vt.md)).
+which the client does not take from the engine ([ADR 079](../adrs/079.client.blood-vt-engine.md)).
 The client intercepts the protocol's APC sequences before they reach the
 terminal, decodes the images itself, and draws them on an overlay canvas above
 the terminal canvas.
@@ -36,8 +36,8 @@ PTY ──► server ──► WebSocket ──► ws.onmessage
 replies (a=q OK) ──► ws.send ──► PTY
 ```
 
-Size queries (`CSI 14t/16t/18t`) are text: they reach the terminal, and Ghostty
-answers them (see Replies).
+Size queries (`CSI 14t/16t/18t`) are text: they reach the terminal, and its
+engine answers them (see Replies).
 
 Text before an APC is written first, so the cursor position read when the
 command is handled is exact.
@@ -93,11 +93,8 @@ Written back to the PTY over the WebSocket:
 - `ESC _ G i=<id> ; E<CODE>:<message> ESC \` — failure.
 - `ESC _ G i=<id>,e=<action>[,<key>=<value>...] ; OK ESC \` — a feature query: the keys it asked about that are supported for the action. Without `e` the action is not supported.
 
-Window size queries are answered by Ghostty, not by the client: `CSI 14 t`,
-`16 t`, `18 t` and `19 t` and mode 2048, from the cell size `terminal.ts` passes
-it (`OPT_SIZE`, [ADR 042](../adrs/042.client.official-vt-engine.md)). Until
-[ADR 047](../adrs/047.client.official-engine-only.md) the client answered
-`14/16/18 t` itself on the Coder engine.
+Window size queries are answered by the engine, not by the client: `CSI 14 t`,
+`16 t` and `18 t` and mode 2048, from the cell size `terminal.ts` passes it.
 
 Pixel sizes are device pixels, matching what kitty and Ghostty report. The cell size is `round(cssCell × devicePixelRatio)` (`deviceCellPixels`, the same as `deviceCellSize` in `features/kitty/protocol/cell-geometry.ts` that frames are scaled by) and the text-area size is `cols × cell`, so the numbers a program derives always agree with each other, including at fractional ratios.
 
@@ -227,7 +224,7 @@ src/client/
 | APC splitter | Stateful across chunks; strips APC from text handed to the terminal | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Direct-transmission decode | `t=d`, `f=24/32/100`, `o=z`, chunked | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Overlay canvas + placements | Anchored to scrollback rows, cleared on screen clear / alt switch | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
-| Query and size replies | `a=q` from the client; `CSI 14t` / `16t` / `18t` from Ghostty since ADR 047 | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md), [ADR 047](../adrs/047.client.official-engine-only.md) | ✅ |
+| Query and size replies | `a=q` from the client; `CSI 14t` / `16t` / `18t` from the engine | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md), [ADR 047](../adrs/047.client.official-engine-only.md) | ✅ |
 | terminal-browser (standalone) works | Verified end to end in a browser tab on macOS (HiDPI) | [ADR 032](../adrs/032.client.kitty-graphics-overlay.md) | ✅ |
 | Scrollback without image data (server) | Kitty graphics commands stay out of `session.scrollback`; the cursor move of `a=T` stays; a client that joins inside a command drops its rest | [ADR 072](../adrs/072.webtty.scrollback-without-images.md) | ✅ |
 | Unicode placeholders | `U=1` virtual placements, shown where the text has U+10EEEE cells; for tmux, and for terminal-browser's embedded mode, which has not been tested itself | [ADR 075](../adrs/075.client.kitty-unicode-placeholders.md) | ✅ |
