@@ -230,6 +230,23 @@ describe.skipIf(!ready)('the native CLI prints what the TypeScript one prints', 
     await stop([s]);
   }, 20000);
 
+  test('--licenses prints the licences of all that is in the program', async () => {
+    const s = await setup('native');
+    const { out, code } = await cli(s, ['--licenses']);
+    expect(code).toBe(0);
+    // webtty, Blood and what it took over, and the client's.
+    for (const text of [
+      'webtty contributors',
+      'Anomaly',
+      'Unicode, Inc.',
+      'Zverovich',
+      'Junekey Jeon',
+      'Ghostty',
+    ])
+      expect(out).toContain(text);
+    fs.rmSync(s.home, { recursive: true, force: true });
+  });
+
   test('logs writes the server log', async () => {
     const pair = await both({ logs: true });
     await same(pair, [['start'], ['stop']]);

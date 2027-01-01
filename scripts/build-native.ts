@@ -30,6 +30,7 @@ if (!fs.existsSync(path.join(dist, 'client-browser.js'))) {
 fs.rmSync(assets, { recursive: true, force: true });
 fs.mkdirSync(assets);
 for (const [from, to] of FILES) fs.copyFileSync(path.join(dist, from), path.join(assets, to));
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(assets, 'LICENSE'));
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
   version: string;
 };

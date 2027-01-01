@@ -25,6 +25,8 @@ pub const LICENSES: u32 = 4
 pub const BASH_MARKS: u32 = 5
 pub const ZSH_MARKS: u32 = 6
 pub const VERSION: u32 = 7
+pub const OWN_LICENSE: u32 = 8
+pub const PROGRAM_LICENSES: u32 = 9
 
 pub fn asset(i: u32) -> std.bytes.Bytes needs { Native } {
     let b = std.bytes.Bytes.zeroed(Native.asset_len(i))

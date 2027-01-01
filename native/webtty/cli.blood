@@ -64,6 +64,10 @@ pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Host, std.sys.FsSys, std.os
     match command {
         "help" | "--help" | "-h" => { out(HELP); return 0 },
         "-v" | "--version" => { out(version()); return 0 },
+        "--licenses" => {
+            for i in [OWN_LICENSE, PROGRAM_LICENSES, LICENSES] { out(std.text.from_utf8_lossy(asset(i))) }
+            return 0
+        },
         "key" => return key_command(),
         "config" => return edit_config(),
         "serve" => return serve(),
