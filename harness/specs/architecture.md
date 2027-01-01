@@ -327,10 +327,11 @@ native/webtty/
   policy.blood  origins.blood   the Host and Origin rules, IDs and paths
   config.blood  json.blood      the config file; JSON as JavaScript reads and writes it
   native.blood  process.c  assets.c   what Blood cannot do: child processes, SIGCHLD, built-in files
+  LICENSES.txt                  the licences of Blood and of the library code in the program
   tests/                        both servers and CLIs side by side
 ```
 
-`WEBTTY_NATIVE=<program> bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts` runs webtty's own end-to-end tests on it. The TypeScript import and size rules do not cover `native/`.
+`WEBTTY_NATIVE=<program> bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts` runs webtty's own end-to-end tests on it; `native/webtty/tests/` then fail, not skip, without the program. CI does both on macOS and Linux. The TypeScript import and size rules do not cover `native/`.
 
 ## Size limits
 
