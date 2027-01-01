@@ -4,6 +4,10 @@ webtty 3 has a new engine: the part that reads what programs print and keeps the
 
 The two engines were compared with the same output: over a thousand written cases and tens of thousands of random ones, and a page in Chrome. This page lists what you may notice.
 
+## When you update
+
+Run `webtty stop` before or after the update, then `webtty start`. This closes all open sessions. If you forget it, the old server keeps running without its page, and `webtty` tells you so instead of opening a page that is not found.
+
 ## You may notice
 
 | When | Version 2 | Version 3 |

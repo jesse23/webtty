@@ -151,8 +151,33 @@ priv fn stop_server(conf: Config) -> bool needs { std.sys.Host, std.os.Libc, Nat
     false
 }
 
+/// Says on stderr when the server that runs is not of this version, and how to change that; it is
+/// never stopped here, which would end the shells. False if it cannot show a page any more.
+///
+/// The version alone is not enough: webtty 2 reads its own only when first asked, and after an
+/// update finds the new one.
+priv fn check_server(conf: Config) -> bool needs { std.sys.Host, std.os.Libc, Native } {
+    let gone = page_is_gone(conf.port)
+    let mine = version()
+    let other = server_version(conf.port) ?? mine
+    if other == mine && !gone { return true }
+    let what = if other == mine {
+        "the running server has lost its page, probably because webtty was updated to $mine"
+    } else if gone {
+        "the running server is version $other and has lost its page; this is version $mine"
+    } else {
+        "the running server is version $other; this is version $mine"
+    }
+    let _ = err("webtty: $what.\nTo change to this version: `webtty stop`, then `webtty start`. The stop closes all open sessions.")
+    !gone
+}
+
 priv fn start_command(conf: Config) -> u8 needs { std.sys.Host, std.os.Libc, Native } {
-    if is_running(conf.port) { out("webtty is already running"); return 0 }
+    if is_running(conf.port) {
+        out("webtty is already running")
+        let _ = check_server(conf)
+        return 0
+    }
     if !start_server(conf) { return 1 }
     out("webtty started")
     0
@@ -177,9 +202,12 @@ priv fn page_url(conf: Config, id: str) -> str {
     url
 }
 
-/// Makes sure the server runs and has the session; the exit code if it cannot.
-priv fn ensure_session(conf: Config, id: str, dir: Option<str>) -> Option<u8> needs { std.sys.Host, std.os.Libc, Native } fails { Unreachable } {
-    if !is_running(conf.port) && !start_server(conf) { return .Some(1) }
+/// Makes sure the server runs and has the session, and with `page` that it can show it; the exit
+/// code if it cannot.
+priv fn ensure_session(conf: Config, id: str, dir: Option<str>, page: bool) -> Option<u8> needs { std.sys.Host, std.os.Libc, Native } fails { Unreachable } {
+    if is_running(conf.port) {
+        if !check_server(conf) && page { return .Some(1) }
+    } else if !start_server(conf) { return .Some(1) }
     if request(conf.port, "GET", session_path(id))?.reply.status == 200 { return .None }
     let body = "{\"id\":${std.json.encode(id)}"
     if dir is .Some(d) { body.push(",\"baseDir\":${std.json.encode(d)}") }
@@ -191,7 +219,7 @@ priv fn ensure_session(conf: Config, id: str, dir: Option<str>) -> Option<u8> ne
 }
 
 priv fn go_command(conf: Config, id: str, dir: Option<str>) -> u8 needs { std.sys.Host, std.os.Libc, Native } fails { Unreachable } {
-    if ensure_session(conf, id, dir)? is .Some(code) { return code }
+    if ensure_session(conf, id, dir, true)? is .Some(code) { return code }
     let url = page_url(conf, id)
     out(url)
     if (std.sys.Env.var("WEBTTY_NO_OPEN") ?? "") == "1" || (std.sys.Env.var("NODE_ENV") ?? "") == "test" { return 0 }
@@ -203,7 +231,7 @@ priv fn go_command(conf: Config, id: str, dir: Option<str>) -> u8 needs { std.sy
 }
 
 priv fn warm_up(conf: Config, id: str) -> u8 needs { std.sys.Host, std.os.Libc, Native } fails { Unreachable } {
-    if ensure_session(conf, id, .None)? is .Some(code) { return code }
+    if ensure_session(conf, id, .None, false)? is .Some(code) { return code }
     if !open_terminal(conf.port, id) { return err("webtty: failed to start PTY: failed to connect to PTY") }
     out(page_url(conf, id))
     0

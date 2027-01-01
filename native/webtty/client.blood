@@ -137,6 +137,34 @@ pub fn is_running(port: f64) -> bool needs { std.sys.Net, std.os.Libc, Native } 
     v is .List { .. }
 }
 
+/// The version the server gives, or none: webtty before 1.13 gives none, and what does not look
+/// like a version is not printed.
+pub fn server_version(port: f64) -> Option<str> needs { std.sys.Net, std.os.Libc, Native } {
+    let a = try { request(port, "GET", "/api/server/status")? } catch { Unreachable {} => return .None }
+    if !a.reply.ok() { return .None }
+    let v = json_str(json_parse(a.body) ?? return .None, "version") ?? return .None
+    if is_version(v) { .Some(v) } else { .None }
+}
+
+/// Digits first, then only what a version may have: `3.0.0-dev.1+x`.
+pub fn is_version(v: str) -> bool {
+    let b = std.bytes.of_str(v)
+    if b.len() == 0 || b.len() > 64 || b[0] < '0' || b[0] > '9' { return false }
+    for c in b {
+        let word = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        if !word && c != '.' && c != '-' && c != '+' { return false }
+    }
+    true
+}
+
+/// Whether the server has lost its page: webtty 1 and 2 read it from the folder they were
+/// installed in, and an update replaces that. The script has had this name since then.
+pub fn page_is_gone(port: f64) -> bool needs { std.sys.Net, std.os.Libc, Native } {
+    let r = try { open_request(port, "GET", "/dist/client-browser.js", "Connection: close\r\n", "")? } catch { Unreachable {} => return false }
+    r.close()
+    r.status == 404
+}
+
 pub fn session_path(id: str) -> str {
     let s = "/api/sessions/"
     std.url.encode_component(mut s, id)
