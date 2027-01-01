@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { WebSocket } from 'ws';
 import { ApcSplitter } from '../client/features/kitty/protocol/apc-splitter';
 import { isWindows, runningUnderBun } from '../runtime';
-import { type LiveServer, startLiveServer } from '../test-support/live-server';
+import { startTestServer, type TestServer } from '../test-support/live-server';
 import { type TmpHome, useTmpHome } from '../test-support/server-harness';
 import { resolveServerPaths } from './server-paths';
 
@@ -79,14 +79,14 @@ function closeWs(ws: WebSocket): Promise<void> {
 }
 
 describe.skipIf(noPtyInProcess)('websocket', () => {
-  let live: LiveServer;
+  let live: TestServer;
   let baseUrl: string;
   let wsBase: string;
   let home: TmpHome;
 
   beforeAll(async () => {
     home = useTmpHome('ws-test');
-    live = await startLiveServer({ paths: resolveServerPaths() });
+    live = await startTestServer({ paths: resolveServerPaths() });
     baseUrl = live.base;
     wsBase = live.wsBase;
   });
@@ -517,8 +517,9 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
 
     // Shutdown closes the listener at once; onStop follows after the shutdown grace.
     const deadline = Date.now() + 3000;
-    while (live.server.httpServer.listening && Date.now() < deadline) await Bun.sleep(10);
-    expect(live.server.httpServer.listening).toBe(false);
-    expect(live.store.size).toBe(0);
+    while (live.listening() && Date.now() < deadline) await Bun.sleep(10);
+    expect(live.listening()).toBe(false);
+    // The native program is gone by then, and its sessions with it (ADR 080).
+    if (live.store) expect(live.store.size).toBe(0);
   });
 });

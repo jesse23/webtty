@@ -5,25 +5,14 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { isWindows, runningUnderBun } from '../runtime';
+import { SERVER_COMMAND } from '../test-support/program';
 import {
   cleanupTmpHome,
   getFreePort,
   makeTmpHome,
   waitForServer,
 } from '../test-support/server-harness';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// On Windows, Bun's ConPTY/net.Socket integration doesn't support the pipe handles node-pty
-// requires, so the server runs under Node from the build there.
-const useNode = isWindows() && runningUnderBun();
-const SERVER_EXEC = useNode ? 'node' : process.execPath;
-const SERVER_ENTRY = useNode
-  ? path.resolve(__dirname, '../../dist/server/index.js')
-  : path.resolve(__dirname, 'index.ts');
 
 describe('server entry', () => {
   let proc: ChildProcess;
@@ -39,7 +28,7 @@ describe('server entry', () => {
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({ host: 'localhost' }));
     port = await getFreePort();
-    proc = spawn(SERVER_EXEC, [SERVER_ENTRY], {
+    proc = spawn(SERVER_COMMAND[0], SERVER_COMMAND.slice(1), {
       env: {
         ...process.env,
         PORT: String(port),

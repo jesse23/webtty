@@ -1,6 +1,6 @@
 # Release Process
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 ## Overview
 
@@ -22,7 +22,7 @@ webtty targets developers who already have Node.js or Bun installed. Distributio
 ```
 PR                                   Post-Merge (main)
 +----------------------------+        +------------------------------------------+
-| lint, build, test          |   →    | semantic-release                         |
+| lint, build, test, native  |   →    | semantic-release                         |
 | (PR check workflow)        | squash | analyze commits → determine version bump |
 +----------------------------+        | create GitHub Release + release notes    |
                                       | push git tag                             |
@@ -38,7 +38,7 @@ PR                                   Post-Merge (main)
    - `fix:` → patch bump (`0.1.0` → `0.1.1`)
    - `feat:` → minor bump (`0.1.0` → `0.2.0`)
    - `feat!:` / `BREAKING CHANGE:` → major bump (`0.1.0` → `1.0.0`)
-   - `chore:`, `docs:`, `ci:` → no release
+   - `chore:`, `docs:`, `ci:`, `build:`, `test:` → no release
 5. npm package published, GitHub Release created with tag and release notes
 
 ### Conventional Commit Prefixes
@@ -48,7 +48,7 @@ PR                                   Post-Merge (main)
 | `fix:` | Patch (0.0.x) | `fix: handle PTY exit on Windows` |
 | `feat:` | Minor (0.x.0) | `feat: add config file support` |
 | `feat!:` / `BREAKING CHANGE:` | Major (x.0.0) | `feat!: redesign WebSocket protocol` |
-| `chore:`, `docs:`, `ci:` | No release | `chore: update dev deps` |
+| `chore:`, `docs:`, `ci:`, `build:`, `test:` | No release | `chore: update dev deps` |
 
 PRs that don't match a release prefix produce no release — no error, no tag.
 
@@ -56,7 +56,7 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR. Three jobs, `lint`, `build` and `test`, with the same Bun: `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. No versioning.
+Runs on every push to an open PR. Four jobs with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. `native` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256, and runs the tests that compare it with the TypeScript server and CLI. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 
@@ -104,7 +104,7 @@ Runs every Monday, and by hand (`workflow_dispatch`). It compares the pinned lib
 
 ### Bun Version
 
-CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in `ci.yml` and `libghostty-vt.yml`, `bun-version` in `release.yml`, `@types/bun` in `package.json`, and this SPEC.
+CI, the release job and local development use the same Bun version, **1.5.0**. To change it, edit the `container:` lines in `ci.yml` and `libghostty-vt.yml`, `bun-version` in `ci.yml` and `release.yml`, `@types/bun` in `package.json`, and this SPEC.
 
 semantic-release runs on Node, not Bun: version 26 needs Node 26.13 or later, and Bun 1.5.0 stands in for 26.12.1. The release job therefore installs Node 26.
 

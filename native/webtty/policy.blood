@@ -1,0 +1,225 @@
+/// Decides whether a request may reach webtty at all (ADR 071), and reads paths and ids out of
+/// request targets as the URL parser of a browser does.
+namespace webtty
+
+pub enum Verdict { Allowed { origin: Option<str> }, Refused { reason: str } }
+
+priv const BAD_HOST: str = "Forbidden: unknown Host. Add its origin to \"allowedOrigins\" in the webtty config."
+priv const BAD_ORIGIN: str = "Forbidden: unknown Origin. Add it to \"allowedOrigins\" in the webtty config."
+priv const CROSS_SITE: str = "Forbidden: cross-site request without an Origin."
+
+pub fn header_text(rx: [u8], head: http.RequestHead, name: str) -> Option<str> {
+    try {
+        let s = http.header(rx, head, name)?
+        .Some(std.text.from_utf8_lossy(rx[s.off.to_u64()..s.off.to_u64() + s.len.to_u64()]))
+    } catch { NotFound {} => .None }
+}
+
+/// The host and origins the config allows; none if it cannot be read, so a broken file never
+/// opens the server and local use goes on.
+priv fn allowed_list() -> (str, Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, Native } {
+    try {
+        let c = load_config()?
+        (c.host.clone(), c.origins.clone())
+    } catch {
+        BadConfig { text } => {
+            std.sys.Stdio.eprintln("[webtty] request check without config: $text")
+            ("", [])
+        },
+    }
+}
+
+/// Any website can make a browser send requests to a local server. The config is read only when
+/// the headers alone do not settle it.
+pub fn check_request(rx: [u8], head: http.RequestHead) -> Verdict needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, Native } {
+    let host = parse_host(header_text(rx, head, "Host") ?? "") ?? return .Refused(BAD_HOST)
+    if !is_loopback(host.hostname) && !is_address(host.hostname) {
+        let (own, origins) = allowed_list()
+        let known = false
+        if parse_host(own) is .Some(h) { known = h.hostname == host.hostname }
+        for o in origins { if parse_origin(o) is .Some(p) { if p.hostname == host.hostname { known = true } } }
+        if !known { return .Refused(BAD_HOST) }
+    }
+    let .Some(raw) = header_text(rx, head, "Origin") else {
+        // Browsers leave Origin out of navigations, which links need, and of loads such as
+        // images, which no page of another site needs.
+        let cross = (header_text(rx, head, "Sec-Fetch-Site") ?? "") == "cross-site"
+        if cross && (header_text(rx, head, "Sec-Fetch-Mode") ?? "") != "navigate" { return .Refused(CROSS_SITE) }
+        return .Allowed(.None)
+    }
+    if !is_ascii(raw) || repeated(rx, head, "Origin") { return .Refused(BAD_ORIGIN) }
+    let origin = parse_origin(raw) ?? return .Refused(BAD_ORIGIN)
+    // The scheme is not compared, so a proxy may terminate TLS.
+    let same = origin.hostname == host.hostname && origin.port == effective_port(origin.scheme, host.port)
+    if is_loopback(origin.hostname) || same { return .Allowed(.Some(raw)) }
+    let (_, origins) = allowed_list()
+    if origins.contains(origin.origin) { .Allowed(.Some(raw)) } else { .Refused(BAD_ORIGIN) }
+}
+
+/// Browsers send names in ASCII, as Punycode.
+priv fn is_ascii(s: str) -> bool {
+    for i in 0..s.len() { if s.byte(i) >= 0x80 { return false } }
+    true
+}
+
+/// Whether a request has a header twice, which no browser sends and two readers may read
+/// differently.
+priv fn repeated(rx: [u8], head: http.RequestHead, name: str) -> bool {
+    let first = try { http.header(rx, head, name)? } catch { NotFound {} => return false }
+    let from = first.off + first.len
+    let end = head.headers.off + head.headers.len
+    if from >= end { return false }
+    try {
+        let _ = http.header_in(rx, std.bytes.Span { off: from, len: end - from }, name)?
+        true
+    } catch { NotFound {} => false }
+}
+
+/// The query of a request target with its `?`, as a browser's URL parser writes it; empty if there
+/// is none. The HTTP parser refuses every other character that would have to be encoded.
+pub fn url_query(target: str) -> str {
+    let at = target.find("?") ?? return ""
+    if at + 1 == target.len() { return "" }
+    target[at..].clone().replace("'", "%27")
+}
+
+/// The path of a request target with its dot segments resolved; none if it names no valid host.
+pub fn url_path(target: str) -> Option<str> {
+    let n = target.len()
+    let b = std.bytes.of_str(target)
+    let end = std.bytes.find_byte2(b, 0, n, '?', '#')
+    let at: u64 = 0
+    let scheme = target.find("://") ?? n
+    if !target.starts_with("/") && scheme < end {
+        at = scheme + 1
+    }
+    if at + 1 < end && is_slash(b[at]) && is_slash(b[at + 1]) {
+        at += 2
+        let stop = at
+        while stop < end && !is_slash(b[stop]) { stop += 1 }
+        let _ = parse_host(target[at..stop].clone()) ?? return .None
+        at = stop
+    }
+    let out: Vec<str> = []
+    if at < end && is_slash(b[at]) { at += 1 }
+    loop {
+        let stop = at
+        while stop < end && !is_slash(b[stop]) { stop += 1 }
+        let segment = target[at..stop].clone()
+        let dots = std.text.ascii_lower_str(segment).replace("%2e", ".")
+        let final_one = stop >= end
+        if dots == ".." {
+            let _ = out.pop() ?? ""
+            if final_one { out.push("") }
+        } else if dots == "." {
+            if final_one { out.push("") }
+        } else {
+            out.push(segment)
+        }
+        if final_one { break }
+        at = stop + 1
+    }
+    let path = ""
+    for s in out { path.push("/"); path.push(s) }
+    .Some(path)
+}
+
+priv fn is_slash(c: u8) -> bool { c == '/' || c == '\\' }
+
+/// The one path segment between `before` and `after`, still encoded.
+pub fn segment(path: str, before: str, after: str) -> Option<str> {
+    if path.len() <= before.len() + after.len() || !path.starts_with(before) || !path.ends_with(after) { return .None }
+    let s = path[before.len()..path.len() - after.len()].clone()
+    if s.contains("/") { .None } else { .Some(s) }
+}
+
+/// Decodes a percent-encoded id; none if it is empty, malformed or not UTF-8.
+pub fn decode_id(raw: str) -> Option<str> {
+    let b = try { std.enc.percent_decode_bytes(std.bytes.of_str(raw))? } catch { std.Malformed { .. } => return .None }
+    if b.len() == 0 || !std.bytes.is_valid_utf8(b) { return .None }
+    .Some(std.text.from_utf8_lossy(b))
+}
+
+/// Lower-case letters, digits and `-_.`, 1 to 64 characters.
+pub fn valid_id(s: str) -> bool {
+    if s.len() == 0 || s.len() > 64 { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'
+        if !ok { return false }
+    }
+    true
+}
+
+/// The embedded file a path below `/dist/` names, with its MIME type.
+pub fn dist_file(rest: str) -> Option<(u32, str)> {
+    if rest.starts_with("/") { return .None }
+    let name = ""
+    for part in rest.split("/") {
+        if part == "" { continue }
+        if name != "" { name.push("/") }
+        name.push(part)
+    }
+    let other = "application/octet-stream"
+    match name {
+        "client.html" => .Some((HTML, "text/html")),
+        "client.css" => .Some((CSS, "text/css")),
+        "client-browser.js" => .Some((SCRIPT, "application/javascript")),
+        "ghostty-vt-small.wasm" => .Some((WASM, "application/wasm")),
+        "client-blood.js" => .Some((BLOOD_SCRIPT, "application/javascript")),
+        "blood-vt.wasm" => .Some((BLOOD_WASM, "application/wasm")),
+        "THIRD_PARTY_LICENSES" => .Some((LICENSES, other)),
+        "shell-integration/bash/webtty.bash" => .Some((BASH_MARKS, other)),
+        "shell-integration/zsh/.zshenv" => .Some((ZSH_MARKS, other)),
+        _ => .None,
+    }
+}
+
+/// What JavaScript's `parseInt(x, 10)` reads.
+pub fn parse_int(s: str) -> Option<i64> {
+    let t = s.trim()
+    let i: u64 = 0
+    let negative = t.starts_with("-")
+    if negative || t.starts_with("+") { i = 1 }
+    let from = i
+    let n: i64 = 0
+    while i < t.len() && t.byte(i) >= '0' && t.byte(i) <= '9' {
+        if n < 1000000000 { n = n * 10 + (t.byte(i) - '0').to_i64() }
+        i += 1
+    }
+    if i == from { .None } else { .Some(if negative { 0 - n } else { n }) }
+}
+
+/// A requested width or height: 0 or nothing is the default, the rest is kept in 1..`top`.
+pub fn clamp_size(x: Option<i64>, fallback: i64, top: i64) -> u64 {
+    let n = x ?? fallback
+    std.num.clamp(if n == 0 { fallback } else { n }, 1, top).to_u64()
+}
+
+test "paths are resolved as a browser does" {
+    assert (url_path("/a/./b/../c?x=/../") ?? "-") == "/a/c"
+    assert (url_path("/dist/%2e%2e/api/sessions") ?? "-") == "/api/sessions"
+    assert (url_path("/dist/../../../etc/passwd") ?? "-") == "/etc/passwd"
+    assert (url_path("//host/s/main") ?? "-") == "/s/main"
+    assert (url_path("http://host:80/s/main#x") ?? "-") == "/s/main"
+    assert (url_path("/a\\b") ?? "-") == "/a/b"
+    assert (url_path("/a/..") ?? "-") == "/" && (url_path("/") ?? "-") == "/" && (url_path("*") ?? "-") == "/*"
+    assert url_path("//[") is .None
+}
+
+test "queries are kept and encoded" {
+    assert url_query("/") == "" && url_query("/?") == ""
+    assert url_query("/?a=1&b=%20?'") == "?a=1&b=%20?%27"
+}
+
+test "ids and sizes" {
+    assert (decode_id("m%61in") ?? "-") == "main" && decode_id("%zz") is .None && decode_id("%ff") is .None
+    assert clamp_size(parse_int("80abc"), 80, 1000) == 80 && clamp_size(parse_int("x"), 24, 500) == 24
+    assert clamp_size(parse_int("-5"), 80, 1000) == 1 && clamp_size(parse_int("99999999999"), 80, 1000) == 1000
+    assert segment("/s/a/publish", "/s/", "/publish") is .Some(_) && segment("/s/a/b/publish", "/s/", "/publish") is .None
+}
+
+test "only embedded files are served" {
+    assert dist_file("client.css") is .Some(_) && dist_file("client.css/") is .Some(_)
+    assert dist_file("/etc/passwd") is .None && dist_file("") is .None && dist_file("%63lient.css") is .None
+}

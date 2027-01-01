@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { CLI_COMMAND, SERVER_COMMAND } from '../test-support/program';
 import {
   cleanupTmpHome,
   getFreePort,
@@ -13,10 +13,6 @@ import {
   waitForServerDown,
   waitForServerReady,
 } from '../test-support/server-harness';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CLI_ENTRY = path.resolve(__dirname, 'index.ts');
-const SERVER_ENTRY = path.resolve(__dirname, '../server/index.ts');
 
 const tmpHome = makeTmpHome('cli-test');
 
@@ -33,7 +29,7 @@ async function runCli(
   fs.mkdirSync(cfgDir, { recursive: true });
   fs.writeFileSync(path.join(cfgDir, 'config.json'), JSON.stringify({ port }));
 
-  const proc = Bun.spawn([process.execPath, CLI_ENTRY, ...args], {
+  const proc = Bun.spawn([...CLI_COMMAND, ...args], {
     env: { ...process.env, WEBTTY_NO_OPEN: '1', HOME: tmpHome },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -108,7 +104,7 @@ describe('cli — session management', () => {
   beforeAll(async () => {
     port = await getFreePort();
     baseUrl = `http://127.0.0.1:${port}`;
-    serverProc = spawn(process.execPath, [SERVER_ENTRY], {
+    serverProc = spawn(SERVER_COMMAND[0], SERVER_COMMAND.slice(1), {
       env: { ...process.env, PORT: String(port), HOME: tmpHome },
       stdio: 'ignore',
     });
@@ -196,7 +192,7 @@ describe('cli — no-arg, help, config', () => {
   beforeAll(async () => {
     port = await getFreePort();
     baseUrl = `http://127.0.0.1:${port}`;
-    serverProc = spawn(process.execPath, [SERVER_ENTRY], {
+    serverProc = spawn(SERVER_COMMAND[0], SERVER_COMMAND.slice(1), {
       env: { ...process.env, PORT: String(port), HOME: tmpHome },
       stdio: 'ignore',
     });
@@ -241,7 +237,7 @@ describe('cli — no-arg, help, config', () => {
       VISUAL: 'echo',
     };
     delete env.EDITOR;
-    const proc = Bun.spawn([process.execPath, CLI_ENTRY, 'config'], {
+    const proc = Bun.spawn([...CLI_COMMAND, 'config'], {
       env,
       stdout: 'pipe',
       stderr: 'pipe',
