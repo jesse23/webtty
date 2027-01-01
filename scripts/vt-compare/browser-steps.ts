@@ -21,6 +21,7 @@ export const STEPS: readonly (readonly [name: string, run: (page: Page) => unkno
   ['a git diff', (p) => p.output(recorded('gitdiff'))],
   // Up to where the recorded programs leave the other screen
   ['vim', (p) => p.output(recorded('vim').split('\x1b[?1049l')[0])],
+  ['its cursor', (p) => p.output('\x1b[?25h\x1b[2 q\x1b[5;10H')],
   ['the shell after vim', (p) => p.output(`\x1b[?1049l\x1b[!p\x1b[m\r\n${PROMPT}`)],
   ['many lines', (p) => p.output(`\x1b]133;C\x07\r\n${LINES}${PROMPT}`)],
   ['the wheel up', (p) => p.wheel(-900)],

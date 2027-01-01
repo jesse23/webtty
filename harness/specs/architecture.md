@@ -209,6 +209,7 @@ scripts/
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
+  client-bundles.ts             the two browser bundles, Blood's apart (used by build.ts) (+ test)
   build-blood-vt.ts             CLI only: builds vendor/blood from a Blood checkout, or --verify (ADR 079)
   blood-vt/                     pin.ts (sidecar, hashes)
   vt-compare/                   both engines after the same bytes: ab.ts entry (test:ab), known.ts (the accepted differences);

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LICENSE_FILES, verifiedWasm } from './blood-vt/pin';
+import { buildClientBundles } from './client-bundles';
 
 const serverResult = await Bun.build({
   entrypoints: ['./src/server/index.ts', './src/cli/index.ts'],
@@ -24,35 +25,7 @@ if (!serverResult.success) {
   process.exit(1);
 }
 
-// The page's script, and the Blood engine's code in a file of its own, which the page imports
-// only when its address asks for it (ADR 079). Two bundles and no splitting: that would move
-// what both use into a third file, for every page to load.
-const BLOOD_BUNDLE = 'client-blood.js';
-const clientResults = await Promise.all(
-  [
-    { entry: './src/client/index.ts', naming: 'client-browser.js' },
-    { entry: './src/client/vendor/blood/blood.ts', naming: BLOOD_BUNDLE },
-  ].map(({ entry, naming }) =>
-    Bun.build({
-      entrypoints: [entry],
-      outdir: './dist',
-      target: 'browser',
-      format: 'esm',
-      minify: true,
-      naming,
-      plugins: [
-        {
-          name: 'blood-in-its-own-file',
-          setup(build) {
-            build.onResolve({ filter: /^\.\/blood$/ }, ({ kind }) =>
-              kind === 'dynamic-import' ? { path: `./${BLOOD_BUNDLE}`, external: true } : undefined,
-            );
-          },
-        },
-      ],
-    }),
-  ),
-);
+const clientResults = await buildClientBundles('./dist');
 
 for (const { success, logs } of clientResults) {
   if (success) continue;
