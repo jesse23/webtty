@@ -3,8 +3,17 @@
 // beside it, so that the renderer and the rest run on either engine. Each part has a class of
 // its own in this folder.
 
-import { DirtyState, type GhosttyCell, type PlaceholderCell, type RenderStateCursor } from '../engine/cell-types';
-import { DEFAULT_SCROLLBACK_LINES, FALLBACK_BACKGROUND, FALLBACK_FOREGROUND } from '../engine/engine-defaults';
+import {
+  DirtyState,
+  type GhosttyCell,
+  type PlaceholderCell,
+  type RenderStateCursor,
+} from '../engine/cell-types';
+import {
+  DEFAULT_SCROLLBACK_LINES,
+  FALLBACK_BACKGROUND,
+  FALLBACK_FOREGROUND,
+} from '../engine/engine-defaults';
 import type {
   ColorOverrides,
   ConfigColors,
@@ -28,8 +37,8 @@ import { BloodSelection } from './blood-selection';
 
 /** Ghostty's ANSI colours, for the ones that a theme leaves unset. */
 const ANSI = [
-  0x1d1f21, 0xcc6666, 0xb5bd68, 0xf0c674, 0x81a2be, 0xb294bb, 0x8abeb7, 0xc5c8c6, 0x666666, 0xd54e53,
-  0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea,
+  0x1d1f21, 0xcc6666, 0xb5bd68, 0xf0c674, 0x81a2be, 0xb294bb, 0x8abeb7, 0xc5c8c6, 0x666666,
+  0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea,
 ];
 const CURSOR_SHAPES = { block: 0, underline: 1, bar: 2 } as const;
 
@@ -72,7 +81,10 @@ export class BloodTerminal implements GhosttyTerminal {
   // Lifecycle
 
   write(data: string | Uint8Array): void {
-    this.ctx.callWith('vtw_write', typeof data === 'string' ? new TextEncoder().encode(data) : data);
+    this.ctx.callWith(
+      'vtw_write',
+      typeof data === 'string' ? new TextEncoder().encode(data) : data,
+    );
     this.changed();
   }
 
@@ -307,7 +319,9 @@ export class BloodTerminal implements GhosttyTerminal {
     return new TextEncoder().encode(focused ? '\x1b[I' : '\x1b[O');
   }
   paste(text: string): void {
-    this.effects.reply(this.ctx.take(this.ctx.callWith('vtw_paste', new TextEncoder().encode(text))));
+    this.effects.reply(
+      this.ctx.take(this.ctx.callWith('vtw_paste', new TextEncoder().encode(text))),
+    );
   }
 
   // Replies and effects

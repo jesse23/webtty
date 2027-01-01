@@ -219,7 +219,7 @@ export class BloodScreen {
   private decode(
     row: number,
     out: GhosttyCell[],
-    base: number
+    base: number,
   ): Pick<RowRef, 'graphemes' | 'placeholders'> {
     const { ctx, info, rowBuf } = this;
     const fg0 = info[INFO.foreground];

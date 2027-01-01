@@ -25,7 +25,7 @@ export class BloodSearch {
   constructor(
     private readonly ctx: BloodContext,
     private readonly screen: BloodScreen,
-    private readonly now: () => number = () => performance.now()
+    private readonly now: () => number = () => performance.now(),
   ) {}
 
   setSearch(needle: string): void {

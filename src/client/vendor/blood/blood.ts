@@ -2,11 +2,11 @@
 // The other engine's facade (factory): `Blood` loads Blood's pkg/vt wasm and creates
 // terminals and key encoders on it, as `Ghostty` does on libghostty-vt.
 
+import type { GhosttyTerminalConfig, TerminalEngine } from '../engine/engine-types';
+import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from '../engine/read-wasm';
 import { type BloodExports, instantiateBlood } from './blood-context';
 import { BloodKeyEncoder } from './blood-key-encoder';
 import { BloodTerminal } from './blood-terminal';
-import type { GhosttyTerminalConfig, TerminalEngine } from '../engine/engine-types';
-import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from '../engine/read-wasm';
 
 /** A loaded instance of Blood's pkg/vt. */
 export class Blood implements TerminalEngine {
@@ -19,7 +19,7 @@ export class Blood implements TerminalEngine {
   /** Loads the wasm from `wasmPath`. */
   static async load(
     wasmPath: string,
-    deps: WasmLoaderDeps = DEFAULT_WASM_LOADER_DEPS
+    deps: WasmLoaderDeps = DEFAULT_WASM_LOADER_DEPS,
   ): Promise<Blood> {
     const module = await WebAssembly.compile(await readWasm(wasmPath, deps));
     return new Blood(await instantiateBlood(module));

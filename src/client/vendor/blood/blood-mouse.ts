@@ -41,7 +41,8 @@ function isReported(input: MouseInput, tracking: MouseProtocol['tracking']): boo
 function buttonCode(input: MouseInput, { tracking, format }: MouseProtocol): number {
   const { action, button, mods } = input;
   const namesReleased = format === 1006 || format === 1016;
-  let code = button === null || (action === 'release' && !namesReleased) ? NO_BUTTON : BUTTON_CODES[button];
+  let code =
+    button === null || (action === 'release' && !namesReleased) ? NO_BUTTON : BUTTON_CODES[button];
   if (tracking !== 9) {
     if (mods & Mods.SHIFT) code += 4;
     if (mods & Mods.ALT) code += 8;
@@ -65,7 +66,8 @@ export class BloodMouse {
     const g = this.geometry;
     const { tracking, format } = protocol;
     if (!g || !isReported(input, tracking)) return NOTHING;
-    const outside = input.x < 0 || input.y < 0 || input.x > g.screenWidth || input.y > g.screenHeight;
+    const outside =
+      input.x < 0 || input.y < 0 || input.x > g.screenWidth || input.y > g.screenHeight;
     if (outside && input.action !== 'release') {
       if (tracking < 1002 || !input.anyButtonPressed) return NOTHING;
     }

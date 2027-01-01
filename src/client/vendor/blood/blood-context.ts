@@ -40,7 +40,7 @@ function alloc(ex: BloodExports, size: number): number {
 export function withBytes<T>(
   ex: BloodExports,
   data: Uint8Array,
-  use: (ptr: number, len: number) => T
+  use: (ptr: number, len: number) => T,
 ): T {
   const size = Math.max(data.length, 1);
   const ptr = alloc(ex, size);
@@ -94,7 +94,7 @@ export class BloodContext {
     readonly ex: BloodExports,
     public cols: number,
     public rows: number,
-    scrollbackLines: number
+    scrollbackLines: number,
   ) {
     this.handle = ex.vtw_new(rows, cols, scrollbackLines);
     if (this.handle === 0n) throw new Error('Blood pkg/vt: no terminal');

@@ -13,8 +13,6 @@
       "!**/dist",
       "!harness/.harness-lock.json",
       "!src/client/vendor/ghostty-web",
-      "!src/client/vendor/engine",
-      "!src/client/vendor/blood/*.ts",
       "!src/client/vendor/ghostty-vt"
     ]
   },

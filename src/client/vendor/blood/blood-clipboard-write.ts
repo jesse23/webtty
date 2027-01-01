@@ -36,7 +36,7 @@ export class ClipboardWrite {
   /** `id` is the filtered id that the answers repeat. */
   constructor(
     readonly id: string,
-    readonly primary: boolean
+    readonly primary: boolean,
   ) {}
 
   /** Adds a piece of the data of `mime`. */

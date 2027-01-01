@@ -2,8 +2,8 @@
 // The Blood engine's key encoder (object): the bytes of a key from pkg/vt's encoder, with the
 // options that Ghostty's has, and Ghostty's own forms where the two differ.
 
-import { Key, KeyEncoderOption, type KeyEvent, Mods } from '../engine/key-types';
 import type { KeyEncoder } from '../engine/engine-types';
+import { Key, KeyEncoderOption, type KeyEvent, Mods } from '../engine/key-types';
 import { type BloodExports, withBytes } from './blood-context';
 import { isCharacter, isKeypad, KEY_CODES, NO_KEY } from './blood-key-codes';
 
@@ -125,14 +125,14 @@ export class BloodKeyEncoder implements KeyEncoder {
     action: number,
     mods: number,
     modes: number,
-    text: Uint8Array
+    text: Uint8Array,
   ): Uint8Array {
     const { ex, kittyFlags } = this;
     return withBytes(ex, text, (ptr, len) =>
       withBytes(ex, new Uint8Array(MAX_BYTES), (out, size) => {
         const n = ex.vtw_key(key, action, mods, modes, kittyFlags, ptr, len, out, size);
         return new Uint8Array(ex.memory.buffer, out, Math.min(n, size)).slice();
-      })
+      }),
     );
   }
 

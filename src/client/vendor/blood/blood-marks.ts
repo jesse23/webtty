@@ -19,7 +19,7 @@ interface Mark {
 export class BloodMarks {
   constructor(
     private readonly ctx: BloodContext,
-    private readonly screen: BloodScreen
+    private readonly screen: BloodScreen,
   ) {}
 
   /** The marks, oldest first. */
@@ -40,7 +40,8 @@ export class BloodMarks {
     if (last.phase !== OUTPUT) return true;
     // bash 3.2 ends its prompt with C (ADR 074): still a prompt until the line is left
     const before = marks.at(-2);
-    if (last.col === 0 || !before || before.phase === OUTPUT || before.row !== last.row) return false;
+    if (last.col === 0 || !before || before.phase === OUTPUT || before.row !== last.row)
+      return false;
     for (let row = last.row; row < this.screen.cursorRow; row++) {
       if (this.ctx.call('vtw_wrapped', row) !== 1) return false;
     }
@@ -53,7 +54,8 @@ export class BloodMarks {
     const rows = this.marks()
       .filter((mark) => mark.phase === PROMPT)
       .map((mark) => mark.row);
-    const ahead = delta < 0 ? rows.filter((row) => row < top).reverse() : rows.filter((row) => row > top);
+    const ahead =
+      delta < 0 ? rows.filter((row) => row < top).reverse() : rows.filter((row) => row > top);
     const row = ahead[Math.min(Math.abs(delta), ahead.length) - 1] ?? top;
     return Math.min(row, this.screen.scrollback);
   }
@@ -62,7 +64,7 @@ export class BloodMarks {
   outputAt(cell: ScreenCell): ScreenRange | null {
     const marks = this.marks();
     const next = marks.findIndex(
-      (mark) => mark.row > cell.row || (mark.row === cell.row && mark.col > cell.col)
+      (mark) => mark.row > cell.row || (mark.row === cell.row && mark.col > cell.col),
     );
     const mark = marks.at(next < 0 ? -1 : next - 1);
     if (next === 0 || mark?.phase !== OUTPUT) return null;

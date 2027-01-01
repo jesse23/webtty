@@ -82,8 +82,8 @@ function keyCodes(): Map<Key, number> {
     codes.set(Key.KP_0 + i, KEYPAD + i);
   }
   for (let i = 1; i <= 25; i++) codes.set(Key.F1 + i - 1, FUNCTION + i);
-  NAMED_KEYS.forEach((key, i) => codes.set(key, NAMED + i));
-  KEYPAD_KEYS.forEach((key, i) => codes.set(key, KEYPAD + 10 + i));
+  for (const [i, key] of NAMED_KEYS.entries()) codes.set(key, NAMED + i);
+  for (const [i, key] of KEYPAD_KEYS.entries()) codes.set(key, KEYPAD + 10 + i);
   return codes;
 }
 

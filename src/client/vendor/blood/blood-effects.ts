@@ -2,7 +2,11 @@
 // The Blood engine's replies and effects (object): what the output asked for, taken from the
 // wasm after each write and kept until the terminal reads it.
 
-import type { DesktopNotification, GhosttyTerminalConfig, TerminalEffects } from '../engine/engine-types';
+import type {
+  DesktopNotification,
+  GhosttyTerminalConfig,
+  TerminalEffects,
+} from '../engine/engine-types';
 import { correctModeReply, isKeyProtocolReply } from '../engine/key-protocol-reply';
 import { fromBase64 } from './blood-base64';
 import { KittyClipboard, parsePacket } from './blood-clipboard';
@@ -63,7 +67,7 @@ export class BloodEffects {
   constructor(
     private readonly ctx: BloodContext,
     private readonly config: Pick<GhosttyTerminalConfig, 'clipboardWrite' | 'desktopNotifications'>,
-    private readonly recolored: () => void
+    private readonly recolored: () => void,
   ) {}
 
   /** Takes what the wasm has gathered. */
@@ -98,7 +102,10 @@ export class BloodEffects {
         break;
       }
       case Kind.KITTY_CLIPBOARD: {
-        const outcome = this.kittyClipboard.take(parsePacket(text()), config.clipboardWrite !== false);
+        const outcome = this.kittyClipboard.take(
+          parsePacket(text()),
+          config.clipboardWrite !== false,
+        );
         if (outcome.reply) this.reply(new TextEncoder().encode(outcome.reply));
         if (outcome.text !== undefined) effects.clipboard = outcome.text;
         break;

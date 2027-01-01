@@ -29,7 +29,7 @@ export class BloodSelection {
   constructor(
     private readonly ctx: BloodContext,
     private readonly screen: BloodScreen,
-    private readonly marks: BloodMarks
+    private readonly marks: BloodMarks,
   ) {}
 
   selectWord(cell: ScreenCell): ScreenRange | null {
@@ -71,7 +71,7 @@ export class BloodSelection {
     const row = (cell: ScreenCell) => Math.max(0, Math.min(cell.row, lastRow));
     const col = (cell: ScreenCell) => Math.max(0, Math.min(cell.col, this.ctx.cols - 1));
     const text = this.ctx.takeText(
-      this.ctx.call('vtw_select_text', row(start), col(start), row(end), col(end))
+      this.ctx.call('vtw_select_text', row(start), col(start), row(end), col(end)),
     );
     return text.replace(/\n+$/, '');
   }
