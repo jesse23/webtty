@@ -5,7 +5,7 @@
 import type { IntervalTimers, IScrollbackProvider } from '../../ghostty-web/render/renderable';
 import { CanvasRenderer, type RendererOptions } from '../../ghostty-web/renderer';
 import { type DrawLog, type RasterCanvas, rasterCanvas } from './raster-canvas';
-import { loadGhostty } from './wasm';
+import { loadEngine } from './wasm';
 
 /** The test terminal's width and height. */
 export const COLS = 30;
@@ -89,7 +89,7 @@ export function scrollbackOf(term: TestTerminal): Required<IScrollbackProvider> 
 }
 
 /** A terminal of the official engine. */
-export type TestTerminal = ReturnType<Awaited<ReturnType<typeof loadGhostty>>['createTerminal']>;
+export type TestTerminal = ReturnType<Awaited<ReturnType<typeof loadEngine>>['createTerminal']>;
 
 /** The test terminal and a provider over the scrollback length it had when written. */
 export interface Written {
@@ -103,7 +103,7 @@ export interface Written {
  * and the cursor mid-screen, so a scroll moves it onto another row in view.
  */
 export async function writtenTerminal(): Promise<Written> {
-  const ghostty = await loadGhostty();
+  const ghostty = await loadEngine();
   const term = ghostty.createTerminal(COLS, ROWS, { scrollbackLines: 10000 });
   for (let i = 0; i < 40; i++) {
     term.write(

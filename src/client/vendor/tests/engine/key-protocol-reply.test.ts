@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { correctModeReply, isKeyProtocolReply } from '../../ghostty-web/engine/key-protocol-reply';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The WRITE_PTY replies the binding drops: the kitty keyboard flags (ADR 042) and the
 // modifyOtherKeys state (ADR 077).
@@ -42,7 +42,7 @@ describe('correctModeReply', () => {
 });
 
 test('the engine says no key protocol is on that webtty does not encode (ADR 077)', async () => {
-  const term = (await loadGhostty()).createTerminal(80, 24);
+  const term = (await loadEngine()).createTerminal(80, 24);
   term.write('\x1b[>4;2m\x1b[?4m\x1bP$q>4m\x1b\\\x1b[?u\x1b[?9001h\x1b[?9001$p');
   let sent = '';
   for (let reply = term.readResponse(); reply; reply = term.readResponse()) sent += reply;

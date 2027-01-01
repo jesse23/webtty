@@ -5,7 +5,7 @@
 // call is in engine/.
 
 import { CellFlags, DirtyState, type GhosttyCell, type RenderStateCursor } from './engine/cell-types';
-import type { EngineHost, GhosttyTerminalConfig, KeyEncoder } from './engine/engine-types';
+import type { EngineHost, GhosttyTerminalConfig, KeyEncoder, TerminalEngine } from './engine/engine-types';
 import { OfficialKeyEncoder } from './engine/key-encoder-binding';
 import {
   OFFICIAL_ENCODER_OPTION_NAMES,
@@ -43,6 +43,7 @@ export type {
   ScreenRange,
   SearchState,
   TerminalEffects,
+  TerminalEngine,
 } from './engine/engine-types';
 export { scanCursorBlink } from './engine/cursor-blink';
 export { isTextMime } from './engine/text-mime';
@@ -51,7 +52,7 @@ export { isTextMime } from './engine/text-mime';
  * A loaded libghostty-vt wasm instance (ADR 041, ADR 042): creates terminals and
  * key encoders.
  */
-export class Ghostty implements EngineHost {
+export class Ghostty implements EngineHost, TerminalEngine {
   /** @internal The wasm exports; only engine/ calls them. */
   readonly ex: OfficialWasmExports;
   /** @internal */

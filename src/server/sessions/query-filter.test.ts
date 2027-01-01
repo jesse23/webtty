@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { loadGhostty } from '../../client/vendor/tests/support/wasm';
+import { loadEngine } from '../../client/vendor/tests/support/wasm';
 import { dropQueries, QueryFilter } from './query-filter';
 
 const ST = '\x1b\\';
@@ -52,7 +52,7 @@ const KEPT = [
 
 describe('dropQueries', () => {
   test('drops every query the engine answers, and nothing around it', async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     for (const query of ANSWERED) {
       const term = ghostty.createTerminal(80, 24);
       term.write(query);

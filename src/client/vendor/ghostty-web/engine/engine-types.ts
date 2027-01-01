@@ -333,6 +333,15 @@ export interface GhosttyTerminal {
   readEffects(): TerminalEffects;
 }
 
+/**
+ * A loaded engine, which makes terminals and key encoders: `Ghostty` on libghostty-vt or
+ * `Blood` on Blood's pkg/vt. (webtty, ADR 079)
+ */
+export interface TerminalEngine {
+  createTerminal(cols?: number, rows?: number, config?: GhosttyTerminalConfig): GhosttyTerminal;
+  createKeyEncoder(): KeyEncoder;
+}
+
 /** Converts keyboard events into terminal escape sequences. */
 export interface KeyEncoder {
   setOption(option: KeyEncoderOption, value: boolean | number): void;

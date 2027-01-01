@@ -3,7 +3,7 @@
 // addon and disposable contracts, the event signature the emitters implement, and the
 // read-only buffer API the link providers and webtty's kitty graphics read.
 
-import type { Ghostty } from './ghostty';
+import type { TerminalEngine } from './ghostty';
 import type { RightClickBehavior } from './mouse-route';
 
 /** What `new Terminal(options)` takes; unset values get `TERMINAL_DEFAULTS`. */
@@ -41,7 +41,7 @@ export interface ITerminalOptions {
 
   // The Ghostty WASM instance, from Ghostty.load() (webtty: upstream's init() and its
   // module-level instance are removed)
-  ghostty: Ghostty;
+  ghostty: TerminalEngine;
 }
 
 /** The terminal's colours as CSS colour strings; unset ones keep the default theme's. */

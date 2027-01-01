@@ -24,11 +24,13 @@ export {
   DirtyState,
   KeyEncoderOption,
 } from './ghostty';
+export { Blood } from './blood';
 export type {
   DesktopNotification,
   GhosttyTerminal,
   KeyEncoder,
   TerminalEffects,
+  TerminalEngine,
 } from './ghostty';
 export { Key, KeyAction, Mods } from './input/key-types';
 export type { KeyEvent } from './input/key-types';

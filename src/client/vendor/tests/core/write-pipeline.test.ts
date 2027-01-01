@@ -3,7 +3,7 @@ import { ManualClock } from '../../../test-support/manual-clock';
 import type { WriteEngine, WriteHost } from '../../ghostty-web/core/host-types';
 import { WritePipeline } from '../../ghostty-web/core/write-pipeline';
 import type { TerminalEffects } from '../../ghostty-web/ghostty';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // The write pipeline: one write's fixed order against a recording engine and host
 // (ADR 061), the view kept on its text (ADR 066), the effects, the alternate screen's
@@ -193,7 +193,7 @@ describe('WritePipeline order', () => {
   });
 
   test('the sync hold sees all the output, the part a waiting clear came after too (ADR 067)', async () => {
-    const term = (await loadGhostty()).createTerminal(20, 5);
+    const term = (await loadEngine()).createTerminal(20, 5);
     const calls: string[] = [];
     const pipeline = new WritePipeline(recordingHost(calls, () => term, {}));
     pipeline.write('\x1b[3');
@@ -232,7 +232,7 @@ describe('WritePipeline order', () => {
   });
 
   test('a waiting clear goes in at ground across the two halves of a painted write', async () => {
-    const term = (await loadGhostty()).createTerminal(20, 5);
+    const term = (await loadEngine()).createTerminal(20, 5);
     const calls: string[] = [];
     const pipeline = new WritePipeline(recordingHost(calls, () => term, { paintAt: 4 }));
     pipeline.write('top\r\n\x1b[3');
@@ -272,7 +272,7 @@ describe('WritePipeline dispose', () => {
 describe('WritePipeline clear at ground', () => {
   // Ghostty's clear_screen written to the terminal (ADR 054), on a real 20x5 engine.
   async function engine() {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const term = ghostty.createTerminal(20, 5);
     const calls: string[] = [];
     const pipeline = new WritePipeline(recordingHost(calls, () => term, {}));

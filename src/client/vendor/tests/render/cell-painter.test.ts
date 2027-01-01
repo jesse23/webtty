@@ -23,7 +23,7 @@ import {
   selectionOf,
   writtenTerminal,
 } from '../support/renderer-harness';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 const theme = DEFAULT_THEME;
 
@@ -268,7 +268,7 @@ describe('cells drawn through the renderer', () => {
   test(`draws scrollback graphemes from their own row`, async () => {
     const { canvas, drawn } = recordingCanvas();
     const document = { createElement: () => canvas } as unknown as Document;
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const term = ghostty.createTerminal(30, 6, { scrollbackLines: 10000 });
     // A grapheme at a different column on every line, so a lookup on the wrong
     // row finds something else.
@@ -295,7 +295,7 @@ describe('cells drawn through the renderer', () => {
   });
 
   test(`a hovered OSC 8 link underlines and repaints only its own range`, async () => {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const term = ghostty.createTerminal(COLS, ROWS);
     // Two links, on rows 1 and 4: the engine gives every link cell the same hyperlink_id
     term.write('a\r\n\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\nb\r\nc\r\n');

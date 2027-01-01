@@ -8,24 +8,26 @@ import type {
   Ghostty,
   GhosttyTerminal,
   MouseInput,
-  OfficialTerminal,
+  TerminalEngine,
 } from '../../ghostty-web/ghostty';
 import { Mods } from '../../ghostty-web/input/key-types';
 import { bindingContext, freeContext, writeVt } from '../support/engine-harness';
 import { THEME } from '../support/terminal-text';
-import { countedGhostty, loadGhostty } from '../support/wasm';
+import { countedGhostty, loadEngine, loadGhostty } from '../support/wasm';
 
 // The wasm mouse encoder (ADR 049, ADR 061): every tracking mode and report format, the
 // modifiers, the padding and the last-cell de-dup, through OfficialTerminal and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: mouse encoder (ADR 049)', () => {

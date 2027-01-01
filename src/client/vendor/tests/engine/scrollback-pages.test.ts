@@ -1,22 +1,22 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { RenderState } from '../../ghostty-web/engine/render-state';
 import { PAGE_CACHE_SIZE, ScrollbackPages } from '../../ghostty-web/engine/scrollback-pages';
-import { Ghostty, type OfficialTerminal } from '../../ghostty-web/ghostty';
+import { Ghostty, type GhosttyTerminal, type TerminalEngine } from '../../ghostty-web/ghostty';
 import { freeContext, renderContext, writeVt } from '../support/engine-harness';
 import { lines, rowText, scrollbackText, THEME } from '../support/terminal-text';
-import { countedGhostty, instantiateWasm, loadGhostty } from '../support/wasm';
+import { countedGhostty, instantiateWasm, loadEngine } from '../support/wasm';
 
 // The scrollback page cache (ADR 043, ADR 061): rows above the active screen read a page
 // at a time, kept per generation, least recently used dropped first.
 
-let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
-  vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('scrollback pages: through the terminal', () => {

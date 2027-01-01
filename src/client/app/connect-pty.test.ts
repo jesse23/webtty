@@ -3,7 +3,7 @@ import { fakeWebSocket } from '../test-support/fake-socket';
 import { FakeTerminal } from '../test-support/fake-terminal';
 import { FakeWindow } from '../test-support/fake-window';
 import { ManualClock } from '../test-support/manual-clock';
-import { loadGhostty } from '../vendor/tests/support/wasm';
+import { loadEngine } from '../vendor/tests/support/wasm';
 import { connectPty, type PtyParts, RESET_COLORS } from './connect-pty';
 
 /** A connection on fakes whose parts and terminal log each call into one list. */
@@ -198,7 +198,7 @@ describe('connectPty', () => {
 
 describe('RESET_COLORS', () => {
   test('puts the configured colours back in the real engine (ADR 073)', async () => {
-    const term = (await loadGhostty()).createTerminal(10, 3, { bgColor: 0x1f2021 });
+    const term = (await loadEngine()).createTerminal(10, 3, { bgColor: 0x1f2021 });
     term.write('\x1b]10;#aabbcc\x07\x1b]11;#112233\x07\x1b]12;#010203\x07\x1b[?5h');
     expect(term.getColorOverrides().background).toBe(0xaabbcc);
     // The connection was lost inside a sequence

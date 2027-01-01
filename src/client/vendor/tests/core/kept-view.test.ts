@@ -7,6 +7,7 @@ import {
   type TerminalHarness,
 } from '../support/terminal-harness';
 import { scrollbackText } from '../support/terminal-text';
+import { TEST_ENGINE } from '../support/wasm';
 
 // Output keeps a scrolled-back view on its text (ADR 066), on the real engine: Ghostty's
 // viewport pin carries the view through new lines, through the whole pages Ghostty prunes
@@ -51,9 +52,10 @@ describe('a scrolled-back view during output', () => {
       lengths.push(term.getScrollbackLength());
       expect(topRow(term)).toBe(text);
     }
-    // Ghostty pruned at least once: the scrollback got shorter by much more than a line
+    // Pruned at least once: the scrollback got shorter by much more than a line, in Ghostty by a
+    // page and in Blood by 128 lines less the 100 written (ADR 079)
     const drops = lengths.slice(1).map((n, i) => lengths[i] - n);
-    expect(Math.max(...drops)).toBeGreaterThan(100);
+    expect(Math.max(...drops)).toBeGreaterThan(TEST_ENGINE === 'blood' ? 20 : 100);
   });
 
   test('whose own rows are pruned lands on the oldest line left, as in Ghostty', async () => {

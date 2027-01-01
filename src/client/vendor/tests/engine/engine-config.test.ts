@@ -8,23 +8,25 @@ import {
   SCROLLBACK_CEILING_BYTES,
   writeRgb,
 } from '../../ghostty-web/engine/engine-config';
-import type { Ghostty, GhosttyTerminal, OfficialTerminal } from '../../ghostty-web/ghostty';
+import type { Ghostty, GhosttyTerminal, TerminalEngine } from '../../ghostty-web/ghostty';
 import { bindingContext, freeContext } from '../support/engine-harness';
 import { bgRgb, FG, RED, rgb, THEME } from '../support/terminal-text';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine, loadGhostty } from '../support/wasm';
 
 // The terminal config the engine applies (ADR 042, ADR 046, ADR 061): theme colours and
 // their fallbacks, the scrollback limit in lines, and the cursor blink kept in mode 12,
 // through OfficialTerminal and directly.
 
 let vt: Ghostty;
+let engine: TerminalEngine;
 
 beforeAll(async () => {
   vt = await loadGhostty();
+  engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): OfficialTerminal {
-  return vt.createTerminal(cols, rows, config) as OfficialTerminal;
+function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+  return engine.createTerminal(cols, rows, config);
 }
 
 describe('official engine: resizes behind ConPTY (ADR 077)', () => {
@@ -129,7 +131,7 @@ describe('official engine: theme colours', () => {
 
   test('without theme colours still applies OSC 11 and DECSCNM', () => {
     for (const config of [undefined, { scrollbackLines: 1000 }]) {
-      const t = vt.createTerminal(10, 3, config) as OfficialTerminal;
+      const t = engine.createTerminal(10, 3, config);
       expect(defaults(t)).toEqual({
         cellFg: 0xcccccc,
         cellBg: 0,
@@ -151,7 +153,7 @@ describe('official engine: theme colours', () => {
 describe('official engine: scrollback in lines (ADR 046)', () => {
   /** Writes `n` numbered lines and returns how many scrollback rows the terminal kept. */
   function keep(config: object | undefined, n: number, cols = 80): number {
-    const t = vt.createTerminal(cols, 24, config) as OfficialTerminal;
+    const t = engine.createTerminal(cols, 24, config);
     let chunk = '';
     for (let i = 0; i < n; i++) {
       chunk += `line ${i}\r\n`;

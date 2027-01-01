@@ -15,7 +15,7 @@ import {
   splitPosition,
   writtenTerminal,
 } from '../support/renderer-harness';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 /** Paint settings for 8 × 15 px cells at `dpr`. */
 function settingsAt(dpr: number): PaintSettings {
@@ -265,7 +265,7 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
 
   test(`long runs are repainted in chunks on a small scratch canvas, as a full redraw`, async () => {
     const tall = 3 * REPAINT_CHUNK_ROWS + 5;
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const term = ghostty.createTerminal(COLS, tall, { scrollbackLines: 10000 });
     const provider = scrollbackOf(term);
     // Every line overflows into the rows above and below, so each chunk's edges matter

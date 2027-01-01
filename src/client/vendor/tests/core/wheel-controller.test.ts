@@ -5,7 +5,7 @@ import { MouseController } from '../../ghostty-web/core/mouse-controller';
 import { WheelController } from '../../ghostty-web/core/wheel-controller';
 import type { GhosttyTerminal } from '../../ghostty-web/ghostty';
 import { AT_ONCE, type Pace } from '../../ghostty-web/glide';
-import { loadGhostty } from '../support/wasm';
+import { loadEngine } from '../support/wasm';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that
 // tracks the mouse, encoded by Ghostty (ADR 049), and arrow keys on the alternate screen
@@ -191,7 +191,7 @@ describe('WheelController in mouse-tracking apps', () => {
   // A 10 px x 20 px CSS cell at DPR 1, the grid at (5, 5) in a container at (0, 0); the
   // ticks are encoded by a MouseController on a real engine.
   async function wheelTerm(modes: string) {
-    const ghostty = await loadGhostty();
+    const ghostty = await loadEngine();
     const wasmTerm: GhosttyTerminal = ghostty.createTerminal(40, 10);
     wasmTerm.write(modes);
     const mouse = new MouseController({
