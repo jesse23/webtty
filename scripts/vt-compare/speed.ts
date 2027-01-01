@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { Blood, Ghostty } from '../../src/client/vendor/ghostty-web';
+import { Ghostty, loadBlood } from '../../src/client/vendor/ghostty-web';
 import { madeInputs, recordedInputs } from './inputs';
 import { type Contender, compare } from './speed-run';
 
@@ -30,7 +30,7 @@ const files: [name: string, file: string][] = [
 // As a data URL: Node has no fetch for files
 const load = (name: string, file: string) => {
   const url = `data:application/wasm;base64,${fs.readFileSync(file).toString('base64')}`;
-  return name === 'ghostty' ? Ghostty.load(url) : Blood.load(url);
+  return name === 'ghostty' ? Ghostty.load(url) : loadBlood(url);
 };
 const contenders: Contender[] = [];
 for (const [name, file] of files) {

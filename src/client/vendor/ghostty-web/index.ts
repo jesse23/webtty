@@ -24,7 +24,7 @@ export {
   DirtyState,
   KeyEncoderOption,
 } from './ghostty';
-export { Blood } from './blood';
+export { loadBlood } from './load-blood';
 export type {
   DesktopNotification,
   GhosttyTerminal,

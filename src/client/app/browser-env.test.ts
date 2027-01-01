@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
-import { Blood, Ghostty, Terminal } from '../vendor/ghostty-web';
+import { Ghostty, Terminal } from '../vendor/ghostty-web';
+import { Blood } from '../vendor/ghostty-web/blood';
 import { BLOOD_WASM_PATH } from '../vendor/tests/support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 

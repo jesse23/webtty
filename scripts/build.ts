@@ -1,4 +1,4 @@
-// Builds dist/: the server and CLI bundles for Node, the minified browser bundle, the page
+// Builds dist/: the server and CLI bundles for Node, the minified browser bundles, the page
 // and stylesheet, the verified libghostty-vt and Blood wasm, the shell integration scripts and
 // THIRD_PARTY_LICENSES (entry, ADR 042, ADR 047, ADR 074, ADR 079). The output names are fixed;
 // package.json and the server serve them by name.
@@ -24,18 +24,40 @@ if (!serverResult.success) {
   process.exit(1);
 }
 
-const clientResult = await Bun.build({
-  entrypoints: ['./src/client/index.ts'],
-  outdir: './dist',
-  target: 'browser',
-  format: 'esm',
-  minify: true,
-  naming: 'client-browser.js',
-});
+// The page's script, and the Blood engine's code in a file of its own, which the page imports
+// only when its address asks for it (ADR 079). Two bundles and no splitting: that would move
+// what both use into a third file, for every page to load.
+const BLOOD_BUNDLE = 'client-blood.js';
+const clientResults = await Promise.all(
+  [
+    { entry: './src/client/index.ts', naming: 'client-browser.js' },
+    { entry: './src/client/vendor/ghostty-web/blood.ts', naming: BLOOD_BUNDLE },
+  ].map(({ entry, naming }) =>
+    Bun.build({
+      entrypoints: [entry],
+      outdir: './dist',
+      target: 'browser',
+      format: 'esm',
+      minify: true,
+      naming,
+      plugins: [
+        {
+          name: 'blood-in-its-own-file',
+          setup(build) {
+            build.onResolve({ filter: /^\.\/blood$/ }, ({ kind }) =>
+              kind === 'dynamic-import' ? { path: `./${BLOOD_BUNDLE}`, external: true } : undefined,
+            );
+          },
+        },
+      ],
+    }),
+  ),
+);
 
-if (!clientResult.success) {
+for (const { success, logs } of clientResults) {
+  if (success) continue;
   console.error('Client build failed:');
-  for (const log of clientResult.logs) console.error(log);
+  for (const log of logs) console.error(log);
   process.exit(1);
 }
 
@@ -74,12 +96,12 @@ fs.rmSync(shellIntegrationDir, { recursive: true, force: true });
 fs.cpSync(path.resolve('./src/pty/shell-integration'), shellIntegrationDir, { recursive: true });
 
 // The vendored TS has no licence headers, so nothing survives minification; the
-// MIT notices for the code in client-browser.js and the wasm ship here instead.
+// MIT notices for the code in the client bundles and the wasm ship here instead.
 const vendorDir = './src/client/vendor/ghostty-web';
 fs.writeFileSync(
   path.resolve('./dist/THIRD_PARTY_LICENSES'),
   [
-    'ghostty-web (TypeScript bundled in client-browser.js)',
+    'ghostty-web (TypeScript bundled in client-browser.js and client-blood.js)',
     'https://github.com/coder/ghostty-web',
     '',
     fs.readFileSync(path.resolve(vendorDir, 'LICENSE'), 'utf8').trim(),
@@ -110,5 +132,6 @@ fs.writeFileSync(
   ].join('\n'),
 );
 
-const totalFiles = serverResult.outputs.length + clientResult.outputs.length + 7;
+const clientFiles = clientResults.flatMap(({ outputs }) => outputs).length;
+const totalFiles = serverResult.outputs.length + clientFiles + 7;
 console.log(`✓ Build complete (${totalFiles} files)`);

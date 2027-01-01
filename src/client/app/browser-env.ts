@@ -3,10 +3,10 @@
 // happy-dom window, so the whole root runs without a browser.
 
 import {
-  Blood,
   Ghostty,
   type ITerminalOptions,
   type ListenerTarget,
+  loadBlood,
   Terminal,
   type TerminalEngine,
 } from '../vendor/ghostty-web';
@@ -57,7 +57,7 @@ export function browserEnv(win: Window & typeof globalThis = window): ClientEnv 
     clearTimeout: (id) => win.clearTimeout(id),
     requestAnimationFrame: (callback) => win.requestAnimationFrame(callback),
     cancelAnimationFrame: (id) => win.cancelAnimationFrame(id),
-    loadEngine: ({ name, url }) => (name === 'blood' ? Blood.load(url) : Ghostty.load(url)),
+    loadEngine: ({ name, url }) => (name === 'blood' ? loadBlood(url) : Ghostty.load(url)),
     createTerminal: (options) => new Terminal(options),
   };
 }

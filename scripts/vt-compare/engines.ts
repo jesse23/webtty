@@ -2,7 +2,7 @@
 // own, for the comparisons of this folder (service, ADR 079).
 
 import path from 'node:path';
-import { Blood, Ghostty, type GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import { Ghostty, type GhosttyTerminal, loadBlood } from '../../src/client/vendor/ghostty-web';
 
 const VENDOR = path.resolve(import.meta.dir, '../../src/client/vendor');
 
@@ -24,7 +24,7 @@ export const CONFIG = {
 export type MakePair = (cols: number, rows: number) => [GhosttyTerminal, GhosttyTerminal];
 
 export async function enginePair(bloodWasm = WASM.blood): Promise<MakePair> {
-  const [ghostty, blood] = await Promise.all([Ghostty.load(WASM.ghostty), Blood.load(bloodWasm)]);
+  const [ghostty, blood] = await Promise.all([Ghostty.load(WASM.ghostty), loadBlood(bloodWasm)]);
   return (cols, rows) => {
     const pair: [GhosttyTerminal, GhosttyTerminal] = [
       ghostty.createTerminal(cols, rows, CONFIG),

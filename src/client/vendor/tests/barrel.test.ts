@@ -10,7 +10,6 @@ describe('the ghostty-web barrel', () => {
   test('exports the same runtime names', () => {
     expect(Object.keys(barrel).sort()).toEqual([
       'AT_ONCE',
-      'Blood',
       'CanvasRenderer',
       'CellFlags',
       'DirtyState',
@@ -34,16 +33,17 @@ describe('the ghostty-web barrel', () => {
       'easeOutCubic',
       'linear',
       'listen',
+      'loadBlood',
       'toDisposable',
       'watchDevicePixelRatio',
     ]);
   });
 
   test.each([
-    ['the official wasm', barrel.Ghostty, WASM_PATH],
-    ["Blood's pkg/vt", barrel.Blood, BLOOD_WASM_PATH],
-  ])('loads %s from a path, as the page does, and runs a terminal', async (_, Engine, path) => {
-    const engine: barrel.TerminalEngine = await Engine.load(path);
+    ['the official wasm', (path: string) => barrel.Ghostty.load(path), WASM_PATH],
+    ["Blood's pkg/vt", barrel.loadBlood, BLOOD_WASM_PATH],
+  ])('loads %s from a path, as the page does, and runs a terminal', async (_, load, path) => {
+    const engine: barrel.TerminalEngine = await load(path);
     const term = engine.createTerminal(10, 2);
     term.write('hi\r\nthere');
     const text = (y: number) =>

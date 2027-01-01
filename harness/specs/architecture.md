@@ -55,7 +55,7 @@ src/client:
 
 ## Folder tree
 
-The tree as it is. Files marked *(entry)* keep their path because `scripts/build.ts`, `package.json` and the tests name them; `dist/` names (`client-browser.js`, `client.css`, `client.html`, `server/index.js`, `cli/index.js`, `ghostty-vt-small.wasm`, `shell-integration/`, `THIRD_PARTY_LICENSES`) never change.
+The tree as it is. Files marked *(entry)* keep their path because `scripts/build.ts`, `package.json` and the tests name them; `dist/` names (`client-browser.js`, `client-blood.js`, `blood-vt.wasm`, `client.css`, `client.html`, `server/index.js`, `cli/index.js`, `ghostty-vt-small.wasm`, `shell-integration/`, `THIRD_PARTY_LICENSES`) never change.
 
 ```
 src/
@@ -223,6 +223,7 @@ ghostty-web/
   index.ts              public barrel: the only path app code imports (adds Glide, Pace, watchDevicePixelRatio, DisposableStore, listen)
   ghostty.ts            facade: Ghostty factory class + re-exports of engine types           (≤ 300)
   blood.ts              facade: Blood factory class, the other TerminalEngine (ADR 079)
+  load-blood.ts         imports blood.ts when a page runs on it, a file of its own in the build
   terminal.ts           facade: Terminal (xterm-compatible API, emitters, OpenedParts)      (≤ 600)
   renderer.ts           facade: CanvasRenderer orchestration                                (≤ 500)
   input-handler.ts      facade: InputHandler (options object)                               (≤ 300)
@@ -239,7 +240,7 @@ ghostty-web/
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
     blood/               the second engine, on vendor/blood-vt (ADR 079): blood-terminal.ts (facade)  blood-context.ts (wasm calls)
                          blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts  blood-mouse.ts  blood-effects.ts
-                         blood-clipboard.ts  blood-key-codes.ts  blood-key-encoder.ts
+                         blood-clipboard.ts  blood-clipboard-write.ts  blood-base64.ts  blood-key-codes.ts  blood-key-encoder.ts
     engine-config.ts (EngineConfig: apply, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
