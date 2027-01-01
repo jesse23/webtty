@@ -1,4 +1,4 @@
-// Runs the same terminals, event streams and commands on the TypeScript server and the native
+// Runs the same terminals, event streams and commands on the server of webtty 2 and the native
 // one and compares what every client was sent. The shell is a small script without prompt and
 // echo, so the output is the same each time.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';

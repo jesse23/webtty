@@ -1,10 +1,11 @@
-// The native server answers HTTP requests as the TypeScript one does: the same raw requests go
-// to both, and status, headers and body have to be equal (contract test, ADR 080).
+// The native server answers HTTP requests as the one of webtty 2 does: the same raw requests go
+// to both, and status, headers and body have to be equal (contract test, ADR 080). Each has a
+// page and a version of its own, so for those it counts that the right ones are sent.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { type Reply, type Running, raw, ready, sleep, startBoth } from './servers';
+import { DIST, type Reply, type Running, raw, ready, sleep, startBoth, VERSION } from './servers';
 
 setDefaultTimeout(30000);
 
@@ -24,9 +25,22 @@ const COMPARED = [
   'last-modified',
 ];
 
-function comparable(r: Reply, home: string) {
-  const body = r.body
-    .replaceAll(home, '~')
+/** The engine, which has another name in each; `WASM` stands for it in a target. */
+const WASM = { node: 'ghostty-vt-small.wasm', native: 'blood-vt.wasm' };
+
+/** The name of the file of its page that a server answered with, or else the body itself. */
+function fileOrBody(body: string, { name }: Running): string {
+  const files = ['client.html', 'client.css', 'client-browser.js', 'THIRD_PARTY_LICENSES'];
+  const sent = [...files, WASM[name]].find(
+    (file) => fs.readFileSync(path.join(DIST[name], file), 'utf8') === body,
+  );
+  return sent ? `the file ${sent.replace(WASM[name], 'WASM')}` : body;
+}
+
+function comparable(r: Reply, server: Running) {
+  const body = fileOrBody(r.body, server)
+    .replaceAll(server.home, '~')
+    .replace(`"version":"${VERSION[server.name]}"`, '"version":"its own"')
     .replace(/"createdAt":\d+/g, '"createdAt":0')
     .replace(/"pid":\d+/g, '"pid":1')
     .replace(/"id":"[0-9a-f]{8}"/g, '"id":"random"');
@@ -112,12 +126,11 @@ const CASES: Case[] = [
   ['shell script', 'GET', '/dist/shell-integration/zsh/.zshenv'],
   ['page with a query', 'GET', '/s/main?vt=blood'],
   ['script with a query', 'GET', '/dist/client-browser.js?v=1'],
-  ['wasm', 'GET', '/dist/blood-vt.wasm'],
-  ['wasm, head', 'HEAD', '/dist/blood-vt.wasm'],
-  ['wasm, compression asked', 'GET', '/dist/blood-vt.wasm', ['Accept-Encoding: gzip, br']],
-  ['no wasm beside dist', 'GET', '/blood-vt.wasm'],
+  ['wasm', 'GET', '/dist/WASM'],
+  ['wasm, head', 'HEAD', '/dist/WASM'],
+  ['wasm, compression asked', 'GET', '/dist/WASM', ['Accept-Encoding: gzip, br']],
   ['the record of the wasm is not served', 'GET', '/dist/blood-vt.wasm.json'],
-  ['wasm in dist, trailing slash', 'GET', '/dist/blood-vt.wasm/'],
+  ['wasm in dist, trailing slash', 'GET', '/dist/WASM/'],
   ['dist, doubled slash', 'GET', '/dist/shell-integration//bash/webtty.bash'],
   ['dist, encoded name', 'GET', '/dist/%63lient.css'],
   ['dist, no name', 'GET', '/dist/'],
@@ -249,7 +262,7 @@ describe.skipIf(!ready)('native HTTP', () => {
   });
 
   const both = (chunks: (string | Buffer)[], wait?: number) =>
-    Promise.all(servers.map(async (s) => comparable(await raw(s.port, chunks, wait), s.home)));
+    Promise.all(servers.map(async (s) => comparable(await raw(s.port, chunks, wait), s)));
 
   for (const [name, method, target, headers = [], body] of CASES) {
     test(name, async () => {
@@ -257,17 +270,31 @@ describe.skipIf(!ready)('native HTTP', () => {
       if (!headers.some((h) => h.startsWith('Host:'))) lines.push('Host: localhost');
       lines.push(...headers);
       if (body !== undefined) lines.push(`Content-Length: ${Buffer.byteLength(body)}`);
-      const [node, native] = await both([`${lines.join('\r\n')}\r\n\r\n${body ?? ''}`]);
+      const request = `${lines.join('\r\n')}\r\n\r\n${body ?? ''}`;
+      const [node, native] = await Promise.all(
+        servers.map(async (s) =>
+          comparable(await raw(s.port, [request.replace('WASM', WASM[s.name])]), s),
+        ),
+      );
       expect(native).toEqual(node);
+      if (name.startsWith('wasm') && method === 'GET') expect(native.body).toBe('the file WASM');
     });
   }
 
-  test('/ keeps the query when it redirects', async () => {
+  test('only webtty 2 has its wasm beside /dist/ too', async () => {
+    const got = await Promise.all(
+      servers.map((s) => raw(s.port, [`GET /${WASM[s.name]} HTTP/1.1\r\nHost: localhost\r\n\r\n`])),
+    );
+    expect(got.map((r) => r.status)).toEqual([200, 404]);
+  });
+
+  test('/ keeps the query when it redirects, which webtty 2 drops', async () => {
     const location = async (target: string) =>
       (await both([`GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n`])).map(
         (r) => r.headers.location,
       );
     const [plain] = await location('/');
+    expect(plain).toBe('/s/main');
     for (const [target, query] of [
       ['/', ''],
       ['/?', ''],
@@ -278,7 +305,7 @@ describe.skipIf(!ready)('native HTTP', () => {
     ]) {
       const [node, native] = await location(target);
       expect([target, native]).toEqual([target, plain + query]);
-      expect([target, node]).toEqual([target, native]);
+      expect([target, node]).toEqual([target, plain]);
     }
   });
 
@@ -341,7 +368,7 @@ describe.skipIf(!ready)('native HTTP', () => {
           fs.writeFileSync(path.join(s.home, '.config/webtty/config.json'), text);
           const r = await raw(s.port, ['GET /api/config HTTP/1.1\r\nHost: localhost\r\n\r\n']);
           fs.writeFileSync(path.join(s.home, '.config/webtty/config.json'), CONFIG);
-          return comparable(r, s.home);
+          return comparable(r, s);
         }),
       );
       expect(replies[1]).toEqual(replies[0]);
@@ -384,7 +411,7 @@ describe.skipIf(!ready)('native HTTP', () => {
       pair.map(async (s) =>
         comparable(
           await raw(s.port, ['POST /api/server/stop HTTP/1.1\r\nHost: localhost\r\n\r\n']),
-          s.home,
+          s,
         ),
       ),
     );

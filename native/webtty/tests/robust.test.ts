@@ -1,6 +1,6 @@
 // What a broken or hostile client can do to the native server: malformed HTTP and WebSocket
 // frames, connections that stop half-way, more connections than files. The server must answer
-// or close, and keep serving the others. Close codes are compared with the TypeScript server.
+// or close, and keep serving the others. Close codes are compared with webtty 2.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -181,16 +181,11 @@ describe.skipIf(!ready)('bad input', () => {
     ['close with half a code', [frame(0x88, 'x')]],
     ['close with a reserved code', [frame(0x88, Buffer.from([3, 0xed]))]],
     ['close with a bad reason', [frame(0x88, Buffer.from([3, 0xe8, 0xff]))]],
-  ] as [string, Buffer[]][])(
-    'WebSocket: %s ends as on the TypeScript server',
-    async (_name, frames) => {
-      const [a, b] = await Promise.all(
-        [node, native].map((s) => wsRaw(s.port, '/ws/x/pty', frames)),
-      );
-      expect(b).toBe(a);
-      await answers();
-    },
-  );
+  ] as [string, Buffer[]][])('WebSocket: %s ends as on webtty 2', async (_name, frames) => {
+    const [a, b] = await Promise.all([node, native].map((s) => wsRaw(s.port, '/ws/x/pty', frames)));
+    expect(b).toBe(a);
+    await answers();
+  });
 
   test('a WebSocket handshake without its headers is refused', async () => {
     const whole = UPGRADE('/ws/x/pty');
