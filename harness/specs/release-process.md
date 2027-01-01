@@ -53,7 +53,7 @@ Decided in [ADR 083](../adrs/083.release-process.safe-order.md). `.github/workfl
 
 Until the last job is done, `npx webtty` gives the version before.
 
-- **The same files.** Each job compares the packages with the checksum from `ci`.
+- **The same files.** Each job compares the packages with the checksum from `ci`. It comes from the last job there, `all systems`, so without every job there is none, and nothing is published.
 - **Again after a fault.** What is there is skipped if it is the same file; if one of the five is another file, nothing is published. npm's answer does not count, only what npm then has.
 - **`plan` finishes first what is open.** If the last tag of the branch has no `webtty` on npm, the run publishes that one, with the files of its GitHub release, and nothing else. If there are packages of a version without a tag, it stops and names the run to start again.
 - **Never back.** If npm's tag is on a newer version, as when an old run is started again, nothing is published.
@@ -66,7 +66,7 @@ Until the last job is done, `npx webtty` gives the version before.
 
 ## CI (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR to `main` or `next`, and in each release. `lint` and `build` run in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. `npm packages` and `install` are described [above](#the-packages-of-version-3); they run beside `native`, not after it.
+Runs on every push to an open PR to `main` or `next`, and in each release. A draft waits for no Mac: it has no Mac jobs, packages and installs. `all systems` is green only if every job ran and succeeded. `lint` and `build` run in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. `npm packages` and `install` are described [above](#the-packages-of-version-3); they run beside `native`, not after it.
 
 ### Bun Version
 

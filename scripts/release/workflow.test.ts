@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readWorkflow } from './rehearsal/workflow';
+import { readWorkflow, type Workflow } from './rehearsal/workflow';
 
 const { on, permissions, concurrency, jobs } = readWorkflow();
 
@@ -36,4 +36,19 @@ test('no other workflow may log in to npm, and nothing that may is installed fir
     expect(jobs[name].steps?.map(({ run }) => run ?? '').join('\n')).not.toMatch(
       /install|bunx|npx/,
     );
+});
+
+test('a release goes on only if every job of ci.yml ran', () => {
+  const file = path.resolve(import.meta.dir, '../../.github/workflows/ci.yml');
+  const ci = Bun.YAML.parse(fs.readFileSync(file, 'utf8')) as Workflow & {
+    on: { workflow_call: { outputs: { checksum: { value: string } } } };
+  };
+  expect(ci.on.workflow_call.outputs.checksum.value).toContain('jobs.all-systems.outputs.checksum');
+  const last = ci.jobs['all-systems'];
+  const needed = (name: string): string[] =>
+    [ci.jobs[name].needs ?? []].flat().flatMap((other) => [other, ...needed(other)]);
+  const all = new Set(['all-systems', ...needed('all-systems')]);
+  expect([...all].sort()).toEqual(Object.keys(ci.jobs).sort());
+  expect(last.if).toBeUndefined();
+  expect(jobs.systems.if).toBe("needs.ci.outputs.checksum != ''");
 });

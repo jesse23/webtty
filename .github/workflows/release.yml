@@ -65,6 +65,8 @@ jobs:
   systems:
     name: publish the system packages
     needs: [plan, ci]
+    # A skipped job is no failure to GitHub: without the checksum not every job has run
+    if: needs.ci.outputs.checksum != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

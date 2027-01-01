@@ -41,7 +41,14 @@ export class Client {
   }
 
   async has(part: string, ms = 5000) {
-    await until(() => this.text.includes(part) || this.code !== 0, ms);
+    // Only what is new is searched each time: some tests send many megabytes
+    let from = 0;
+    const found = () => {
+      const has = this.text.includes(part, from);
+      if (!has) from = Math.max(0, this.text.length - part.length + 1);
+      return has;
+    };
+    await until(() => found() || this.code !== 0, ms);
     if (!this.text.includes(part))
       throw new Error(`no ${JSON.stringify(part)} in ${JSON.stringify(this.text.slice(-500))}`);
   }
