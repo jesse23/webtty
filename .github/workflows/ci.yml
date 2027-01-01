@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - main
+      # Where version 3 is made.
+      - next
 
 jobs:
   lint:
