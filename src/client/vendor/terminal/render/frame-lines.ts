@@ -3,7 +3,7 @@
 // frame never copies and parses the whole viewport per row, and the line and grapheme
 // lookup a canvas row shows, from the scrollback or the screen.
 
-import type { GhosttyCell } from '../../engine/cell-types';
+import type { EngineCell } from '../../engine/cell-types';
 import type { GraphemeLookup, IRenderable, IScrollbackProvider, RowContent } from './renderable';
 
 /**
@@ -15,9 +15,9 @@ export function frameLines(
   buffer: Pick<IRenderable, 'getLine' | 'getViewport'>,
   cols: number,
   rows: number
-): (y: number) => GhosttyCell[] | null {
+): (y: number) => EngineCell[] | null {
   if (!buffer.getViewport) return (y) => buffer.getLine(y);
-  let viewport: GhosttyCell[] | null = null;
+  let viewport: EngineCell[] | null = null;
   return (y) => {
     if (y < 0 || y >= rows) return null;
     viewport ??= buffer.getViewport!();
@@ -41,7 +41,7 @@ export function scrollbackGraphemes(
 /** Where a frame's rows come from: the screen and its reader, and the scrollback above it. */
 export interface RowSource {
   buffer: IRenderable;
-  getLine: (y: number) => GhosttyCell[] | null;
+  getLine: (y: number) => EngineCell[] | null;
   rows: number;
   scrollback: IScrollbackProvider | undefined;
   scrollbackLength: number;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
+import { CellFlags, type EngineCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
 import {
   CellPainter,
   cellBackground,
@@ -24,7 +24,7 @@ import { loadEngine } from '../support/wasm';
 const theme = DEFAULT_THEME;
 
 /** A cell with a red foreground and a blue background, plus `flags`. */
-function cell(flags = 0, overrides: Partial<GhosttyCell> = {}): GhosttyCell {
+function cell(flags = 0, overrides: Partial<EngineCell> = {}): EngineCell {
   return {
     codepoint: 0x41,
     fg_r: 200,
@@ -61,14 +61,14 @@ describe('cell colours', () => {
   });
 
   test("background: only the app's own default is left unfilled, not black (ADR 073)", () => {
-    const at = (c: GhosttyCell) => cellBackground(c, false, 0, theme, 0x00005a);
+    const at = (c: EngineCell) => cellBackground(c, false, 0, theme, 0x00005a);
     expect(at(cell())).toBeNull();
     expect(at(cell(0, { bg_b: 0 }))).toBe('rgb(0, 0, 0)');
     expect(at(cell(CellFlags.INVERSE))).toBe('rgb(200, 0, 0)');
   });
 
   test('background: the colour the row is already filled with is not filled again', () => {
-    const at = (c: GhosttyCell, selected = false) =>
+    const at = (c: EngineCell, selected = false) =>
       cellBackground(c, selected, 0, theme, undefined, 0x00005a);
     expect(at(cell())).toBeNull();
     expect(at(cell(0, { bg_b: 0 }))).toBeNull();
@@ -264,8 +264,8 @@ describe('cells drawn through the renderer', () => {
   test(`draws scrollback graphemes from their own row`, async () => {
     const { canvas, drawn } = recordingCanvas();
     const document = { createElement: () => canvas } as unknown as Document;
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(30, 6, { scrollbackLines: 10000 });
+    const engine = await loadEngine();
+    const term = engine.createTerminal(30, 6, { scrollbackLines: 10000 });
     // A grapheme at a different column on every line, so a lookup on the wrong
     // row finds something else.
     for (let i = 0; i < 20; i++) term.write(`${'x'.repeat(i % 7)}é ${i}\r\n`);
@@ -291,8 +291,8 @@ describe('cells drawn through the renderer', () => {
   });
 
   test(`a hovered OSC 8 link underlines and repaints only its own range`, async () => {
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(COLS, ROWS);
+    const engine = await loadEngine();
+    const term = engine.createTerminal(COLS, ROWS);
     // Two links, on rows 1 and 4: the engine gives every link cell the same hyperlink_id
     term.write('a\r\n\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\nb\r\nc\r\n');
     term.write('\x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\');

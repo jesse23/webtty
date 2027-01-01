@@ -71,7 +71,7 @@ describe('browserEnv', () => {
     const env = browserEnv(dom.window);
     const engine = await env.loadEngine(WASM_PATH);
     expect(engine).toBeInstanceOf(Blood);
-    const term = env.createTerminal({ ghostty: engine, cols: 40, rows: 10 });
+    const term = env.createTerminal({ engine, cols: 40, rows: 10 });
     expect(term).toBeInstanceOf(Terminal);
     expect([term.cols, term.rows]).toEqual([40, 10]);
     term.dispose();

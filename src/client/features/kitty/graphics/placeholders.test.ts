@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../../vendor/terminal';
+import type { EngineTerminal, TerminalEngine } from '../../../vendor/terminal';
 import { loadEngine } from '../../../vendor/tests/support/wasm';
 import { DIACRITIC_COUNT, diacriticNumber } from '../protocol/rowcolumn-diacritics';
 import {
@@ -28,7 +28,7 @@ const image = (keys: string) => apc(`f=32,s=40,v=40,${keys}`, zeros(40 * 40 * 4)
 const VIRTUAL = 'a=T,U=1,i=42,c=4,r=2,q=2';
 
 let vt: TerminalEngine;
-let engine: GhosttyTerminal;
+let engine: EngineTerminal;
 let h: GraphicsHarness;
 
 beforeAll(async () => {

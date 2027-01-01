@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { correctModeReply, isKeyProtocolReply } from '../../engine/key-protocol-reply';
 import { loadEngine } from '../support/wasm';
 
-// The WRITE_PTY replies the binding drops: the kitty keyboard flags (ADR 042) and the
+// The WRITE_PTY replies the engine drops: the kitty keyboard flags (ADR 042) and the
 // modifyOtherKeys state (ADR 077).
 
 const bytes = (s: string) => new TextEncoder().encode(s);

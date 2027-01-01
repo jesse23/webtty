@@ -69,7 +69,7 @@ export class MouseController implements Disposable {
   }
 
   /**
-   * A mouse report at a client position, encoded by Ghostty's mouse encoder in the app's
+   * A mouse report at a client position, encoded by the engine's mouse encoder in the app's
    * tracking mode and format (`mouseSurface`, `mouseReportText`), or '' when the app does
    * not get one. (webtty, ADR 049)
    */

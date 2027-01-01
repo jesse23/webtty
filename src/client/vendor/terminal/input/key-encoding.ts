@@ -43,7 +43,7 @@ export function isPrintableKey(event: KeyEventFields): boolean {
 }
 
 /**
- * The sequence for a key the official encoder does not send as xterm does, or null to
+ * The sequence for a key the engine's encoder does not send as xterm does, or null to
  * encode the key. For Shift+Enter and Shift+Escape the encoder sends Ghostty's
  * modifyOtherKeys `CSI 27;2;13~` and `CSI 27;2;27~`, which most apps do not read; xterm
  * sends CR and ESC, as upstream did. Every other key is encoded: navigation and function

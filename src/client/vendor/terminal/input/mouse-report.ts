@@ -15,7 +15,7 @@ export interface MouseTrackingConfig {
   /** Check if any mouse tracking mode is enabled */
   hasMouseTracking: () => boolean;
   /**
-   * The report for a mouse event at a client position, encoded by Ghostty's mouse
+   * The report for a mouse event at a client position, encoded by the engine's mouse
    * encoder in the app's tracking mode and format, or '' when the app does not get one.
    * (webtty: upstream encoded SGR or X10 itself, ADR 049)
    */

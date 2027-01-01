@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Blood } from '../../blood/blood';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { markedSession, rgb, rowText, scrollbackText, THEME } from '../support/terminal-text';
 import { bloodExports, loadEngine } from '../support/wasm';
 
-// The official libghostty-vt terminal (ADR 042, ADR 061) on the vendored wasm: what the
+// The engine's terminal (ADR 042, ADR 061) on the vendored wasm: what the
 // facade itself does: the cursor and modes, resize, writes, prompt jumps and memory growth.
-// Its bindings are tested beside it in engine/, through this facade and directly.
+// Its parts are tested beside it in engine/, through this facade and directly.
 
 let engine: TerminalEngine;
 
@@ -14,7 +14,7 @@ beforeAll(async () => {
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 

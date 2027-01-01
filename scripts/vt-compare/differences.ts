@@ -1,7 +1,7 @@
 // Runs the cases on both engines and returns the ones that differ (util, ADR 079).
 
 import { createHash } from 'node:crypto';
-import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 import type { MakePair } from './engines';
 import { fullState, type Mismatch, mismatches, type State, screenState } from './state';
 
@@ -15,7 +15,7 @@ export type Step = string | Uint8Array | readonly [cols: number, rows: number];
 export interface Case {
   name: string;
   input: string | readonly Step[];
-  ask?: (term: GhosttyTerminal) => unknown;
+  ask?: (term: EngineTerminal) => unknown;
   size?: readonly [cols: number, rows: number];
   /** `resizePullScrollback`; true if it is left out. */
   pull?: boolean;
@@ -53,13 +53,13 @@ export function show(answer: unknown): string {
   return JSON.stringify(answer, sorted) ?? 'undefined';
 }
 
-function take(term: GhosttyTerminal, step: Step): void {
+function take(term: EngineTerminal, step: Step): void {
   if (typeof step === 'string' || step instanceof Uint8Array) term.write(step);
   else term.resize(...step);
 }
 
 /** What a step made the terminal say: its answers, title, bell, clipboard and notifications. */
-function said(term: GhosttyTerminal): State {
+function said(term: EngineTerminal): State {
   return { answers: [show(term.readResponse())], effects: [show(term.readEffects())] };
 }
 

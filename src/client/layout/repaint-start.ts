@@ -4,7 +4,7 @@
 // break a long line at different places, so a row of one is not a row of the other. The text
 // is the same in both, so it is compared without its line breaks and spaces.
 
-import type { GhosttyCell } from '../vendor/terminal';
+import type { EngineCell } from '../vendor/terminal';
 
 /** The first cell of the screen that the repaint draws again. */
 export interface ScreenCell {
@@ -30,7 +30,7 @@ const ROWS_END = /\x1b\[(?:[\d;]*H|\?25h)/;
  * codepoint.
  */
 export function repaintStart(
-  screen: (GhosttyCell[] | null)[],
+  screen: (EngineCell[] | null)[],
   repaint: string,
   height: number,
   grapheme: (row: number, col: number) => string,
@@ -68,7 +68,7 @@ export function repaintStart(
 
 /** The text of `screen` without spaces, and the cell each of its characters is in. */
 function textOf(
-  screen: (GhosttyCell[] | null)[],
+  screen: (EngineCell[] | null)[],
   grapheme: (row: number, col: number) => string,
 ): { text: string; cells: ScreenCell[] } {
   let text = '';

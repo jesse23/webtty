@@ -159,7 +159,7 @@ export class FocusTracker implements Disposable {
     if (this.host.engine()?.getMode(FOCUS_EVENT_MODE)) this.report();
   }
 
-  /** Sends `CSI I` or `CSI O` for the current focus, encoded by Ghostty. */
+  /** Sends `CSI I` or `CSI O` for the current focus, encoded by the engine. */
   private report(): void {
     const engine = this.host.engine();
     if (this.host.disableStdin() || !engine) return;

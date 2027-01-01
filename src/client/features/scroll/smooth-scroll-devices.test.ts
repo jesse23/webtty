@@ -54,7 +54,7 @@ function kind(pace: Pace): string {
 const CELL = 10;
 
 /**
- * A terminal whose view a write moves as ghostty-web's Viewport.pin / unpin does: a view
+ * A terminal whose view a write moves as the terminal's Viewport.pin / unpin does: a view
  * scrolled back, or showing part of the row above, moves up by the lines written.
  */
 function terminal() {

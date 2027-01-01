@@ -2,11 +2,11 @@
  * Pixel-smooth scrollback scrolling (object over the terminal, ADR 040, ADR 043, ADR 045,
  * ADR 066).
  *
- * ghostty-web draws whole rows only: its viewport is a line count, and a fractional
+ * The terminal draws whole rows only: its viewport is a line count, and a fractional
  * viewportY is floored when rows are picked. A trackpad reports pixel deltas, so
  * scrolling steps a whole line at a time behind a short easing animation.
  *
- * This keeps the scroll position as fractional lines. ghostty-web renders the whole
+ * This keeps the scroll position as fractional lines. The terminal renders the whole
  * part as usual; the fraction becomes a pixel offset the renderer shows the viewport
  * at: its canvas also holds rows above and below the viewport, and shows the
  * viewport moved down by `fraction x cellHeight`, with the bottom of the row above
@@ -17,7 +17,7 @@
  * a mouse wheel notch or a TrackPoint's sparse deltas glide, trackpad deltas, which
  * arrive every frame, apply at once.
  *
- * Output keeps a scrolled view on its text: ghostty-web moves its viewport with the text
+ * Output keeps a scrolled view on its text: the terminal moves its viewport with the text
  * on each write, announcing nothing, and the glide moves by as much, keeping its fraction
  * and its motion (ADR 066).
  *
@@ -39,9 +39,9 @@ export class SmoothScroll implements Disposable {
   /** The position in lines scrolled up from the bottom, fractional between rows. */
   private readonly glide = new Glide();
   private readonly store = new DisposableStore();
-  /** Set while `apply` moves ghostty-web's viewport, whose onScroll is then our own. */
+  /** Set while `apply` moves the terminal's viewport, whose onScroll is then our own. */
   private applying = false;
-  /** ghostty-web's viewport line as the last `apply` left it. */
+  /** The terminal's viewport line as the last `apply` left it. */
   private line = 0;
 
   constructor(
@@ -49,7 +49,7 @@ export class SmoothScroll implements Disposable {
     private readonly stream: WheelStream,
     private readonly deps: SmoothScrollDeps = { window, performance },
   ) {
-    // ghostty-web moves the viewport itself on a key or a paste (to the bottom, which also
+    // The terminal moves the viewport itself on a key or a paste (to the bottom, which also
     // drops a sub-line offset), keyboard scrolling, scrollbar drags and find. Follow it
     // whenever it lands anywhere but where the glide is.
     this.store.add(
@@ -65,7 +65,7 @@ export class SmoothScroll implements Disposable {
     this.store.dispose();
   }
 
-  /** Handles a wheel event on the normal screen. Returns false to leave it to ghostty-web. */
+  /** Handles a wheel event on the normal screen. Returns false to leave it to the terminal. */
   handleWheel(e: WheelEvent): boolean {
     if (this.term.wasmTerm?.isAlternateScreen()) return false;
     const metrics = this.term.renderer?.getMetrics();
@@ -80,7 +80,7 @@ export class SmoothScroll implements Disposable {
   }
 
   /**
-   * Advances a glide. ghostty-web's render loop calls this just before it renders,
+   * Advances a glide. The terminal's render loop calls this just before it renders,
    * so the frame shows the glide's position for that frame, not the one before.
    */
   frame(now: number): void {
@@ -107,7 +107,7 @@ export class SmoothScroll implements Disposable {
   }
 
   /**
-   * Catches up with ghostty-web's view after writes, which move it with its text without
+   * Catches up with the terminal's view after writes, which move it with its text without
    * an onScroll (Viewport.unpin, ADR 066): from any write, so `onOutput`, the next frame and
    * the next wheel event all call this. The glide moves by as many lines, keeping its
    * fraction and its motion; one heading for the bottom still ends there, so a scroll down
@@ -154,7 +154,7 @@ export class SmoothScroll implements Disposable {
       metrics.height,
       this.deps.window.devicePixelRatio || 1,
     );
-    // Changes ghostty-web's viewportY synchronously. Its render loop draws the rows that
+    // Changes the terminal's viewportY synchronously. Its render loop draws the rows that
     // came into view and shows the offset on the next frame. Rounding the offset can land
     // on the next line while the position is still just below it; that is our own move,
     // not one to follow.

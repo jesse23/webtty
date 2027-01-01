@@ -1,6 +1,6 @@
 // webtty (ADR 067), not from upstream.
 // The hold on painting while the app updates the screen in a synchronized update (object):
-// DEC mode 2026, which libghostty-vt tracks and Ghostty's renderer honours. An app that
+// DEC mode 2026, which the engine tracks and the renderer honours. An app that
 // redraws the whole screen (pi on each wheel tick) sends it as one update, and the browser
 // can paint between the WebSocket messages it arrives in; holding until the update ends
 // keeps those half-drawn frames off the screen. The policy is Ghostty's (termio/Thread.zig

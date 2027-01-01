@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { bgRgb, FG, RED, rgb, THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
@@ -13,7 +13,7 @@ beforeAll(async () => {
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
@@ -75,8 +75,8 @@ describe('engine: theme colours', () => {
   });
 
   // Ghostty's render state copies the default colours only when both are set, so the
-  // binding always sets both, falling back to webtty's default 0xcccccc on black.
-  const defaults = (t: GhosttyTerminal) => {
+  // engine always sets both, falling back to webtty's default 0xcccccc on black.
+  const defaults = (t: EngineTerminal) => {
     t.write('\x1b[1;1HA');
     t.update();
     const cell = (t.getLine(0) ?? [])[0];

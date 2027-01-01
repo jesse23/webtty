@@ -1,7 +1,7 @@
 /**
  * The find bar (view, ADR 055): Ghostty's search overlay as a small DOM element at the top
  * right of the terminal. The canvas is invisible to the browser's own find, so this
- * finds with libghostty-vt's search through the terminal.
+ * finds with the engine's search through the terminal.
  *
  * It sits outside the terminal's container, so keys typed in it never reach the
  * terminal's key handling and focus in it is not the terminal's. Typing searches after

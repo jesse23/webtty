@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { rowText, THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
@@ -13,7 +13,7 @@ beforeAll(async () => {
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 

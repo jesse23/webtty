@@ -41,7 +41,7 @@ export interface ITerminalOptions {
 
   // The Ghostty WASM instance, from Ghostty.load() (webtty: upstream's init() and its
   // module-level instance are removed)
-  ghostty: TerminalEngine;
+  engine: TerminalEngine;
 }
 
 /** The terminal's colours as CSS colour strings; unset ones keep the default theme's. */

@@ -2,13 +2,13 @@
 // Find highlights and view arithmetic (util): which cells of which rows the renderer
 // paints in the search colours, and where the view goes for the selected match.
 //
-// Matches come from libghostty-vt newest to oldest (`GhosttyTerminal.searchMatches`), so
+// Matches come from the engine newest to oldest (`EngineTerminal.searchMatches`), so
 // their rows never increase along the list, and the matches over a range of rows are a
 // run of it, found by binary search: a frame costs the same with ten matches or a
 // hundred thousand.
 import type { ScreenRange } from '../engine/engine-types';
 
-/** Matches as libghostty-vt's search found them, and the selected one. */
+/** Matches as the engine's search found them, and the selected one. */
 export interface SearchHighlights {
   /** Start col, start row, end col, end row per match, in screen rows, newest first. */
   matches: Int32Array;

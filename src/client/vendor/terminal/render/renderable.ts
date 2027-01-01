@@ -4,7 +4,7 @@
 // counter and the frame's decorations. The render parts import these instead of each
 // other or the facade (ADR 061).
 
-import type { GhosttyCell } from '../../engine/cell-types';
+import type { EngineCell } from '../../engine/cell-types';
 import type { ColorOverrides } from '../../engine/engine-types';
 import type { ITheme } from '../interfaces';
 import type { HighlightSpan } from '../search';
@@ -16,12 +16,12 @@ export type CursorStyle = 'block' | 'underline' | 'bar';
 
 /** The screen buffer the renderer draws: the engine's terminal, or a test double. */
 export interface IRenderable {
-  getLine(y: number): GhosttyCell[] | null;
+  getLine(y: number): EngineCell[] | null;
   /**
    * All viewport cells, row-major, read in one call. The array may be reused by
    * the next call, so rows taken from it are only valid until then.
    */
-  getViewport?(): GhosttyCell[];
+  getViewport?(): EngineCell[];
   /**
    * The view's `viewportY` (lines scrolled up from the bottom). `render` calls it
    * first, so every render path syncs the terminal's view offset in one place.
@@ -60,7 +60,7 @@ export interface IRenderable {
 
 /** The scrollback rows above the screen, counted from the oldest; the terminal provides them. */
 export interface IScrollbackProvider {
-  getScrollbackLine(offset: number): GhosttyCell[] | null;
+  getScrollbackLine(offset: number): EngineCell[] | null;
   getScrollbackLength(): number;
   /** Full grapheme string for a scrollback cell, as getGraphemeString for screen rows. */
   getScrollbackGraphemeString?(offset: number, col: number): string;
@@ -75,7 +75,7 @@ export type GraphemeLookup = (col: number) => string;
  * scrolled. (webtty, ADR 043)
  */
 export interface RowContent {
-  line: GhosttyCell[] | null;
+  line: EngineCell[] | null;
   grapheme?: GraphemeLookup;
 }
 
@@ -126,7 +126,7 @@ export interface RowPainter {
 export interface CellTextPainter {
   paintCellText(
     ctx: CanvasRenderingContext2D,
-    cell: GhosttyCell,
+    cell: EngineCell,
     x: number,
     y: number,
     colorOverride: string | undefined,

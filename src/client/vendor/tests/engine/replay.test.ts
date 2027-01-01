@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { randomSteps } from '../support/random-output';
 import { FIXTURES_DIR, loadEngine } from '../support/wasm';
 
-// The official engine (ADR 042, ADR 047) replaying the same input two ways, cell
+// The engine (ADR 042, ADR 047) replaying the same input two ways, cell
 // for cell. A terminal that was scrolled, paged and cached while the input arrived
 // must show what a fresh terminal fed the same input shows on its first read, so
 // stale pages and lost dirty rows fail. Until ADR 047 these tests used the Coder
@@ -39,7 +39,7 @@ interface Cell {
 
 type Row = Cell[];
 
-function toRow(line: ReturnType<GhosttyTerminal['getLine']>, grapheme: (x: number) => string): Row {
+function toRow(line: ReturnType<EngineTerminal['getLine']>, grapheme: (x: number) => string): Row {
   return (line ?? []).map((c, x) => ({
     text: c.grapheme_len > 0 ? grapheme(x) : c.codepoint ? String.fromCodePoint(c.codepoint) : '',
     fg: (c.fg_r << 16) | (c.fg_g << 8) | c.fg_b,
@@ -50,7 +50,7 @@ function toRow(line: ReturnType<GhosttyTerminal['getLine']>, grapheme: (x: numbe
 }
 
 /** The active screen as the renderer reads it: one getViewport per frame. */
-function screen(t: GhosttyTerminal): { grid: Row[]; cursor: { x: number; y: number } } {
+function screen(t: EngineTerminal): { grid: Row[]; cursor: { x: number; y: number } } {
   t.update();
   const { cols, rows } = t.getDimensions();
   const cells = t.getViewport();
@@ -63,13 +63,13 @@ function screen(t: GhosttyTerminal): { grid: Row[]; cursor: { x: number; y: numb
   return { grid, cursor: { x, y } };
 }
 
-const activeRow = (t: GhosttyTerminal, y: number) =>
+const activeRow = (t: EngineTerminal, y: number) =>
   toRow(t.getLine(y), (x) => t.getGraphemeString(y, x));
-const scrollbackRow = (t: GhosttyTerminal, i: number) =>
+const scrollbackRow = (t: EngineTerminal, i: number) =>
   toRow(t.getScrollbackLine(i), (x) => t.getScrollbackGraphemeString(i, x));
 
 /** The rows a renderer shows at viewportY = k, the way renderer.ts picks them. */
-function shownRows(t: GhosttyTerminal, k: number): Row[] {
+function shownRows(t: EngineTerminal, k: number): Row[] {
   t.setViewportOffset(k);
   const sb = t.getScrollbackLength();
   const rows: Row[] = [];
@@ -115,8 +115,8 @@ function diffRows(expected: Row[], actual: Row[]): Difference[] {
  * same writes and resizes as the reference.
  */
 class Twin {
-  readonly t: GhosttyTerminal;
-  private readonly ops: ((t: GhosttyTerminal) => void)[] = [];
+  readonly t: EngineTerminal;
+  private readonly ops: ((t: EngineTerminal) => void)[] = [];
 
   constructor(
     private readonly cols: number,
@@ -137,7 +137,7 @@ class Twin {
   }
 
   /** Runs `read` on a fresh terminal fed the same input, never scrolled or read before. */
-  fresh<T>(read: (t: GhosttyTerminal) => T): T {
+  fresh<T>(read: (t: EngineTerminal) => T): T {
     const ref = vt.createTerminal(this.cols, this.rows, this.config);
     for (const op of this.ops) op(ref);
     try {

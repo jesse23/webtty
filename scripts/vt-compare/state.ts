@@ -1,7 +1,7 @@
 // Everything a terminal holds, as named parts of text lines, and where two of them differ
 // (util, ADR 079). This is what the comparison means by "the same".
 
-import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 
 /**
  * The modes that change what the terminal shows or sends. The others, such as DEC 1047 and
@@ -16,7 +16,7 @@ const ANSI_MODES = [2, 4, 20];
 /** A terminal's parts by name; each is a list of lines. */
 export type State = Record<string, string[]>;
 
-type Cells = NonNullable<ReturnType<GhosttyTerminal['getLine']>>;
+type Cells = NonNullable<ReturnType<EngineTerminal['getLine']>>;
 
 /** One row as `style"text"` runs: colours and flags of each run, its link and its text. */
 function rowText(cells: Cells, text: (x: number) => string, link: (x: number) => string | null) {
@@ -42,7 +42,7 @@ function rowText(cells: Cells, text: (x: number) => string, link: (x: number) =>
 }
 
 /** The screen and the cursor, which every step of a random run compares. */
-export function screenState(term: GhosttyTerminal): State {
+export function screenState(term: EngineTerminal): State {
   term.update();
   const { x, y, visible, style } = term.getCursor();
   return {
@@ -58,7 +58,7 @@ export function screenState(term: GhosttyTerminal): State {
 }
 
 /** What a press, a drag and a move of the mouse send now. */
-function mouseReports(term: GhosttyTerminal): string {
+function mouseReports(term: EngineTerminal): string {
   const size = { screenWidth: term.cols * 8, screenHeight: term.rows * 16 };
   const padding = { paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 };
   term.setMouseGeometry({ ...size, cellWidth: 8, cellHeight: 16, ...padding });
@@ -72,7 +72,7 @@ function mouseReports(term: GhosttyTerminal): string {
 }
 
 /** The text of the rows that jumps to earlier prompts land on, whatever their numbers are. */
-function jumps(term: GhosttyTerminal, length: number): string[] {
+function jumps(term: EngineTerminal, length: number): string[] {
   return [-1, -2, -3, -10].map((delta) => {
     const row = term.promptJumpRow(length, delta);
     if (row === null) return 'none';
@@ -82,7 +82,7 @@ function jumps(term: GhosttyTerminal, length: number): string[] {
 }
 
 /** All of it, the scrollback too. */
-export function fullState(term: GhosttyTerminal): State {
+export function fullState(term: EngineTerminal): State {
   const state = screenState(term);
   const length = term.getScrollbackLength();
   const on = (modes: number[], ansi: boolean) =>

@@ -46,7 +46,7 @@ function keydown(key: string) {
 
 describe('Terminal options', () => {
   test('fills every option it is not given with its default', () => {
-    const term = new Terminal({ ghostty: {} as never, fontSize: 20 });
+    const term = new Terminal({ engine: {} as never, fontSize: 20 });
     expect([term.options.fontSize, term.options.fontFamily, term.cols, term.rows]).toEqual([
       20,
       'monospace',
@@ -57,7 +57,7 @@ describe('Terminal options', () => {
   });
 
   test('a change before open() is kept and applied by nothing', () => {
-    const term = new Terminal({ ghostty: {} as never });
+    const term = new Terminal({ engine: {} as never });
     term.options.cursorStyle = 'bar';
     term.options.cols = 100;
     expect([term.options.cursorStyle, term.cols]).toEqual(['bar', 80]);
@@ -118,7 +118,7 @@ describe('Terminal lifecycle', () => {
     term.dispose();
     expect(() => term.open(parent)).toThrow('disposed');
     expect(() => term.write('x')).toThrow('disposed');
-    const closed = new Terminal({ ghostty: {} as never });
+    const closed = new Terminal({ engine: {} as never });
     expect(() => closed.write('x')).toThrow('must be opened');
     expect(() => closed.getMode(1)).toThrow('must be opened');
     expect(() => closed.scrollLines(1)).toThrow('Terminal not open');
@@ -129,7 +129,7 @@ describe('Terminal lifecycle', () => {
     try {
       const container = globals.element();
       const term = new Terminal({
-        ghostty: {
+        engine: {
           createTerminal: () => {
             throw new Error('no engine');
           },
@@ -181,7 +181,7 @@ describe('Terminal lifecycle', () => {
   });
 
   test('before open() the read-only API answers empty', () => {
-    const term = new Terminal({ ghostty: {} as never });
+    const term = new Terminal({ engine: {} as never });
     expect(term.getScrollbackLength()).toBe(0);
     expect(term.getScrollbackLine(0)).toBeNull();
     expect(term.getScrollbackGraphemeString(0, 0)).toBe(' ');
@@ -265,7 +265,7 @@ describe('Terminal write, resize and reset', () => {
 });
 
 describe('Terminal paste', () => {
-  // Pastes are encoded by ghostty_terminal_paste and leave through onData (ADR 049).
+  // Pastes are encoded by the engine and leave through onData (ADR 049).
   test('sends the text as Ghostty encodes it for the mode', async () => {
     const { term, sent } = await open();
     sent.length = 0;
@@ -284,7 +284,7 @@ describe('Terminal paste', () => {
 });
 
 describe('Terminal clearScreen', () => {
-  // Ghostty's clear_screen with what libghostty-vt has: the erasing is written to the
+  // Ghostty's clear_screen with what the engine has: the erasing is written to the
   // terminal, and only FF, at a prompt, goes to the app (ADR 054).
   const fill = (term: Terminal) => {
     for (let i = 0; i < 8; i++) term.write(`line${i}\r\n`);
@@ -411,7 +411,7 @@ describe('Terminal clearScreen', () => {
 });
 
 describe('Terminal find', () => {
-  // Find with libghostty-vt's search, run in the render loop (ADR 055).
+  // Find with the engine's search, run in the render loop (ADR 055).
   async function findTerm() {
     const harness = await open({ rows: 4, scrollbackLines: 1000 });
     const { term, clock } = harness;
@@ -606,7 +606,7 @@ describe('Terminal input', () => {
     expect([prevented, sent]).toEqual([false, []]);
   });
 
-  test('a press is reported, encoded by Ghostty, only while the app tracks the mouse', async () => {
+  test('a press is reported, encoded by the engine, only while the app tracks the mouse', async () => {
     const { term, sent, container } = await open();
     const press = { type: 'mousedown', button: 0, buttons: 1, clientX: 1, clientY: 1 };
     container.dispatch(press);
@@ -631,7 +631,7 @@ describe('Terminal scrolling', () => {
   });
 
   test('jumpToPrompt scrolls a prompt to the top row, up and down, and back to the bottom', async () => {
-    // Ghostty's jump_to_prompt on libghostty-vt's DELTA_PROMPT (ADR 057)
+    // Ghostty's jump_to_prompt on the engine's DELTA_PROMPT (ADR 057)
     const { term } = await open();
     // Prompts on rows 0, 7 and 14; 17 rows of scrollback
     term.write(markedSession());

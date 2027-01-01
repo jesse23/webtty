@@ -1,5 +1,5 @@
 // webtty (ADR 042, ADR 061, ADR 077), not from upstream.
-// The key protocol replies (util): the `WRITE_PTY` replies the binding drops or corrects,
+// The key protocol replies (util): the `WRITE_PTY` replies the engine drops or corrects,
 // because webtty's input handler encodes keys with none of these protocols.
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ESC starts every reply

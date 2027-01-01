@@ -3,13 +3,13 @@
 // change made after construction (xterm.js lets options change at runtime), and the
 // engine config built from the options (ADR 061).
 
-import type { GhosttyTerminalConfig } from '../../engine/engine-types';
+import type { EngineTerminalConfig } from '../../engine/engine-types';
 import type { ITerminalOptions } from '../interfaces';
 import type { RendererOptions } from '../render/renderable';
 
 /** The options a Terminal keeps: every option but the engine, defaults filled in. */
 export type TerminalOptionValues = Required<
-  Omit<ITerminalOptions, 'ghostty' | 'scrollbackLines' | 'colorScheme'>
+  Omit<ITerminalOptions, 'engine' | 'scrollbackLines' | 'colorScheme'>
 > &
   Pick<ITerminalOptions, 'scrollbackLines' | 'colorScheme'>;
 
@@ -121,7 +121,7 @@ export type EngineOptions = Pick<
 >;
 
 /** The engine's config for these options: the theme's colours, history, cursor and effects. */
-export function toEngineConfig(options: EngineOptions): GhosttyTerminalConfig {
+export function toEngineConfig(options: EngineOptions): EngineTerminalConfig {
   const theme = options.theme;
   // The 16 ANSI colours in palette order: the 8 normal, then the 8 bright
   const palette = [

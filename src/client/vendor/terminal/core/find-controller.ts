@@ -1,5 +1,5 @@
 // webtty (ADR 055, ADR 061), not from upstream.
-// Find in the scrollback (controller): the needle on libghostty-vt's search, stepped a few
+// Find in the scrollback (controller): the needle on the engine's search, stepped a few
 // milliseconds a frame by the render loop, its matches handed to the renderer, and the
 // view taken to and kept on the selected match (ADR 055). Moved out of terminal.ts (ADR 061).
 

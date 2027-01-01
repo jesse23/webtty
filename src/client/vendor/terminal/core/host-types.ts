@@ -5,7 +5,7 @@
 
 import type {
   DesktopNotification,
-  GhosttyTerminal,
+  EngineTerminal,
   SearchState,
 } from '../../engine/engine-types';
 import type { MouseEventReport } from '../input/mouse-report';
@@ -42,7 +42,7 @@ export interface SelectionCanvasSource {
  * selected text (ADR 050, ADR 057), mouse tracking (ADR 051), and the grid's size.
  */
 export type SelectionEngineSource = Pick<
-  GhosttyTerminal,
+  EngineTerminal,
   | 'getScrollbackLength'
   | 'getDimensions'
   | 'hasMouseTracking'
@@ -86,15 +86,15 @@ export interface FrameScheduler {
 export interface FocusHost {
   element(): HTMLElement | undefined;
   textarea(): HTMLTextAreaElement | undefined;
-  engine(): Pick<GhosttyTerminal, 'getMode' | 'encodeFocus'> | undefined;
+  engine(): Pick<EngineTerminal, 'getMode' | 'encodeFocus'> | undefined;
   disableStdin(): boolean;
   /** Sends bytes to the app, as onData. */
   send(data: string): void;
 }
 
-/** The engine calls a search makes: libghostty-vt's search (ADR 055). */
+/** The engine calls a search makes: the engine's search (ADR 055). */
 export type FindEngine = Pick<
-  GhosttyTerminal,
+  EngineTerminal,
   | 'setSearch'
   | 'searchStep'
   | 'searchSelect'
@@ -121,7 +121,7 @@ export interface FindHost {
 
 /** The engine calls a write makes: the VT write, the clear's checks, replies and effects. */
 export type WriteEngine = Pick<
-  GhosttyTerminal,
+  EngineTerminal,
   | 'write'
   | 'writeUntilGround'
   | 'isAlternateScreen'
@@ -219,7 +219,7 @@ export interface TimeoutScheduler {
 
 /** The engine calls the mouse makes: the row mapping, mouse tracking and the encoder (ADR 049). */
 export type MouseEngine = Pick<
-  GhosttyTerminal,
+  EngineTerminal,
   'getScrollbackLength' | 'hasMouseTracking' | 'setMouseGeometry' | 'encodeMouse'
 >;
 
@@ -275,7 +275,7 @@ export interface MouseHost {
 
 /** The engine calls wheel routing makes: mouse tracking, the screen, and DECCKM. */
 export type WheelEngine = Pick<
-  GhosttyTerminal,
+  EngineTerminal,
   'hasMouseTracking' | 'isAlternateScreen' | 'getMode'
 >;
 

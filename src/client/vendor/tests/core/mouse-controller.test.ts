@@ -198,8 +198,8 @@ describe('MouseController link hover', () => {
   // The engine's hyperlink_id is a 1-bit "has a link" flag, so every OSC 8 cell carries
   // the same value: the hover is the hovered link's range, never an id.
   test('hovering an OSC 8 link gives the renderer that link range only', async () => {
-    const ghostty = await loadEngine();
-    const wasmTerm = ghostty.createTerminal(30, 4);
+    const loaded = await loadEngine();
+    const wasmTerm = loaded.createTerminal(30, 4);
     wasmTerm.write('\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\n');
     wasmTerm.write('xx \x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\');
     const term = { buffer: new BufferNamespace({ wasmTerm }), wasmTerm };
@@ -251,8 +251,8 @@ describe('MouseController link clicks', () => {
 
 describe('MouseController encode', () => {
   test('encodes at the pointer cell in the app mode, and is empty before open()', async () => {
-    const ghostty = await loadEngine();
-    const wasmTerm = ghostty.createTerminal(30, 4);
+    const loaded = await loadEngine();
+    const wasmTerm = loaded.createTerminal(30, 4);
     wasmTerm.write('\x1b[?1000h\x1b[?1006h');
     const report = {
       action: 'press',
@@ -272,8 +272,8 @@ describe('MouseController right-click', () => {
   // Every contextmenu goes through one handler: the app's right button cancels the menu,
   // and otherwise rightClickBehavior decides (ADR 051).
   async function setup(rightClickBehavior: RightClickBehavior) {
-    const ghostty = await loadEngine();
-    const wasmTerm = ghostty.createTerminal(20, 2);
+    const loaded = await loadEngine();
+    const wasmTerm = loaded.createTerminal(20, 2);
     wasmTerm.write('hello');
     const calls: string[] = [];
     let selection = '';

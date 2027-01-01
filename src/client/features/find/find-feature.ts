@@ -1,4 +1,4 @@
-// Find in the scrollback with libghostty-vt's search (feature, ADR 055, ADR 060): the find
+// Find in the scrollback with the engine's search (feature, ADR 055, ADR 060): the find
 // bar, appended to the body outside the terminal's container so its keys are its own, and
 // fed the terminal's match count. Closing it ends the search and refocuses the terminal.
 

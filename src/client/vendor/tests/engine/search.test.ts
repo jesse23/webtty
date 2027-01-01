@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
@@ -12,13 +12,13 @@ beforeAll(async () => {
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
 describe('engine: search (ADR 055)', () => {
   /** Runs the search to completion and returns its matches as [col, row, col, row] tuples. */
-  function run(t: GhosttyTerminal): number[][] {
+  function run(t: EngineTerminal): number[][] {
     while (t.searchStep(50)) {}
     const m = t.searchMatches();
     return Array.from({ length: m.length / 4 }, (_, i) => Array.from(m.slice(i * 4, i * 4 + 4)));

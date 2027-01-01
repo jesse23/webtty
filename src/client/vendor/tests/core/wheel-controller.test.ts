@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import type { WheelEngine, WheelHost } from '../../terminal/core/host-types';
 import { MouseController } from '../../terminal/core/mouse-controller';
 import { WheelController } from '../../terminal/core/wheel-controller';
@@ -8,7 +8,7 @@ import { AT_ONCE, type Pace } from '../../terminal/glide';
 import { loadEngine } from '../support/wasm';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that
-// tracks the mouse, encoded by Ghostty (ADR 049), and arrow keys on the alternate screen
+// tracks the mouse, encoded by the engine (ADR 049), and arrow keys on the alternate screen
 // (ADR 045), with a recording pacer and container.
 
 interface Options {
@@ -191,8 +191,8 @@ describe('WheelController in mouse-tracking apps', () => {
   // A 10 px x 20 px CSS cell at DPR 1, the grid at (5, 5) in a container at (0, 0); the
   // ticks are encoded by a MouseController on a real engine.
   async function wheelTerm(modes: string) {
-    const ghostty = await loadEngine();
-    const wasmTerm: GhosttyTerminal = ghostty.createTerminal(40, 10);
+    const loaded = await loadEngine();
+    const wasmTerm: EngineTerminal = loaded.createTerminal(40, 10);
     wasmTerm.write(modes);
     const mouse = new MouseController({
       element: () =>

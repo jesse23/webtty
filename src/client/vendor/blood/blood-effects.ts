@@ -4,7 +4,7 @@
 
 import type {
   DesktopNotification,
-  GhosttyTerminalConfig,
+  EngineTerminalConfig,
   TerminalEffects,
 } from '../engine/engine-types';
 import { correctModeReply, isKeyProtocolReply } from '../engine/key-protocol-reply';
@@ -66,7 +66,7 @@ export class BloodEffects {
 
   constructor(
     private readonly ctx: BloodContext,
-    private readonly config: Pick<GhosttyTerminalConfig, 'clipboardWrite' | 'desktopNotifications'>,
+    private readonly config: Pick<EngineTerminalConfig, 'clipboardWrite' | 'desktopNotifications'>,
     private readonly recolored: () => void,
   ) {}
 

@@ -1,6 +1,6 @@
 // webtty (ADR 017, ADR 040, ADR 045), not from upstream.
 // Wheel input for apps that scroll themselves (util and object): what a wheel event sends
-// when the app tracks the mouse (scroll ticks, each encoded by Ghostty's mouse encoder as a
+// when the app tracks the mouse (scroll ticks, each encoded by the engine's mouse encoder as a
 // press of button 4 or 5, ADR 049) or is on the alternate screen without mouse tracking
 // (arrow keys), and the `TickPacer` that spreads it over time. The terminal's
 // `WheelController` routes events here.

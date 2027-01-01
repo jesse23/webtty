@@ -1,7 +1,7 @@
 // What the wrapper does in the place of pkg/vt (ADR 079): each as Ghostty does it, and the
 // same wherever the output is cut.
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
 import { loadEngine } from '../support/wasm';
 
@@ -9,7 +9,7 @@ const b64 = (text: string) => Buffer.from(text).toString('base64');
 const copy = (text: string, end = '\x07') => `\x1b]52;c;${text}${end}`;
 const long = b64('0123456789'.repeat(6000));
 
-function rows(term: GhosttyTerminal): string[] {
+function rows(term: EngineTerminal): string[] {
   return term
     .getViewport()
     .reduce<string[]>((all, cell, i) => {
@@ -21,7 +21,7 @@ function rows(term: GhosttyTerminal): string[] {
 }
 
 /** Everything that `outputs` made the terminal say and show, one write for each of them. */
-const said = (outputs: readonly string[]) => (term: GhosttyTerminal) => {
+const said = (outputs: readonly string[]) => (term: EngineTerminal) => {
   term.setCellPixelSize(10, 20);
   const effects = outputs.map((output) => {
     term.write(output);
@@ -89,7 +89,7 @@ describe('the cursor that a program sets', () => {
   const looks = SCREENS.flatMap((screen) => SEQUENCES.map((set) => `\x1b[3 q${screen}${set}`));
   test.each(looks.map((look) => [JSON.stringify(look), look]))('%s', async (_, look) => {
     const config = { cursorStyle: 'bar', cursorBlink: true } as const;
-    const look2 = (term: GhosttyTerminal) => {
+    const look2 = (term: EngineTerminal) => {
       for (const byte of look) term.write(byte);
       const { style, blinking } = term.getCursor();
       return { style, blinking };
@@ -102,7 +102,7 @@ describe('the cursor that a program sets', () => {
 test.each(['\x1b[3 q\x1b[0 q', '\x1b[2 q\x1b[!p', '\x1b[2 q', '\x1b[1 q', '\x1bc'])(
   'the report of mode 12 says how the cursor looks now: %j',
   async (set) => {
-    const ask = (term: GhosttyTerminal) => {
+    const ask = (term: EngineTerminal) => {
       term.write(`${set}\x1b[?12$p`);
       return term.readResponse();
     };

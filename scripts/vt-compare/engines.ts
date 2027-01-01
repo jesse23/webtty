@@ -3,7 +3,7 @@
 
 import path from 'node:path';
 import { Blood } from '../../src/client/vendor/blood/blood';
-import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 import { loadGhostty } from '../../src/client/vendor/tests/support/ghostty';
 
 const VENDOR = path.resolve(import.meta.dir, '../../src/client/vendor');
@@ -24,13 +24,13 @@ export type MakePair = (
   cols: number,
   rows: number,
   pull?: boolean,
-) => [GhosttyTerminal, GhosttyTerminal];
+) => [EngineTerminal, EngineTerminal];
 
 export async function enginePair(bloodWasm = BLOOD_WASM): Promise<MakePair> {
   const [ghostty, blood] = await Promise.all([loadGhostty(), Blood.load(bloodWasm)]);
   return (cols, rows, resizePullScrollback = true) => {
     const config = { ...CONFIG, resizePullScrollback };
-    const pair: [GhosttyTerminal, GhosttyTerminal] = [
+    const pair: [EngineTerminal, EngineTerminal] = [
       ghostty.createTerminal(cols, rows, config),
       blood.createTerminal(cols, rows, config),
     ];
@@ -43,7 +43,7 @@ export async function enginePair(bloodWasm = BLOOD_WASM): Promise<MakePair> {
 }
 
 /** Everything a terminal holds as text, its scrollback first, without blank ends. */
-export function allText(term: GhosttyTerminal): string {
+export function allText(term: EngineTerminal): string {
   const history = term.getScrollbackLength();
   const row = (y: number) =>
     Array.from({ length: term.cols }, (_, x) =>

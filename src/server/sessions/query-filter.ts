@@ -2,7 +2,7 @@
 // a tab that must not answer them: another one does, or did when the output was live.
 
 /**
- * A whole query libghostty-vt answers (a test runs them through it), or one it may answer
+ * A whole query the engine answers (a test runs them through it), or one it may answer
  * later. An OSC that also sets something is not matched: dropping it would lose the setting.
  * One right after a lone ESC is kept, as that ESC would then join the text that follows.
  */

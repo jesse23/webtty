@@ -71,7 +71,7 @@ describe('Composer', () => {
     expect([s.color, s.background]).toEqual(['#111111', '#eeeeee']);
   });
 
-  test("without theme colours it uses ghostty-web's defaults", () => {
+  test("without theme colours it uses the terminal's defaults", () => {
     const { overlay, fire } = setup();
     fire('compositionupdate', 'a');
     expect([overlay.style.color, overlay.style.background]).toEqual(['#d4d4d4', '#1e1e1e']);

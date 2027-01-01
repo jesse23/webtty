@@ -6,13 +6,13 @@ import { FIND_READ_BACKOFF } from '../../terminal/core/terminal-constants';
 import type { SearchHighlights } from '../../terminal/search';
 import { loadEngine } from '../support/wasm';
 
-// Find on libghostty-vt's search, stepped frame by frame as the render loop does (ADR 055):
+// Find on the engine's search, stepped frame by frame as the render loop does (ADR 055):
 // the count, the highlights, the view taken to a match and kept on it, and the read backoff.
 
 /** A FindController on a real 20x4 engine; the host records what it is handed. */
 async function finder() {
-  const ghostty = await loadEngine();
-  const engine = ghostty.createTerminal(20, 4, { scrollbackLines: 1000 });
+  const loaded = await loadEngine();
+  const engine = loaded.createTerminal(20, 4, { scrollbackLines: 1000 });
   const highlights: (SearchHighlights | null)[] = [];
   const states: SearchState[] = [];
   const view = { y: 0 };

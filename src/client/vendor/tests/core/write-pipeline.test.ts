@@ -272,8 +272,8 @@ describe('WritePipeline dispose', () => {
 describe('WritePipeline clear at ground', () => {
   // Ghostty's clear_screen written to the terminal (ADR 054), on a real 20x5 engine.
   async function engine() {
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(20, 5);
+    const loaded = await loadEngine();
+    const term = loaded.createTerminal(20, 5);
     const calls: string[] = [];
     const pipeline = new WritePipeline(recordingHost(calls, () => term, {}));
     const sent = () => calls.filter((c) => c.startsWith('send'));

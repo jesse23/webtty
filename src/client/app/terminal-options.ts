@@ -9,10 +9,10 @@ import type { ThemeSource } from './client-theme';
 export function toTerminalOptions(
   config: ClientConfig,
   theme: Pick<ThemeSource, 'terminal' | 'scheme'>,
-  ghostty: TerminalEngine,
+  engine: TerminalEngine,
 ): ITerminalOptions {
   return {
-    ghostty,
+    engine,
     cols: config.cols,
     rows: config.rows,
     cursorStyle: config.cursorStyle,

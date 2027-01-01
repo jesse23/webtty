@@ -3,13 +3,13 @@
 // screens, their lines and cells, over the engine of an IBufferSource. The link providers
 // read links through it, e.g. `term.buffer.active.getLine(y)?.getCell(x)` (ADR 061).
 
-import type { GhosttyCell } from '../engine/cell-types';
-import type { GhosttyTerminal } from '../engine/engine-types';
+import type { EngineCell } from '../engine/cell-types';
+import type { EngineTerminal } from '../engine/engine-types';
 import type { IBuffer, IBufferCell, IBufferLine, IBufferNamespace } from './interfaces';
 
 /** The engine calls the buffer API reads: the screen in use, the cursor and the lines. */
 export type BufferEngine = Pick<
-  GhosttyTerminal,
+  EngineTerminal,
   | 'cols'
   | 'rows'
   | 'isAlternateScreen'
@@ -120,7 +120,7 @@ export class Buffer implements IBuffer {
 
     // Determine if accessing scrollback or visible screen
     const scrollbackLength = wasmTerm.getScrollbackLength();
-    let cells: GhosttyCell[] | null;
+    let cells: EngineCell[] | null;
 
     if (this.bufferType === 'normal' && y < scrollbackLength) {
       // Accessing scrollback
@@ -150,10 +150,10 @@ export class Buffer implements IBuffer {
  * A single line in the buffer
  */
 export class BufferLine implements IBufferLine {
-  private cells: GhosttyCell[];
+  private cells: EngineCell[];
   private _length: number;
 
-  constructor(cells: GhosttyCell[], length: number) {
+  constructor(cells: EngineCell[], length: number) {
     this.cells = cells;
     this._length = length;
   }
@@ -195,10 +195,10 @@ export class BufferLine implements IBufferLine {
  * A single cell in the buffer
  */
 export class BufferCell implements IBufferCell {
-  private cell: GhosttyCell;
+  private cell: EngineCell;
   private x: number;
 
-  constructor(cell: GhosttyCell, x: number) {
+  constructor(cell: EngineCell, x: number) {
     this.cell = cell;
     this.x = x;
   }

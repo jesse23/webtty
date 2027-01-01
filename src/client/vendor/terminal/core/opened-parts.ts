@@ -4,7 +4,7 @@
 // their teardown, which also takes down a set left partial by a failed open() (ADR 061,
 // ADR 065).
 
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import type { Disposable } from '../lifecycle/disposable-store';
 import type { SearchHighlights } from '../search';
 import type { LinkSource, MenuSelection, MouseRenderer } from './host-types';
@@ -51,7 +51,7 @@ export interface OpenedParts<
   /** The listeners of the DOM setup (core/dom-setup.ts) on the container and canvas (ADR 065). */
   readonly domListeners: Disposable;
   /** reset() replaces it with a new engine. */
-  engine: GhosttyTerminal;
+  engine: EngineTerminal;
   readonly canvas: HTMLCanvasElement;
   readonly textarea: HTMLTextAreaElement;
   readonly renderer: R;
@@ -68,7 +68,7 @@ export type DisposableParts = {
   [K in keyof OpenedParts]?: K extends 'element' | 'canvas' | 'textarea'
     ? Node
     : K extends 'engine'
-      ? Pick<GhosttyTerminal, 'free'>
+      ? Pick<EngineTerminal, 'free'>
       : { dispose(): void };
 };
 

@@ -14,7 +14,7 @@ import { loadEngine } from '../support/wasm';
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,
 // beforeinput and mouse events send through it.
 
-let ghostty: TerminalEngine;
+let engine: TerminalEngine;
 let dom: DomWindow;
 let container: HTMLElement;
 let textarea: HTMLTextAreaElement;
@@ -22,7 +22,7 @@ let sent: string[];
 let reports: boolean[];
 
 beforeAll(async () => {
-  ghostty = await loadEngine();
+  engine = await loadEngine();
 });
 
 beforeEach(() => {
@@ -43,7 +43,7 @@ function handler(
 ): InputHandler {
   const { appCursor, ...rest } = options;
   return new InputHandler({
-    ghostty,
+    engine,
     container,
     onData: (data, mouseReport) => {
       sent.push(data);
@@ -133,7 +133,7 @@ describe('InputHandler set-up and teardown', () => {
 
   test('without an input element there is no beforeinput listener', () => {
     const spy = spyOn(container, 'addEventListener');
-    new InputHandler({ ghostty, container, onData: (data) => sent.push(data) }).dispose();
+    new InputHandler({ engine, container, onData: (data) => sent.push(data) }).dispose();
     expect(spy.mock.calls.map(([type]) => type)).not.toContain('beforeinput');
   });
 });
@@ -222,7 +222,7 @@ describe('InputHandler key encoder', () => {
   test('the key encoder comes from the injected factory', () => {
     const events: KeyEvent[] = [];
     handler({
-      ghostty: {
+      engine: {
         createKeyEncoder: () => ({
           setOption: () => {},
           encode: (event) => {

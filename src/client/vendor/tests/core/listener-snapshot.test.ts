@@ -105,7 +105,7 @@ describe('Terminal listener snapshot', () => {
   /** Opens a terminal as webtty does: copy on select, a blinking cursor, OSC 52 and OSC 9 reports on. */
   async function openTerminal(): Promise<Terminal> {
     const term = new Terminal({
-      ghostty: await loadEngine(),
+      engine: await loadEngine(),
       cols: 80,
       rows: 24,
       cursorBlink: true,

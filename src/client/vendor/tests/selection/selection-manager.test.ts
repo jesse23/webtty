@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { atCell, fire, selectionFixture } from '../support/selection-fixture';
 import { loadEngine } from '../support/wasm';
 
@@ -7,11 +7,11 @@ import { loadEngine } from '../support/wasm';
 // gestures' absolute rows across scrolling and output, the context menu and dispose.
 
 describe('SelectionManager copy on select', () => {
-  let wasmTerm: GhosttyTerminal;
+  let wasmTerm: EngineTerminal;
 
   beforeEach(async () => {
-    const ghostty = await loadEngine();
-    wasmTerm = ghostty.createTerminal(20, 4);
+    const engine = await loadEngine();
+    wasmTerm = engine.createTerminal(20, 4);
     wasmTerm.write('hello world\r\nsecond line');
   });
 
@@ -148,8 +148,8 @@ describe('SelectionManager copy on select', () => {
 
 describe('SelectionManager dispose', () => {
   test('removes every listener it added, stops the auto-scroll, and runs once (ADR 065)', async () => {
-    const ghostty = await loadEngine();
-    const t = ghostty.createTerminal(10, 2);
+    const engine = await loadEngine();
+    const t = engine.createTerminal(10, 2);
     const f = selectionFixture(t);
     fire(f.canvas, 'mousedown', { button: 0, offsetX: 1, offsetY: 4 });
     fire(f.doc, 'mousemove', { clientX: 40, clientY: 100 });
@@ -172,15 +172,15 @@ describe('SelectionManager dispose', () => {
 });
 
 describe("The selected text of wide characters (Ghostty's selectionText)", () => {
-  let ghostty: TerminalEngine;
+  let engine: TerminalEngine;
 
   beforeEach(async () => {
-    ghostty = await loadEngine();
+    engine = await loadEngine();
   });
 
   /** The text a selection from (startCol, startRow) to (endCol, endRow) copies; rows are absolute. */
   function selected(
-    wasmTerm: GhosttyTerminal,
+    wasmTerm: EngineTerminal,
     start: [number, number],
     end: [number, number],
   ): string {
@@ -190,7 +190,7 @@ describe("The selected text of wide characters (Ghostty's selectionText)", () =>
 
   // Emoji with a skin tone, with VS16 (U+2764 U+FE0F) and a ZWJ family, and combining marks
   test('copies no space for the spacer after a CJK character or an emoji', () => {
-    const t = ghostty.createTerminal(30, 4);
+    const t = engine.createTerminal(30, 4);
     t.write(
       '中文字 ok\r\n\u{1f44d}\u{1f3fd} \u2764\ufe0f \u{1f468}\u200d\u{1f469}\u200d\u{1f467} x\r\ne\u0301 a\u20dd',
     );
@@ -205,7 +205,7 @@ describe("The selected text of wide characters (Ghostty's selectionText)", () =>
   test('copies no space for a spacer at the last column, and joins the soft wrap', () => {
     // A wide character that does not fit wraps, leaving a spacer at the last column.
     // Ghostty joins soft-wrapped rows without a newline (ADR 050).
-    const wrapped = ghostty.createTerminal(5, 4);
+    const wrapped = engine.createTerminal(5, 4);
     wrapped.write('abcd中ef');
     expect(selected(wrapped, [0, 0], [4, 1])).toBe('abcd中ef');
     expect(selected(wrapped, [2, 0], [3, 0])).toBe('cd');
@@ -213,14 +213,14 @@ describe("The selected text of wide characters (Ghostty's selectionText)", () =>
     expect(selected(wrapped, [2, 0], [4, 0])).toBe('cd中');
     wrapped.free();
     // A wide character ending at the last column
-    const fits = ghostty.createTerminal(6, 4);
+    const fits = engine.createTerminal(6, 4);
     fits.write('abcd中ef');
     expect(selected(fits, [3, 0], [1, 1])).toBe('d中ef');
     fits.free();
   });
 
   test('copies scrollback rows without spacers', () => {
-    const t = ghostty.createTerminal(10, 2);
+    const t = engine.createTerminal(10, 2);
     t.write('中文 1\r\n日本語 2\r\nlast\r\nrow');
     expect(t.getScrollbackLength()).toBe(2);
     expect(selected(t, [0, 0], [9, 3])).toBe('中文 1\n日本語 2\nlast\nrow');
@@ -231,17 +231,17 @@ describe("The selected text of wide characters (Ghostty's selectionText)", () =>
 // Behaviour the selection keeps on any engine API: mouse gestures over rows, absolute
 // rows across scrolling and output, and the word and line a click picks.
 describe('SelectionManager gestures', () => {
-  let ghostty: TerminalEngine;
+  let engine: TerminalEngine;
 
   beforeEach(async () => {
-    ghostty = await loadEngine();
+    engine = await loadEngine();
   });
 
   /**
    * A manager over `wasmTerm` with 8x16 cells, scrolled up `viewportY()` lines. copyOnSelect
    * is off, so the selection a gesture makes stays to be read (on, it is copied and cleared).
    */
-  function manager(wasmTerm: GhosttyTerminal, viewportY: () => number = () => 0) {
+  function manager(wasmTerm: EngineTerminal, viewportY: () => number = () => 0) {
     return selectionFixture(wasmTerm, { viewportY });
   }
 
@@ -258,7 +258,7 @@ describe('SelectionManager gestures', () => {
     fire(f.canvas, 'click', { detail, ...atCell(col, row) });
 
   test('a drag backwards selects the same text as forwards', () => {
-    const t = ghostty.createTerminal(20, 4);
+    const t = engine.createTerminal(20, 4);
     t.write('hello world\r\nsecond line');
     const f = manager(t);
     drag(f, 5, 1, 6, 0);
@@ -268,7 +268,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a drag while scrolled selects scrollback rows, which stay selected at the bottom', () => {
-    const t = ghostty.createTerminal(10, 2);
+    const t = engine.createTerminal(10, 2);
     t.write('one\r\ntwo\r\nthree\r\nfour');
     let viewportY = 2;
     const f = manager(t, () => viewportY);
@@ -281,7 +281,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a selection keeps its text while output arrives and scrolls it into history', () => {
-    const t = ghostty.createTerminal(10, 3);
+    const t = engine.createTerminal(10, 3);
     t.write('keep me\r\n');
     const f = manager(t);
     drag(f, 0, 0, 6, 0);
@@ -293,7 +293,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a double click selects a word with path and address characters', () => {
-    const t = ghostty.createTerminal(70, 2);
+    const t = engine.createTerminal(70, 2);
     t.write('ls /usr/local/bin/foo.txt a@b.c x+y ~/q "quoted" (paren) $HOME');
     const f = manager(t);
     const word = (col: number) => {
@@ -311,7 +311,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a double click on an empty cell selects nothing', () => {
-    const t = ghostty.createTerminal(20, 2);
+    const t = engine.createTerminal(20, 2);
     t.write('word');
     const f = manager(t);
     click(f, 2, 15, 0);
@@ -321,7 +321,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a triple click selects the line without trailing spaces; an empty line selects nothing', () => {
-    const t = ghostty.createTerminal(20, 3);
+    const t = engine.createTerminal(20, 3);
     t.write('one two   \r\n\r\nthree');
     const f = manager(t);
     click(f, 3, 15, 1);
@@ -334,7 +334,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a triple click in scrollback selects that line', () => {
-    const t = ghostty.createTerminal(10, 2);
+    const t = engine.createTerminal(10, 2);
     t.write('first\r\nsecond\r\nthird');
     const f = manager(t, () => 1);
     click(f, 3, 2, 0);
@@ -343,7 +343,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a triple click with Ctrl or Cmd selects the command output; nothing outside it', () => {
-    const t = ghostty.createTerminal(20, 6);
+    const t = engine.createTerminal(20, 6);
     t.write('\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07a.txt\r\nb.txt\r\n');
     t.write('\x1b]133;D;0\x07\x1b]133;A\x07$ ');
     const f = manager(t);
@@ -365,7 +365,7 @@ describe('SelectionManager gestures', () => {
   // Ghostty's selection rules (ADR 050)
 
   test('a selection across a soft wrap copies one line; a hard newline stays', () => {
-    const t = ghostty.createTerminal(10, 4);
+    const t = engine.createTerminal(10, 4);
     t.write('0123456789abcdef\r\nnext');
     const f = manager(t);
     drag(f, 0, 0, 3, 2);
@@ -374,7 +374,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a double click selects a word that wraps onto the next row', () => {
-    const t = ghostty.createTerminal(10, 3);
+    const t = engine.createTerminal(10, 3);
     t.write('cd /usr/local/bin');
     const f = manager(t);
     click(f, 2, 1, 1);
@@ -384,7 +384,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test("a double click selects a URL query and non-ASCII words by Ghostty's word characters", () => {
-    const t = ghostty.createTerminal(40, 2);
+    const t = engine.createTerminal(40, 2);
     t.write('see //x.io/a?b=c&d#e or café 中文字');
     const f = manager(t);
     click(f, 2, 8, 0);
@@ -397,7 +397,7 @@ describe('SelectionManager gestures', () => {
   });
 
   test('a triple click selects a soft-wrapped line whole, without its indent', () => {
-    const t = ghostty.createTerminal(8, 3);
+    const t = engine.createTerminal(8, 3);
     t.write('  wrapped line\r\nx');
     const f = manager(t);
     click(f, 3, 0, 1);

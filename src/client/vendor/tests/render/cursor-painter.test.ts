@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { GhosttyCell } from '../../engine/cell-types';
+import type { EngineCell } from '../../engine/cell-types';
 import {
   CURSOR_BLINK_INTERVAL_MS,
   CursorBlink,
@@ -66,7 +66,7 @@ describe('CursorPainter', () => {
     theme: { ...DEFAULT_THEME, cursor: '#c0ffee', cursorAccent: '#000001' },
     devicePixelRatio: 1,
   };
-  const cell = { codepoint: 0x61, width: 1 } as GhosttyCell;
+  const cell = { codepoint: 0x61, width: 1 } as EngineCell;
 
   function painter(style: 'block' | 'underline' | 'bar' = 'block') {
     const texts: string[] = [];
@@ -78,7 +78,7 @@ describe('CursorPainter', () => {
     return { p: new CursorPainter(style, cells, settings, counter), texts, counter };
   }
 
-  const source = (line: GhosttyCell[] | null): RowSource => ({
+  const source = (line: EngineCell[] | null): RowSource => ({
     buffer: {
       getGraphemeString: (row: number, col: number) => `g${row}:${col}`,
     } as unknown as RowSource['buffer'],
@@ -227,8 +227,8 @@ describe('the cursor through the renderer', () => {
   });
 
   test(`the block cursor redraws the grapheme of its own screen row`, async () => {
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(COLS, ROWS, { scrollbackLines: 10000 });
+    const engine = await loadEngine();
+    const term = engine.createTerminal(COLS, ROWS, { scrollbackLines: 10000 });
     // Every row starts with a cluster of its own, the cursor on a combining one
     term.write(Array.from({ length: ROWS }, (_, i) => `${'abcdefgh'[i]}́̂ ${i}`).join('\r\n'));
     term.write('\x1b[3;1H');

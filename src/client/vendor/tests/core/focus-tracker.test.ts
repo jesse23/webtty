@@ -9,7 +9,7 @@ import {
 import { type FocusEnv, FocusTracker } from '../../terminal/core/focus-tracker';
 import { loadEngine } from '../support/wasm';
 
-// Mode 1004 focus reports, encoded by Ghostty and sent as Ghostty's Surface sends them: on a
+// Mode 1004 focus reports, encoded by the engine and sent as Ghostty's Surface sends them: on a
 // focus change while the mode is on, and the current state when the mode is set (ADR 053);
 // and focus kept off the container. A happy-dom container and textarea, a recording window
 // and document, a real engine.

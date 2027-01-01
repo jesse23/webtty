@@ -8,7 +8,7 @@ import {
   viewportYToShow,
 } from '../../terminal/search';
 
-// Find (ADR 055): highlights from libghostty-vt's newest-to-oldest matches, and the view.
+// Find (ADR 055): highlights from the engine's newest-to-oldest matches, and the view.
 
 /** Matches as [start col, start row, end col, end row], newest first. */
 const list = (...m: number[][]) => Int32Array.from(m.flat());

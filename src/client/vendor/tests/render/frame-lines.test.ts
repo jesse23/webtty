@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyCell } from '../../engine/cell-types';
+import type { EngineCell } from '../../engine/cell-types';
 import {
   frameLines,
   type RowSource,
@@ -13,7 +13,7 @@ import { loadEngine } from '../support/wasm';
 // One frame's row reader: one viewport read, rows served as slices of it.
 
 /** A cell whose codepoint records its row and column. */
-function cellAt(y: number, x: number): GhosttyCell {
+function cellAt(y: number, x: number): EngineCell {
   return {
     codepoint: y * 100 + x,
     fg_r: 0,
@@ -70,8 +70,8 @@ describe('frameLines', () => {
   });
 
   test('serves the same rows as getLine from a real terminal', async () => {
-    const ghostty = await loadEngine();
-    const term = ghostty.createTerminal(20, 5);
+    const engine = await loadEngine();
+    const term = engine.createTerminal(20, 5);
     term.write('\x1b[31mred\x1b[0m \x1b[1;44mbold\x1b[0m\r\n中文 ✓\r\n\x1b[7mrev\x1b[0m');
     term.update();
     const getLine = frameLines(term, 20, 5);

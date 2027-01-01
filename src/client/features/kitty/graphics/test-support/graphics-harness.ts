@@ -4,7 +4,7 @@
 
 import { createDomWindow, type DomWindow } from '../../../../test-support/dom-window';
 import { ManualClock } from '../../../../test-support/manual-clock';
-import type { GhosttyTerminal } from '../../../../vendor/terminal';
+import type { EngineTerminal } from '../../../../vendor/terminal';
 import type { ImageDecoderDeps } from '../image-decoder';
 import { KittyGraphics } from '../kitty-graphics';
 import type { KittyLimits } from '../kitty-limits';
@@ -153,7 +153,7 @@ function countedLayout(el: HTMLElement, counts: { reads: number }): void {
 export function graphicsHarness(
   limits: Partial<KittyLimits> = {},
   cell: { width: number; height: number } = { width: 10, height: 20 },
-  engine?: GhosttyTerminal,
+  engine?: EngineTerminal,
 ): GraphicsHarness {
   const written: string[] = [];
   const sent: string[] = [];
@@ -214,7 +214,7 @@ export function graphicsHarness(
 }
 
 /** The engine's cursor, read when asked. */
-function cursorOf(engine: GhosttyTerminal): { x: number; y: number } {
+function cursorOf(engine: EngineTerminal): { x: number; y: number } {
   return {
     get x() {
       return engine.getCursor().x;

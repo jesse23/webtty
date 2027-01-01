@@ -2,11 +2,11 @@
 // A decoded row and the pure helpers on it (util): the shape the render state and the
 // scrollback pages hand out, blank cells, and the copies and grapheme strings read from it.
 
-import type { GhosttyCell, PlaceholderCell } from './cell-types';
+import type { EngineCell, PlaceholderCell } from './cell-types';
 
 /** A decoded row: JS-owned cells and the strings of its multi-codepoint graphemes. */
 export interface RowRef {
-  cells: GhosttyCell[];
+  cells: EngineCell[];
   /** Index of the row's first cell in `cells`. */
   base: number;
   /** Column → grapheme string, for cells holding more than one codepoint. */
@@ -16,7 +16,7 @@ export interface RowRef {
 }
 
 /** A fresh empty cell, the value every decoded cell starts from. */
-export function blankCell(): GhosttyCell {
+export function blankCell(): EngineCell {
   return {
     codepoint: 0,
     fg_r: 0,
@@ -33,14 +33,14 @@ export function blankCell(): GhosttyCell {
 }
 
 /** A row of `cols` fresh empty cells. */
-export function blankCells(cols: number): GhosttyCell[] {
-  const cells: GhosttyCell[] = [];
+export function blankCells(cols: number): EngineCell[] {
+  const cells: EngineCell[] = [];
   for (let x = 0; x < cols; x++) cells.push(blankCell());
   return cells;
 }
 
 /** Writes 0xRRGGBB foreground and background colours into a cell's channels. */
-export function setRgb(cell: GhosttyCell, fg: number, bg: number): void {
+export function setRgb(cell: EngineCell, fg: number, bg: number): void {
   cell.fg_r = (fg >>> 16) & 0xff;
   cell.fg_g = (fg >>> 8) & 0xff;
   cell.fg_b = fg & 0xff;
@@ -50,8 +50,8 @@ export function setRgb(cell: GhosttyCell, fg: number, bg: number): void {
 }
 
 /** A copy of the row's first `cols` cells, so a caller cannot change the decoded copy. */
-export function copyRow(ref: RowRef, cols: number): GhosttyCell[] {
-  const out: GhosttyCell[] = new Array(cols);
+export function copyRow(ref: RowRef, cols: number): EngineCell[] {
+  const out: EngineCell[] = new Array(cols);
   for (let x = 0; x < cols; x++) out[x] = { ...ref.cells[ref.base + x] };
   return out;
 }

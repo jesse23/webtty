@@ -31,7 +31,7 @@ export type InputSink = (data: string, mouseReport?: boolean) => void;
 /** What an InputHandler is built from. */
 export interface InputHandlerOptions {
   /** Creates the key encoder (the Ghostty factory). */
-  ghostty: Pick<TerminalEngine, 'createKeyEncoder'>;
+  engine: Pick<TerminalEngine, 'createKeyEncoder'>;
   /** The element the keyboard, composition and press listeners go on. */
   container: HTMLElement;
   /** Receives terminal data (escape sequences to send to the PTY). */
@@ -64,7 +64,7 @@ export class InputHandler {
   private isComposing = false;
 
   constructor(options: InputHandlerOptions) {
-    this.encoder = options.ghostty.createKeyEncoder();
+    this.encoder = options.engine.createKeyEncoder();
     this.container = options.container;
     this.onData = options.onData;
     this.getMode = options.getMode;

@@ -6,8 +6,8 @@ import { loadEngine } from '../support/wasm';
 // cursor, the line count, and each cell's codepoint and hyperlink id.
 describe('BufferNamespace', () => {
   test('reads the cursor, scrollback and screen lines, codepoints and links', async () => {
-    const ghostty = await loadEngine();
-    const wasmTerm = ghostty.createTerminal(10, 2);
+    const loaded = await loadEngine();
+    const wasmTerm = loaded.createTerminal(10, 2);
     wasmTerm.write('old\r\nmid\r\n\x1b]8;;https://a.b\x1b\\ln\x1b]8;;\x1b\\k');
     const buffer = new BufferNamespace({ wasmTerm });
     const active = buffer.active;
@@ -45,8 +45,8 @@ describe('BufferNamespace', () => {
   });
 
   test('a cell past the end of the decoded row is blank, inside the line length', async () => {
-    const ghostty = await loadEngine();
-    const wasmTerm = ghostty.createTerminal(10, 2);
+    const loaded = await loadEngine();
+    const wasmTerm = loaded.createTerminal(10, 2);
     wasmTerm.write('ab');
     // An engine that decodes only the first two cells of the row
     const engine: BufferEngine = {

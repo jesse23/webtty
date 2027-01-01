@@ -44,7 +44,7 @@ describe('installScroll', () => {
     expect(parts.log).toEqual(['handleWheel']);
   });
 
-  test('the handler leaves to ghostty-web what SmoothScroll does not take', () => {
+  test('the handler leaves to the terminal what SmoothScroll does not take', () => {
     fake = fakeContext();
     const parts = scrollParts(false);
     installScroll(fake.ctx, parts);

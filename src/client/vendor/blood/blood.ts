@@ -1,8 +1,8 @@
 // webtty (ADR 079), not from upstream.
 // The other engine's facade (factory): `Blood` loads Blood's pkg/vt wasm and creates
-// terminals and key encoders on it, as `Ghostty` does on libghostty-vt.
+// terminals and key encoders on it, as a `TerminalEngine`.
 
-import type { GhosttyTerminalConfig, TerminalEngine } from '../engine/engine-types';
+import type { EngineTerminalConfig, TerminalEngine } from '../engine/engine-types';
 import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from '../engine/read-wasm';
 import { type BloodExports, instantiateBlood } from './blood-context';
 import { BloodKeyEncoder } from './blood-key-encoder';
@@ -29,7 +29,7 @@ export class Blood implements TerminalEngine {
     return new BloodKeyEncoder(this.ex);
   }
 
-  createTerminal(cols = 80, rows = 24, config?: GhosttyTerminalConfig): BloodTerminal {
+  createTerminal(cols = 80, rows = 24, config?: EngineTerminalConfig): BloodTerminal {
     return new BloodTerminal(this.ex, cols, rows, config);
   }
 }

@@ -3,7 +3,7 @@
 // decorations, on the context it is given, with the colour precedence in two pure
 // functions. The per-cell hot path: no allocation per cell beyond the colour string (ADR 061).
 
-import { CellFlags, type GhosttyCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
+import { CellFlags, type EngineCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
 import type { ITheme } from '../interfaces';
 import { highlightAt } from '../search';
 import { cellInRange } from './cell-range';
@@ -40,7 +40,7 @@ export function rgbToCSS(r: number, g: number, b: number): string {
  * is one in `filled`, the opaque colour the row already has: it would change no pixel.
  */
 export function cellBackground(
-  cell: GhosttyCell,
+  cell: EngineCell,
   selected: boolean,
   match: 0 | 1 | 2,
   theme: Required<ITheme>,
@@ -69,7 +69,7 @@ export function cellBackground(
  * its background. A caller's override (the block cursor's accent) comes before all of them.
  */
 export function cellForeground(
-  cell: GhosttyCell,
+  cell: EngineCell,
   selected: boolean,
   match: 0 | 1 | 2,
   theme: Required<ITheme>
@@ -150,7 +150,7 @@ export class CellPainter implements RowPainter, CellTextPainter {
    */
   paintLine(
     ctx: CanvasRenderingContext2D,
-    line: GhosttyCell[],
+    line: EngineCell[],
     y: number,
     cols: number,
     grapheme: GraphemeLookup
@@ -207,7 +207,7 @@ export class CellPainter implements RowPainter, CellTextPainter {
    * Selection highlighting is integrated here to avoid z-order issues with
    * complex glyphs (like Devanagari) that extend outside their cell bounds.
    */
-  paintCellBackground(ctx: CanvasRenderingContext2D, cell: GhosttyCell, x: number, y: number): void {
+  paintCellBackground(ctx: CanvasRenderingContext2D, cell: EngineCell, x: number, y: number): void {
     const { metrics, theme, unfilledBackground } = this.settings;
     const selected = cellInRange(this.frame.selection, x, y);
     const match = highlightAt(this.frame.searchSpans[y], x);
@@ -224,7 +224,7 @@ export class CellPainter implements RowPainter, CellTextPainter {
    */
   paintCellText(
     ctx: CanvasRenderingContext2D,
-    cell: GhosttyCell,
+    cell: EngineCell,
     x: number,
     y: number,
     colorOverride: string | undefined,

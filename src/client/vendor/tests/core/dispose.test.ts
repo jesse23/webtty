@@ -87,18 +87,18 @@ describe('Terminal.dispose()', () => {
   });
 
   test('an open() that fails part way leaves nothing behind', async () => {
-    const ghostty = await loadEngine();
+    const engine = await loadEngine();
     globals = stubGlobals();
     const container = globals.element();
     // The InputHandler is made after the DOM, focus and renderer listeners
-    const failing = Object.create(ghostty, {
+    const failing = Object.create(engine, {
       createKeyEncoder: {
         value: () => {
           throw new Error('no encoder');
         },
       },
     });
-    const term = new Terminal({ ghostty: failing, cols: 20, rows: 5, cursorBlink: true });
+    const term = new Terminal({ engine: failing, cols: 20, rows: 5, cursorBlink: true });
     expect(() => term.open(container as unknown as HTMLElement)).toThrow('no encoder');
     const targets = targetsOf(container, globals);
     expect(targets.some((target) => target.added.length > 0)).toBe(true);

@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { CellFlags, DirtyState } from '../../engine/cell-types';
-import type { GhosttyTerminal, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import { BG, BLUE, bgRgb, FG, RED, rgb, rowText, THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
-// The render-state binding (ADR 042, ADR 061): cells decoded from Ghostty's render state,
+// The screen as the engine gives it (ADR 042, ADR 061): cells decoded from its render state,
 // the dirty rows, and the once-per-generation refresh, through the facade and directly.
 
 let engine: TerminalEngine;
@@ -13,7 +13,7 @@ beforeAll(async () => {
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
@@ -107,9 +107,9 @@ describe('render state: dirty rows and colours', () => {
     t.free();
   });
 
-  // Ghostty marks no row dirty when only the default colours change; the binding bakes
+  // Ghostty marks no row dirty when only the default colours change; the engine bakes
   // them into every cell, so it must redecode every row itself.
-  const everyCell = (t: GhosttyTerminal, rows: number, f: (c: never) => number) =>
+  const everyCell = (t: EngineTerminal, rows: number, f: (c: never) => number) =>
     Array.from({ length: rows }, (_, y) => (t.getLine(y) ?? []).map((c) => f(c as never)));
 
   test('recolours every row when OSC 10/11 change only the default colours', () => {

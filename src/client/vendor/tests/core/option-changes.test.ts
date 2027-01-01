@@ -5,7 +5,7 @@ import { type TerminalOptionValues, withDefaults } from '../../terminal/core/opt
 // What an option set after open() changes, on a host that logs each call.
 
 const OPTIONS = withDefaults({
-  ghostty: {} as never,
+  engine: {} as never,
   cursorStyle: 'bar',
   cursorBlink: true,
   fontSize: 18,

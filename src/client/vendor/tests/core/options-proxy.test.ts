@@ -13,16 +13,16 @@ import type { ITerminalOptions } from '../../terminal/interfaces';
 
 describe('withDefaults', () => {
   test('fills every option not given with its default, the engine dropped', () => {
-    const options = withDefaults({ ghostty: {} as never });
+    const options = withDefaults({ engine: {} as never });
     expect(options).toEqual({ ...TERMINAL_DEFAULTS, theme: {}, scrollbackLines: undefined });
-    expect('ghostty' in options).toBe(false);
+    expect('engine' in options).toBe(false);
   });
 
   test('keeps the options given, falsy ones included', () => {
     const theme = { background: '#000000' };
     expect(
       withDefaults({
-        ghostty: {} as never,
+        engine: {} as never,
         cols: 100,
         cursorStyle: 'bar',
         theme,
@@ -44,13 +44,13 @@ describe('withDefaults', () => {
   });
 
   test('gives each terminal its own theme object', () => {
-    expect(withDefaults({ ghostty: {} as never }).theme).not.toBe(
-      withDefaults({ ghostty: {} as never }).theme,
+    expect(withDefaults({ engine: {} as never }).theme).not.toBe(
+      withDefaults({ engine: {} as never }).theme,
     );
   });
 
   test('lists the keys in the order Terminal has always kept them', () => {
-    expect(Object.keys(withDefaults({ ghostty: {} as never }))).toEqual([
+    expect(Object.keys(withDefaults({ engine: {} as never }))).toEqual([
       'cols',
       'rows',
       'cursorBlink',
@@ -117,7 +117,7 @@ describe('parseThemeColor', () => {
 
 describe('toEngineConfig', () => {
   const config = (options: Partial<ITerminalOptions>) =>
-    toEngineConfig(withDefaults({ ghostty: {} as never, ...options }));
+    toEngineConfig(withDefaults({ engine: {} as never, ...options }));
 
   test('passes scrollbackLines through to the engine, unset when not given (ADR 046)', () => {
     expect(config({ scrollbackLines: 10000 }).scrollbackLines).toBe(10000);
@@ -168,7 +168,7 @@ describe('toEngineConfig', () => {
 describe('rendererOptions', () => {
   test("are the terminal's font, cursor and theme", () => {
     const theme = { background: '#000' };
-    const options = withDefaults({ ghostty: {} as never, fontSize: 18, cursorBlink: true, theme });
+    const options = withDefaults({ engine: {} as never, fontSize: 18, cursorBlink: true, theme });
     expect(rendererOptions(options)).toEqual({
       fontSize: 18,
       fontFamily: 'monospace',

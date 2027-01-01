@@ -1,5 +1,5 @@
 // Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// What the binding reads out of Ghostty's render state (types): a decoded cell and its
+// What the engine gives of the screen (types): a decoded cell and its
 // style flags, the cursor and the dirty state (ADR 047, ADR 061).
 
 /** How much of the render state changed since the last frame, so the renderer can skip work. */
@@ -21,10 +21,10 @@ export interface RenderStateCursor {
 }
 
 /**
- * A cell as the binding decodes it from Ghostty's render state (webtty: the field
+ * A cell as the engine decodes it (webtty: the field
  * comments give ghostty-web's original C sizes)
  */
-export interface GhosttyCell {
+export interface EngineCell {
   codepoint: number; // u32 (Unicode codepoint - first codepoint of grapheme)
   fg_r: number; // u8 (foreground red)
   fg_g: number; // u8 (foreground green)
@@ -57,7 +57,7 @@ export interface PlaceholderCell {
   text: string;
 }
 
-/** The style bits of `GhosttyCell.flags`, which the renderer draws. */
+/** The style bits of `EngineCell.flags`, which the renderer draws. */
 export enum CellFlags {
   BOLD = 1 << 0,
   ITALIC = 1 << 1,

@@ -3,11 +3,11 @@
 // only within the scrollback, each move announced and the scrollbar shown (ADR 061), and
 // kept on its text across output with Ghostty's viewport pin (ADR 066).
 
-import type { GhosttyTerminal } from '../../engine/engine-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import type { ViewportHost } from './host-types';
 
 /** The engine calls that keep a view on its text across a write (ADR 066). */
-export type ViewPinEngine = Pick<GhosttyTerminal, 'pinViewport' | 'unpinViewport'>;
+export type ViewPinEngine = Pick<EngineTerminal, 'pinViewport' | 'unpinViewport'>;
 
 /** Where the view is: `y` = 0 shows the bottom screen, `y` > 0 is scrolled into history. */
 export class Viewport {
@@ -80,7 +80,7 @@ export class Viewport {
    * prompt landing as the top row; nothing without marks or past the last one. (webtty,
    * ADR 057)
    */
-  jumpToPrompt(delta: number, engine: Pick<GhosttyTerminal, 'promptJumpRow'>): void {
+  jumpToPrompt(delta: number, engine: Pick<EngineTerminal, 'promptJumpRow'>): void {
     const scrollback = this.host.getScrollbackLength();
     const top = scrollback - Math.floor(this.y);
     const row = engine.promptJumpRow(top, delta);

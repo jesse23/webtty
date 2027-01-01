@@ -2,7 +2,7 @@
 // marks, mouse, paste, effects, cursor, reflow and followed rows (constants, ADR 079). The
 // names are what the report and its test show.
 
-import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
+import type { EngineTerminal } from '../../src/client/vendor/terminal';
 import { command, LINES, PARAGRAPH, PROMPT, SESSION } from './case-text';
 import type { Case } from './differences';
 import { allText } from './engines';
@@ -93,7 +93,7 @@ const selection: Case[] = [
 ];
 
 /** A whole search: its matches, and where next, next and previous go. */
-const find = (needle: string) => (term: GhosttyTerminal) => {
+const find = (needle: string) => (term: EngineTerminal) => {
   term.setSearch(needle);
   for (let i = 0; i < 50 && term.searchStep(20); i++);
   const walk = (['next', 'next', 'previous'] as const).map((to) => [

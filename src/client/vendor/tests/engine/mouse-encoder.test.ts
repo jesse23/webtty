@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, MouseInput, TerminalEngine } from '../../engine/engine-types';
+import type { EngineTerminal, MouseInput, TerminalEngine } from '../../engine/engine-types';
 import { Mods } from '../../engine/key-types';
 import { THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
@@ -13,7 +13,7 @@ beforeAll(async () => {
   engine = await loadEngine();
 });
 
-function term(cols = 40, rows = 10, config: object = THEME): GhosttyTerminal {
+function term(cols = 40, rows = 10, config: object = THEME): EngineTerminal {
   return engine.createTerminal(cols, rows, config);
 }
 
@@ -38,7 +38,7 @@ describe('engine: mouse encoder (ADR 049)', () => {
     return t;
   };
   const report = (
-    t: GhosttyTerminal,
+    t: EngineTerminal,
     action: MouseInput['action'],
     button: MouseInput['button'],
     pos: { x: number; y: number },

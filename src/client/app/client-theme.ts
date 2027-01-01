@@ -22,7 +22,7 @@ export interface ThemeSource {
   readonly scheme: 'light' | 'dark' | undefined;
   /** The config's theme for it, `padding` included. */
   readonly config: Theme;
-  /** The same in ghostty-web's names (ADR 036). */
+  /** The same in the terminal's names (ADR 036). */
   readonly terminal: Record<string, string>;
   /** Fires after the three above changed. */
   readonly onChange: IEvent<void>;

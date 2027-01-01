@@ -1,8 +1,8 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// Terminal (facade): the xterm.js-compatible terminal over Ghostty's libghostty-vt engine.
+// Terminal (facade): the xterm.js-compatible terminal over an engine (`TerminalEngine`).
 // It holds the options and the emitters, composes the parts open() makes and the controllers
 // in core/, and dispose() releases all of it (ADR 061, ADR 065). webtty creates it with
-// `new Terminal({ ghostty: await Ghostty.load(url), ... })` and `open(container)`.
+// `new Terminal({ engine: await Blood.load(url), ... })` and `open(container)`.
 
 import { BufferNamespace } from './buffer';
 import {
@@ -27,8 +27,8 @@ import {
 import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
-import type { GhosttyCell } from '../engine/cell-types';
-import type { DesktopNotification, TerminalEngine, GhosttyTerminal, SearchState } from '../engine/engine-types';
+import type { EngineCell } from '../engine/cell-types';
+import type { DesktopNotification, TerminalEngine, EngineTerminal, SearchState } from '../engine/engine-types';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
 import type {
@@ -66,7 +66,7 @@ export class Terminal implements ITerminalCore {
   /** The options; a change after open() is applied (xterm.js compatibility). */
   public readonly options: TerminalOptionValues;
 
-  private ghostty?: TerminalEngine;
+  private engine?: TerminalEngine;
   private parts?: TerminalParts;
   private isOpen = false;
   private isDisposed = false;
@@ -128,7 +128,7 @@ export class Terminal implements ITerminalCore {
   };
 
   constructor(options: ITerminalOptions) {
-    this.ghostty = options.ghostty;
+    this.engine = options.engine;
     // Options set after open() are applied (xterm.js compatibility)
     this.options = createOptionsProxy(withDefaults(options), (key, value, oldValue) => {
       if (this.isOpen) applyOptionChange(key, value, oldValue, this.optionChangeHost);
@@ -149,7 +149,7 @@ export class Terminal implements ITerminalCore {
   }
 
   /** The engine, public for the link providers, the buffer API and webtty's features. */
-  get wasmTerm(): GhosttyTerminal | undefined {
+  get wasmTerm(): EngineTerminal | undefined {
     return this.parts?.engine;
   }
 
@@ -226,7 +226,7 @@ export class Terminal implements ITerminalCore {
     // Focus is followed, and kept on the textarea, by the focus tracker (webtty, ADR 053)
     this.core.focus.attach(parent);
     labelContainer(parent);
-    const engine = this.ghostty!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
+    const engine = this.engine!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
     made.engine = engine;
     const canvas = createTerminalCanvas(document);
     made.canvas = canvas;
@@ -244,7 +244,7 @@ export class Terminal implements ITerminalCore {
     const px = cellDevicePixels(renderer.getMetrics());
     engine.setCellPixelSize(px.width, px.height);
     const input = new InputHandler({
-      ghostty: this.ghostty!,
+      engine: this.engine!,
       container: parent,
       onData: (data, mouseReport) => this.core.input(data, mouseReport),
       // Application cursor mode and the like, read from the engine as each key arrives
@@ -252,7 +252,7 @@ export class Terminal implements ITerminalCore {
       // Cmd+C copies the selection; true when there was one
       onCopy: () => this.copySelection(),
       inputElement: textarea,
-      // Reports are encoded by Ghostty (webtty, ADR 049)
+      // Reports are encoded by the engine (webtty, ADR 049)
       mouseConfig: {
         hasMouseTracking: () => this.wasmTerm?.hasMouseTracking() ?? false,
         encode: (event) => this.core.mouse.encode(event),
@@ -271,7 +271,7 @@ export class Terminal implements ITerminalCore {
   }
 
   /**
-   * Pastes text as Ghostty does (`ghostty_terminal_paste`): bracketed while the app has
+   * Pastes text as Ghostty does: bracketed while the app has
    * mode 2004 on, unsafe control bytes replaced with spaces, and newlines sent as CR
    * without 2004. The bytes go out through onData. (webtty: upstream bracketed the text
    * as it was, and only with 2004 on; ADR 049)
@@ -286,7 +286,7 @@ export class Terminal implements ITerminalCore {
   }
 
   /**
-   * Finds `needle` in the scrollback and on screen with libghostty-vt's search, as
+   * Finds `needle` in the scrollback and on screen with the engine's search, as
    * Ghostty's `search` action does: every match is highlighted, none selected. The
    * search runs in the render loop, a few milliseconds a frame. `''` ends it.
    * (webtty, ADR 055)
@@ -406,7 +406,7 @@ export class Terminal implements ITerminalCore {
   reset(): void {
     const parts = this.openParts();
     parts.engine.free();
-    parts.engine = this.ghostty!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
+    parts.engine = this.engine!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
     this.syncCellPixelSize();
     parts.renderer.clear();
     this.currentTitle = '';
@@ -532,7 +532,7 @@ export class Terminal implements ITerminalCore {
   }
 
   /** A scrollback line's cells, `offset` lines from its top (IScrollbackProvider). */
-  public getScrollbackLine(offset: number): GhosttyCell[] | null {
+  public getScrollbackLine(offset: number): EngineCell[] | null {
     return this.wasmTerm?.getScrollbackLine(offset) ?? null;
   }
 
@@ -555,7 +555,7 @@ export class Terminal implements ITerminalCore {
     if (parts?.element) unlabelContainer(parts.element);
     if (parts) disposeParts(parts);
     this.parts = undefined;
-    this.ghostty = undefined;
+    this.engine = undefined;
   }
 
   /** The parts of an open terminal; throws before open() and after dispose(). */

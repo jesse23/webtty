@@ -5,14 +5,14 @@
  * the cursor cell, so the OS dictation and candidate panels follow the cursor. The
  * textarea is clipped, so the composition itself is invisible; an overlay shows it over
  * the cursor cell in the terminal's colours: the theme's, or the ones the app set (ADR 073). Committed text still reaches the PTY through
- * ghostty-web's own compositionend handling.
+ * the terminal's own compositionend handling.
  */
 
 import { terminalCanvas } from '../../layout/terminal-canvas';
 import { DisposableStore, listen } from '../../vendor/terminal';
 import { type OverlayBox, overlayBox } from './composer-geometry';
 
-// ghostty-web's defaults for a theme without foreground/background.
+// The terminal's defaults for a theme without foreground/background.
 const DEFAULT_FOREGROUND = '#d4d4d4';
 const DEFAULT_BACKGROUND = '#1e1e1e';
 

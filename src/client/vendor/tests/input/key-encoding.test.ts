@@ -146,7 +146,7 @@ describe('encodeKeyPress', () => {
     expect(encoder.events[0].utf8).toBeUndefined();
   });
 
-  test('the official encoder gives the xterm bytes', async () => {
+  test("the engine's encoder gives the xterm bytes", async () => {
     const encoder = (await loadEngine()).createKeyEncoder();
     expect(encodeKeyPress(encoder, Key.UP, Mods.NONE, 'ArrowUp', false)).toBe('\x1b[A');
     expect(encodeKeyPress(encoder, Key.UP, Mods.NONE, 'ArrowUp', true)).toBe('\x1bOA');
