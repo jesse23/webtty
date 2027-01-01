@@ -47,6 +47,7 @@
     "rimraf": "6.1.6",
     "semantic-release": "26.0.3",
     "tsx": "4.23.16",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "webtty-2": "npm:webtty@2.3.2"
   }
 }

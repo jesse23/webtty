@@ -1,8 +1,9 @@
-// Both engines side by side (test support, ADR 079): a terminal of each that gets the same
+// Blood beside the Ghostty of webtty 2 (test support, ADR 079, ADR 081): a terminal of each that gets the same
 // bytes, for tests that hold Blood's parts to what Ghostty does.
 
 import type { GhosttyTerminal, GhosttyTerminalConfig } from '../../engine/engine-types';
-import { loadBlood, loadGhostty } from './wasm';
+import { loadGhostty } from './ghostty';
+import { loadBlood } from './wasm';
 
 /** Runs `ask` on a terminal of each engine and returns both answers. */
 export async function askBoth<T>(

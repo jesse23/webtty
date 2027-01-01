@@ -1,17 +1,15 @@
-// The two vendored engines on the committed wasm files, each terminal on an instance of its
-// own, for the comparisons of this folder (service, ADR 079).
+// Blood on the committed wasm, and the Ghostty of webtty 2, for the comparisons of this
+// folder (service, ADR 079, ADR 081).
 
 import path from 'node:path';
 import { loadBlood } from '../../src/client/vendor/blood/load-blood';
-import { Ghostty, type GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import { loadGhostty } from '../../src/client/vendor/tests/support/ghostty';
 
 const VENDOR = path.resolve(import.meta.dir, '../../src/client/vendor');
 
-/** Where the page's wasm files are in the repository. */
-export const WASM = {
-  ghostty: path.join(VENDOR, 'ghostty-vt/ghostty-vt-small.wasm'),
-  blood: path.join(VENDOR, 'blood/blood-vt.wasm'),
-};
+/** Where the page's wasm is in the repository. */
+export const BLOOD_WASM = path.join(VENDOR, 'blood/blood-vt.wasm');
 
 /** What every compared terminal is made with. */
 export const CONFIG = {
@@ -28,8 +26,8 @@ export type MakePair = (
   pull?: boolean,
 ) => [GhosttyTerminal, GhosttyTerminal];
 
-export async function enginePair(bloodWasm = WASM.blood): Promise<MakePair> {
-  const [ghostty, blood] = await Promise.all([Ghostty.load(WASM.ghostty), loadBlood(bloodWasm)]);
+export async function enginePair(bloodWasm = BLOOD_WASM): Promise<MakePair> {
+  const [ghostty, blood] = await Promise.all([loadGhostty(), loadBlood(bloodWasm)]);
   return (cols, rows, resizePullScrollback = true) => {
     const config = { ...CONFIG, resizePullScrollback };
     const pair: [GhosttyTerminal, GhosttyTerminal] = [

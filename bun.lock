@@ -17,6 +17,7 @@
         "semantic-release": "26.0.3",
         "tsx": "4.23.16",
         "typescript": "7.1.2",
+        "webtty-2": "npm:webtty@2.3.2",
       },
     },
   },
@@ -642,6 +643,8 @@
     "verkit": ["verkit@0.5.0", "", {}, "sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g=="],
 
     "web-worker": ["web-worker@1.5.0", "", {}, "sha512-RiMReJrTAiA+mBjGONMnjVDP2u3p9R1vkcGz6gDIrOMT3oGuYwX2WRMYI9ipkphSuE5XKEhydbhNEJh4NY9mlw=="],
+
+    "webtty-2": ["webtty@2.3.2", "", { "dependencies": { "@lydell/node-pty": "1.2.0-beta.19", "ws": "8.23.4" }, "bin": { "webtty": "dist/cli/index.js" } }, "sha512-BdClZEjpTSwjQJQ/a1k1Q6jT+wDQyLb8D7NoUczjd9hiaUpl89m5EhwUFq6NY/mibdtLUu8ZYBfjnMV1hFOp8Q=="],
 
     "whatwg-mimetype": ["whatwg-mimetype@3.0.0", "", {}, "sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q=="],
 
