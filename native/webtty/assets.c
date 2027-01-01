@@ -36,6 +36,12 @@ FILE_DATA(own_license) = {
 FILE_DATA(program_licenses) = {
 #embed "LICENSES.txt"
 };
+FILE_DATA(blood_js) = {
+#embed "assets/client-blood.js"
+};
+FILE_DATA(blood_wasm) = {
+#embed "assets/blood-vt.wasm"
+};
 
 #define ENTRY(a) {a, sizeof a}
 static const struct {
@@ -43,7 +49,7 @@ static const struct {
   size_t size;
 } files[] = {ENTRY(client_html), ENTRY(client_css), ENTRY(client_js),  ENTRY(vt_wasm),
              ENTRY(licenses),    ENTRY(bash_marks), ENTRY(zsh_marks), ENTRY(version),
-             ENTRY(own_license), ENTRY(program_licenses)};
+             ENTRY(own_license), ENTRY(program_licenses), ENTRY(blood_js), ENTRY(blood_wasm)};
 #define COUNT (sizeof files / sizeof files[0])
 
 uint64_t wt_asset_len(uint32_t i) { return i < COUNT ? files[i].size : 0; }

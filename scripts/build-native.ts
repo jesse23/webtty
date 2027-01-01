@@ -17,6 +17,8 @@ const FILES: [from: string, to: string][] = [
   ['client.css', 'client.css'],
   ['client-browser.js', 'client-browser.js'],
   ['ghostty-vt-small.wasm', 'ghostty-vt-small.wasm'],
+  ['client-blood.js', 'client-blood.js'],
+  ['blood-vt.wasm', 'blood-vt.wasm'],
   ['THIRD_PARTY_LICENSES', 'THIRD_PARTY_LICENSES'],
   ['shell-integration/bash/webtty.bash', 'webtty.bash'],
   ['shell-integration/zsh/.zshenv', 'zshenv'],

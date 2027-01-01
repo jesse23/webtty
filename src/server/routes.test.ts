@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_THEME } from '../config';
 import { startTestServer, type TestServer } from '../test-support/live-server';
+import { NATIVE } from '../test-support/program';
 import { type TmpHome, useTmpHome } from '../test-support/server-harness';
 import { getVersion } from '../version';
 import { resolveServerPaths } from './server-paths';
@@ -62,6 +63,24 @@ describe('server — routes', () => {
     }
   });
 
+  // A page with ?vt=blood asks for these two (ADR 079); only a build has them.
+  const built = NATIVE || fs.existsSync(path.resolve(__dirname, '../../dist/client.html'));
+  test.skipIf(!built)('/dist/ serves the script and the wasm of Blood', async () => {
+    const dir = path.resolve(__dirname, '../client/vendor/blood');
+    const wasm = await fetch(`${baseUrl}/dist/blood-vt.wasm`);
+    expect([wasm.status, wasm.headers.get('content-type')]).toEqual([200, 'application/wasm']);
+    const body = Buffer.from(await wasm.arrayBuffer());
+    expect(body.equals(fs.readFileSync(path.join(dir, 'blood-vt.wasm')))).toBe(true);
+    const script = await fetch(`${baseUrl}/dist/client-blood.js`);
+    expect([script.status, script.headers.get('content-type')]).toEqual([
+      200,
+      'application/javascript',
+    ]);
+    // The page's own script is what names them.
+    const page = await (await fetch(`${baseUrl}/dist/client-browser.js`)).text();
+    for (const name of ['client-blood.js', '/dist/blood-vt.wasm']) expect(page).toContain(name);
+  });
+
   test('GET / redirects to /s/main when no sessions exist', async () => {
     const res = await fetch(`${baseUrl}/`, { redirect: 'manual' });
     expect(res.status).toBe(302);
@@ -73,6 +92,11 @@ describe('server — routes', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { id: string };
     expect(body.id).toBe('main');
+  });
+
+  test('GET /?vt=blood keeps the choice of the engine', async () => {
+    const res = await fetch(`${baseUrl}/?vt=blood`, { redirect: 'manual' });
+    expect([res.status, res.headers.get('location')]).toEqual([302, '/s/main?vt=blood']);
   });
 
   test('GET /s/:id returns static HTML shell', async () => {

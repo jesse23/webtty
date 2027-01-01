@@ -19,6 +19,9 @@ const COMPARED = [
   'access-control-allow-private-network',
   'x-sessions-remaining',
   'cache-control',
+  'content-encoding',
+  'etag',
+  'last-modified',
 ];
 
 function comparable(r: Reply, home: string) {
@@ -108,6 +111,14 @@ const CASES: Case[] = [
   ['licences', 'GET', '/dist/THIRD_PARTY_LICENSES'],
   ['shell script', 'GET', '/dist/shell-integration/zsh/.zshenv'],
   ['wasm', 'GET', '/ghostty-vt-small.wasm'],
+  ['the page for Blood', 'GET', '/s/main?vt=blood'],
+  ['Blood, script', 'GET', '/dist/client-blood.js'],
+  ['Blood, script, with a query', 'GET', '/dist/client-blood.js?v=1'],
+  ['Blood, wasm', 'GET', '/dist/blood-vt.wasm'],
+  ['Blood, wasm, head', 'HEAD', '/dist/blood-vt.wasm'],
+  ['Blood, wasm, compression asked', 'GET', '/dist/blood-vt.wasm', ['Accept-Encoding: gzip, br']],
+  ['Blood, no wasm beside dist', 'GET', '/blood-vt.wasm'],
+  ['Blood, its record is not served', 'GET', '/dist/blood-vt.wasm.json'],
   ['wasm in dist, trailing slash', 'GET', '/dist/ghostty-vt-small.wasm/'],
   ['dist, doubled slash', 'GET', '/dist/shell-integration//bash/webtty.bash'],
   ['dist, encoded name', 'GET', '/dist/%63lient.css'],
@@ -254,13 +265,11 @@ describe.skipIf(!ready)('native HTTP', () => {
   }
 
   test('/ keeps the query when it redirects', async () => {
-    // The TypeScript server here drops the query; once it keeps it, the two are compared.
     const location = async (target: string) =>
       (await both([`GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n`])).map(
         (r) => r.headers.location,
       );
     const [plain] = await location('/');
-    const keeps = (await location('/?x=1'))[0] !== plain;
     for (const [target, query] of [
       ['/', ''],
       ['/?', ''],
@@ -271,7 +280,7 @@ describe.skipIf(!ready)('native HTTP', () => {
     ]) {
       const [node, native] = await location(target);
       expect([target, native]).toEqual([target, plain + query]);
-      expect([target, node]).toEqual([target, keeps ? plain + query : plain]);
+      expect([target, node]).toEqual([target, native]);
     }
   });
 
