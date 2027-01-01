@@ -4,8 +4,8 @@
 // counter and the frame's decorations. The render parts import these instead of each
 // other or the facade (ADR 061).
 
-import type { GhosttyCell } from '../engine/cell-types';
-import type { ColorOverrides } from '../engine/engine-types';
+import type { GhosttyCell } from '../../engine/cell-types';
+import type { ColorOverrides } from '../../engine/engine-types';
 import type { ITheme } from '../interfaces';
 import type { HighlightSpan } from '../search';
 import type { CellRange } from './cell-range';

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { KeyEncoder } from '../../ghostty-web/engine/engine-types';
+import type { KeyEncoder } from '../../engine/engine-types';
+import { Key, KeyAction, KeyEncoderOption, type KeyEvent, Mods } from '../../engine/key-types';
 import {
   encodeKeyPress,
   encoderText,
@@ -10,13 +11,6 @@ import {
   plainKeySequence,
 } from '../../ghostty-web/input/key-encoding';
 import { KEY_MAP } from '../../ghostty-web/input/key-map';
-import {
-  Key,
-  KeyAction,
-  KeyEncoderOption,
-  type KeyEvent,
-  Mods,
-} from '../../ghostty-web/input/key-types';
 import { loadEngine } from '../support/wasm';
 
 // The DOM key to bytes path of the InputHandler (ADR 047, ADR 061).

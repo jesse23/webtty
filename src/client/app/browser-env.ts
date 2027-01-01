@@ -2,11 +2,11 @@
 // own as the production value (adapter, ADR 060, ADR 064). A test passes fakes, or a
 // happy-dom window, so the whole root runs without a browser.
 
+import { loadBlood } from '../vendor/blood/load-blood';
 import {
   Ghostty,
   type ITerminalOptions,
   type ListenerTarget,
-  loadBlood,
   Terminal,
   type TerminalEngine,
 } from '../vendor/ghostty-web';

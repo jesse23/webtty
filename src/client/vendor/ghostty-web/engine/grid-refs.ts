@@ -4,7 +4,7 @@
 // selection and search bindings use it to cross between screen cells and grid refs.
 
 import type { EngineContext } from './engine-context';
-import type { ScreenCell } from './engine-types';
+import type { ScreenCell } from '../../engine/engine-types';
 import type { OfficialLayout } from './official-layout';
 
 /** The scratch slots the grid refs declare on the shared context. */

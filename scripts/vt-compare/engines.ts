@@ -2,14 +2,15 @@
 // own, for the comparisons of this folder (service, ADR 079).
 
 import path from 'node:path';
-import { Ghostty, type GhosttyTerminal, loadBlood } from '../../src/client/vendor/ghostty-web';
+import { loadBlood } from '../../src/client/vendor/blood/load-blood';
+import { Ghostty, type GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
 
 const VENDOR = path.resolve(import.meta.dir, '../../src/client/vendor');
 
 /** Where the page's wasm files are in the repository. */
 export const WASM = {
   ghostty: path.join(VENDOR, 'ghostty-vt/ghostty-vt-small.wasm'),
-  blood: path.join(VENDOR, 'blood-vt/blood-vt.wasm'),
+  blood: path.join(VENDOR, 'blood/blood-vt.wasm'),
 };
 
 /** What every compared terminal is made with. */

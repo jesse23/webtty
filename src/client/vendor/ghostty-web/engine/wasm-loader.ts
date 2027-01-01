@@ -2,7 +2,7 @@
 // Loads and instantiates the official libghostty-vt wasm (service, ADR 041, ADR 047,
 // ADR 061): from a given path, or from the pinned wasm beside this layer.
 
-import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from './read-wasm';
+import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from '../../engine/read-wasm';
 import type { OfficialWasmExports } from './wasm-exports';
 
 /** The pinned wasm, relative to this file (`vendor/ghostty-vt/`, two folders up). */

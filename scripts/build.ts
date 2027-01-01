@@ -31,7 +31,7 @@ const BLOOD_BUNDLE = 'client-blood.js';
 const clientResults = await Promise.all(
   [
     { entry: './src/client/index.ts', naming: 'client-browser.js' },
-    { entry: './src/client/vendor/ghostty-web/blood.ts', naming: BLOOD_BUNDLE },
+    { entry: './src/client/vendor/blood/blood.ts', naming: BLOOD_BUNDLE },
   ].map(({ entry, naming }) =>
     Bun.build({
       entrypoints: [entry],
@@ -85,7 +85,7 @@ if (officialWasm.byteLength !== officialSidecar.size || officialSha256 !== offic
 fs.writeFileSync(path.resolve('./dist', officialSidecar.file), officialWasm);
 
 // The other engine's wasm, which a page loads only when its address asks for it (ADR 079).
-const bloodDir = path.resolve('./src/client/vendor/blood-vt');
+const bloodDir = path.resolve('./src/client/vendor/blood');
 const blood = verifiedWasm(bloodDir);
 fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
 

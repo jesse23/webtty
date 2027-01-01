@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { loadBlood } from '../blood/load-blood';
 import * as barrel from '../ghostty-web';
 import { BLOOD_WASM_PATH, WASM_PATH } from './support/wasm';
 
@@ -33,7 +34,6 @@ describe('the ghostty-web barrel', () => {
       'easeOutCubic',
       'linear',
       'listen',
-      'loadBlood',
       'toDisposable',
       'watchDevicePixelRatio',
     ]);
@@ -41,7 +41,7 @@ describe('the ghostty-web barrel', () => {
 
   test.each([
     ['the official wasm', (path: string) => barrel.Ghostty.load(path), WASM_PATH],
-    ["Blood's pkg/vt", barrel.loadBlood, BLOOD_WASM_PATH],
+    ["Blood's pkg/vt", loadBlood, BLOOD_WASM_PATH],
   ])('loads %s from a path, as the page does, and runs a terminal', async (_, load, path) => {
     const engine: barrel.TerminalEngine = await load(path);
     const term = engine.createTerminal(10, 2);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { correctModeReply, isKeyProtocolReply } from '../../ghostty-web/engine/key-protocol-reply';
+import { correctModeReply, isKeyProtocolReply } from '../../engine/key-protocol-reply';
 import { loadEngine } from '../support/wasm';
 
 // The WRITE_PTY replies the binding drops: the kitty keyboard flags (ADR 042) and the

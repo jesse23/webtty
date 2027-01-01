@@ -24,7 +24,7 @@ dist/
   client.css           ← copied from src/client/index.css
   ghostty-vt-small.wasm ← official libghostty-vt (ReleaseSmall), copied from src/client/vendor/ghostty-vt/
                           only if it matches its sidecar's size and sha256; served at GET /ghostty-vt-small.wasm
-  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper and patch, copied from src/client/vendor/blood-vt/ if it
+  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper and patch, copied from src/client/vendor/blood/ if it
                           matches its sidecar; served at GET /dist/blood-vt.wasm, loaded with ?vt=blood only (ADR 079)
   THIRD_PARTY_LICENSES ← MIT notices for Coder's ghostty-web TS, Ghostty's libghostty-vt and ghostty-vt-js,
                           from src/client/vendor/ghostty-web/ and src/client/vendor/ghostty-vt/
@@ -54,15 +54,17 @@ src/client/
   vendor/
     ghostty-web/       ← derived from coder/ghostty-web lib/ at 1858a59 and heavily modified by webtty, MIT LICENSE,
                           PROVENANCE.md (upstream pin, local changes, moves and splits);
-                          engine/ holds every wasm call, the binding to the official wasm (ADR 042, ADR 047);
+                          engine/ holds every call of its wasm, the binding to the official one (ADR 042, ADR 047);
                           terminal.ts, renderer.ts, input-handler.ts, selection-manager.ts and ghostty.ts are
                           facades over their parts in core/, render/, input/, selection/ and engine/ (ADR 061);
                           fn-table.ts is the function-table trampoline borrowed from ghostty-vt-js (LICENSE.ghostty-vt-js)
     ghostty-vt/        ← official ghostty-vt-small.wasm (stable release 1.1.0, ReleaseSmall) + .minisig + sidecar
                           (version, commit, URL, size, sha256, signature, key, licence), Ghostty LICENSE, PROVENANCE.md;
                           checked offline by vendor/tests/ghostty-vt.test.ts (size, sha256, minisign signature)
-    blood-vt/          ← blood-vt.wasm (Blood's pkg/vt, built by scripts/build-blood-vt.ts) + sidecar, the wrapper/ and
-                          patches/ it is built with, Blood's licences, PROVENANCE.md (ADR 079)
+    engine/            ← what both engines use: the engine interface, the cells and keys it speaks of (ADR 079)
+    blood/             ← the Blood engine: its TypeScript, blood-vt.wasm (Blood's pkg/vt, built by
+                          scripts/build-blood-vt.ts) + sidecar, the wrapper/ and patches/ it is built with,
+                          Blood's licences, PROVENANCE.md (ADR 079)
     tests/             ← the vendored layer's tests (Biome-linted); support/wasm.ts is the one wasm path and
                           compiles it once; fixtures/ holds PTY captures replayed in 1-byte and 512-byte writes
                           by vendor/tests/engine/official-replay.test.ts

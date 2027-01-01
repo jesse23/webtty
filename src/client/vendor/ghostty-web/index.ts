@@ -24,7 +24,6 @@ export {
   DirtyState,
   KeyEncoderOption,
 } from './ghostty';
-export { loadBlood } from './load-blood';
 export type {
   DesktopNotification,
   GhosttyTerminal,
@@ -32,9 +31,9 @@ export type {
   TerminalEffects,
   TerminalEngine,
 } from './ghostty';
-export { Key, KeyAction, Mods } from './input/key-types';
-export type { KeyEvent } from './input/key-types';
-export type { GhosttyCell } from './engine/cell-types';
+export { Key, KeyAction, Mods } from '../engine/key-types';
+export type { KeyEvent } from '../engine/key-types';
+export type { GhosttyCell } from '../engine/cell-types';
 
 // Low-level components (for custom integrations)
 export { CanvasRenderer } from './renderer';

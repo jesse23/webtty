@@ -3,7 +3,7 @@
 // hovered link's rows in view, the mouse encoder's surface, the cursor cell and the device
 // cell size. Pure functions, so the mouse, link and focus code agree on one mapping (ADR 061).
 
-import type { MouseGeometry } from '../engine/engine-types';
+import type { MouseGeometry } from '../../engine/engine-types';
 import type { ILink, IBufferRange } from '../link-types';
 
 /**

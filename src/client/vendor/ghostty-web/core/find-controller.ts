@@ -3,7 +3,7 @@
 // milliseconds a frame by the render loop, its matches handed to the renderer, and the
 // view taken to and kept on the selected match (ADR 055). Moved out of terminal.ts (ADR 061).
 
-import type { SearchState } from '../engine/engine-types';
+import type { SearchState } from '../../engine/engine-types';
 import { type FindAnchor, keptViewportY, viewportYToShow } from '../search';
 import type { FindHost } from './host-types';
 import { FIND_READ_BACKOFF, FIND_STEP_MS } from './terminal-constants';

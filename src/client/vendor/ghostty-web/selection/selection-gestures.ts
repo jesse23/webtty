@@ -4,7 +4,7 @@
 // calls on a GestureHost (ADR 050, ADR 051, ADR 057, ADR 061); dispose() removes every
 // listener it added (ADR 065).
 
-import type { ScreenRange } from '../engine/engine-types';
+import type { ScreenRange } from '../../engine/engine-types';
 import {
   type Disposable,
   DisposableStore,

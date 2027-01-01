@@ -4,8 +4,8 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Blood } from '../../ghostty-web/blood';
-import { type BloodExports, instantiateBlood } from '../../ghostty-web/engine/blood/blood-context';
+import { Blood } from '../../blood/blood';
+import { type BloodExports, instantiateBlood } from '../../blood/blood-context';
 import { Ghostty, type TerminalEngine } from '../../ghostty-web/ghostty';
 
 const VENDOR_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -17,7 +17,7 @@ export const GHOSTTY_VT_DIR = path.join(VENDOR_DIR, 'ghostty-vt');
 export const WASM_PATH = path.join(GHOSTTY_VT_DIR, 'ghostty-vt-small.wasm');
 
 /** Blood's pkg/vt as the page loads it (ADR 079). */
-export const BLOOD_WASM_PATH = path.join(VENDOR_DIR, 'blood-vt', 'blood-vt.wasm');
+export const BLOOD_WASM_PATH = path.join(VENDOR_DIR, 'blood', 'blood-vt.wasm');
 
 /** The engine `loadEngine` loads: Blood with `WEBTTY_TEST_ENGINE=blood`, else Ghostty. */
 export const TEST_ENGINE = process.env.WEBTTY_TEST_ENGINE === 'blood' ? 'blood' : 'ghostty';

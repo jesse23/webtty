@@ -3,20 +3,20 @@
 // and colours applied at creation, and the cursor blink that DECSCUSR sets, kept in
 // Ghostty's mode 12 bit after every write.
 
-import type { RenderStateCursor } from './cell-types';
+import type { RenderStateCursor } from '../../engine/cell-types';
 import { scanCursorBlink } from './cursor-blink';
 import type { EngineContext } from './engine-context';
 import {
   DEFAULT_SCROLLBACK_LINES,
   FALLBACK_BACKGROUND,
   FALLBACK_FOREGROUND,
-} from './engine-defaults';
+} from '../../engine/engine-defaults';
 import type {
   ColorOverrides,
   ConfigColors,
   EngineColors,
   GhosttyTerminalConfig,
-} from './engine-types';
+} from '../../engine/engine-types';
 import type { OfficialLayout } from './official-layout';
 
 /** The scrollback byte ceiling under the line limit (ADR 046). */

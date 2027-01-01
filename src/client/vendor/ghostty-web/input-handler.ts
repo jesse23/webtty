@@ -3,7 +3,7 @@
 // container, the input element and the document, and hands each event to the key encoding,
 // the text-input echo guard or the mouse reporter in input/ (ADR 047, ADR 049, ADR 061);
 // dispose() removes every listener (ADR 065).
-import type { KeyEncoder } from './engine/engine-types';
+import type { KeyEncoder } from '../engine/engine-types';
 import type { TerminalEngine } from './ghostty';
 import {
   encodeKeyPress,

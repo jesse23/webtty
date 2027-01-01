@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { Ghostty, loadBlood } from '../../src/client/vendor/ghostty-web';
+import { loadBlood } from '../../src/client/vendor/blood/load-blood';
+import { Ghostty } from '../../src/client/vendor/ghostty-web';
 import { madeInputs, recordedInputs } from './inputs';
 import { type Contender, compare } from './speed-run';
 
@@ -23,7 +24,7 @@ const inputsAt = rest.indexOf('--inputs');
 const inputsDir = inputsAt < 0 ? null : rest.splice(inputsAt, 2)[1];
 const files: [name: string, file: string][] = [
   ['ghostty', path.join(vendor, 'ghostty-vt/ghostty-vt-small.wasm')],
-  ['blood', path.join(vendor, 'blood-vt/blood-vt.wasm')],
+  ['blood', path.join(vendor, 'blood/blood-vt.wasm')],
   ...rest.map((arg) => arg.split('=') as [string, string]),
 ];
 

@@ -1,5 +1,5 @@
 // Builds Blood's pkg/vt with webtty's patches and wrapper to the vendored
-// src/client/vendor/blood-vt/blood-vt.wasm and writes its sidecar (CLI entry, ADR 079).
+// src/client/vendor/blood/blood-vt.wasm and writes its sidecar (CLI entry, ADR 079).
 //
 //   bun scripts/build-blood-vt.ts --source <blood checkout> [--blood <compiler>]
 //       [--out <file>]  write only the wasm there and leave the vendored one
@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { LICENSE_FILES, verifiedWasm, writePin } from './blood-vt/pin';
 
-export const VENDOR_DIR = path.resolve(import.meta.dir, '../src/client/vendor/blood-vt');
+export const VENDOR_DIR = path.resolve(import.meta.dir, '../src/client/vendor/blood');
 
 /** The Blood release that webtty builds from. */
 export const RELEASE = {

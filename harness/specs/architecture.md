@@ -34,19 +34,20 @@ src/client:
   index.ts (entry)
     └► app/start-client.ts (composition root)
          └► features/*   ──► connection/, layout/, app/ (context, platform, client-config)
-                                   └► vendor/ghostty-web  (the barrel index.ts only)
-                                            └► vendor/ghostty-web/** internals ──► vendor/ghostty-vt (wasm, by URL)
+                                   ├► vendor/ghostty-web  (the barrel index.ts only)
+                                   │        └► vendor/ghostty-web/** internals ──► vendor/engine, vendor/ghostty-vt (wasm, by URL)
+                                   └► vendor/blood  (load-blood.ts only) ──► vendor/engine
 ```
 
 | Rule | Checked by |
 |---|---|
 | `src/client/**` imports no `node:*` module and nothing from `src/server`, `src/cli` or `src/pty`. It may import **types only** from `src/config` (`import type`, erased from the bundle by `verbatimModuleSyntax`). | `scripts/check-architecture.ts` |
 | `src/server`, `src/cli`, `src/pty`, `src/config` never import `src/client`. `src/cli` never imports `src/server` (it starts it as a process). | same |
-| `src/client/vendor/ghostty-web/**` imports nothing outside itself. | same |
-| App code (`src/client/**` outside `vendor/`) imports vendor code only through `vendor/ghostty-web` (the barrel), never a deep path. Tests may deep-import. | same |
+| `src/client/vendor/ghostty-web/**` and `src/client/vendor/blood/**` import nothing outside themselves but `vendor/engine/`, which imports neither: an engine never sees the other one (ADR 079). | same |
+| App code (`src/client/**` outside `vendor/`) imports vendor code only through `vendor/ghostty-web` (the barrel) and `vendor/blood/load-blood`, never a deep path. Tests may deep-import. | same |
 | `src/client/features/<a>/**` never imports `src/client/features/<b>/**`. Features reach each other only through handles the composition root passes in. | same |
 | `src/client/app/**` (except the composition root `app/start-client.ts`), `connection/**` and `layout/**` never import `src/client/features/**`: they sit below the features, so a feature importing them cannot reach another feature through them. | same |
-| Inside the vendored tree, the parts of a split facade (`engine/`, `core/`, `render/`, `input/`, `selection/`) import narrow interfaces (`engine/engine-types.ts`, `core/host-types.ts`, `render/renderable.ts`) with `import type`, never a facade (`ghostty.ts`, `terminal.ts`, `renderer.ts`, `input-handler.ts`, `selection-manager.ts`), not even as a type, so a part depends on no facade class and no runtime import cycle can form. The facade passes its classes where a part holds them (`OpenedParts<CanvasRenderer, …>`). | same (any import of a facade from a part, and any runtime cycle), plus review |
+| Inside the vendored tree, the parts of a split facade (`engine/`, `core/`, `render/`, `input/`, `selection/`) import narrow interfaces (`vendor/engine/engine-types.ts`, `core/host-types.ts`, `render/renderable.ts`) with `import type`, never a facade (`ghostty.ts`, `terminal.ts`, `renderer.ts`, `input-handler.ts`, `selection-manager.ts`), not even as a type, so a part depends on no facade class and no runtime import cycle can form. The facade passes its classes where a part holds them (`OpenedParts<CanvasRenderer, …>`). | same (any import of a facade from a part, and any runtime cycle), plus review |
 | A file under a `test-support/` folder is never named `*.test.ts`, and no file imports a `*.test.ts` file. | same |
 | Test files (`*.test.ts`) may cross the client/server line (contract tests); the import rules above apply to source files only. | same |
 | The checker counts `.ts` files only, excluding `*.d.ts`; fixtures, the wasm, JSON, Markdown, HTML and CSS are not source. | same |
@@ -182,8 +183,11 @@ src/
     test-support.test.ts        the fakes' self-tests (a test-support/ folder holds no *.test.ts)
     vendor/
       ghostty-vt/               untouched: official wasm, sidecar, signature, LICENSE, PROVENANCE.md
-      blood-vt/                 Blood's pkg/vt as wasm, its sidecar, wrapper/, patches/, licences, PROVENANCE.md (ADR 079)
-      tests/                    vendor tests, Biome-linted, mirroring ghostty-web/ (engine/, core/, render/, input/, selection/, lifecycle/, links/, addons/)
+      engine/                   what both engines use and neither owns; see "The vendored layer"
+      blood/                    the Blood engine, all of it: its TypeScript, its wasm and sidecar, wrapper/, patches/,
+                                licences, PROVENANCE.md (ADR 079)
+      tests/                    vendor tests, Biome-linted, mirroring ghostty-web/ (engine/, core/, render/, input/, selection/, lifecycle/, links/, addons/);
+                                engine/ also has those of vendor/engine/, blood/ those of vendor/blood/
         support/                wasm.ts (the one WASM path, a cached loadGhostty(), countedGhostty()), fake-canvas.ts, fake-event-target.ts,
                                 engine-harness.ts (engine parts without the facade), terminal-text.ts (row text, cell colours),
                                 selection-fixture.ts (a SelectionManager on a recording canvas and document),
@@ -205,7 +209,7 @@ scripts/
                                 bench-args.ts, cdp.ts (a running Chrome's DevTools), screencast.ts, inputs.ts (trackpad,
                                 wheel, TrackPoint), scenarios.ts, measure.ts, page.ts, metrics.ts (pure), summary.ts,
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
-  build-blood-vt.ts             CLI only: builds vendor/blood-vt from a Blood checkout, or --verify (ADR 079)
+  build-blood-vt.ts             CLI only: builds vendor/blood from a Blood checkout, or --verify (ADR 079)
   blood-vt/                     pin.ts (sidecar, hashes)
   vt-compare/                   both engines after the same bytes: behave.ts (what differs), speed.ts (size, speed, memory);
                                 cases.ts, mouse-cases.ts, differences.ts, engines.ts, inputs.ts, speed-run.ts (ADR 079)
@@ -222,8 +226,6 @@ scripts/
 ghostty-web/
   index.ts              public barrel: the only path app code imports (adds Glide, Pace, watchDevicePixelRatio, DisposableStore, listen)
   ghostty.ts            facade: Ghostty factory class + re-exports of engine types           (≤ 300)
-  blood.ts              facade: Blood factory class, the other TerminalEngine (ADR 079)
-  load-blood.ts         imports blood.ts when a page runs on it, a file of its own in the build
   terminal.ts           facade: Terminal (xterm-compatible API, emitters, OpenedParts)      (≤ 600)
   renderer.ts           facade: CanvasRenderer orchestration                                (≤ 500)
   input-handler.ts      facade: InputHandler (options object)                               (≤ 300)
@@ -233,15 +235,12 @@ ghostty-web/
   link-detector.ts  link-types.ts  addons/fit.ts  fn-table.ts
   providers/            osc8-link-provider.ts  url-regex-provider.ts  open-link.ts (openLinkOnModifier, the one activation rule)
   lifecycle/            disposable-store.ts (DisposableStore, listen, toDisposable) – webtty-original
-  engine/               every wasm call; no DOM
-    engine-types.ts  cell-types.ts  wasm-exports.ts  vt-layout.ts  official-layout.ts  key-tables.ts  scratch.ts
-    wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  row-ref.ts  scrollback-pages.ts
+  engine/               every call of Ghostty's wasm; no DOM
+    engine-host.ts  wasm-exports.ts  vt-layout.ts  official-layout.ts  key-tables.ts  scratch.ts
+    wasm-loader.ts  engine-context.ts  official-terminal.ts  render-state.ts  scrollback-pages.ts
     selection-binding.ts  search-binding.ts  mouse-encoder-binding.ts  paste-focus-binding.ts  key-encoder-binding.ts
     engine-effects.ts (FnTable callbacks, clipboard write, readTitle)  grid-refs.ts (grid and screen refs, row wrap, hyperlinkAt)
-    blood/               the second engine, on vendor/blood-vt (ADR 079): blood-terminal.ts (facade)  blood-context.ts (wasm calls)
-                         blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts  blood-mouse.ts  blood-effects.ts
-                         blood-clipboard.ts  blood-clipboard-write.ts  blood-base64.ts  blood-key-codes.ts  blood-key-encoder.ts
-    engine-config.ts (EngineConfig: apply, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts  text-mime.ts  key-protocol-reply.ts
+    engine-config.ts (EngineConfig: apply, colour writes, the DECSCUSR blink)  cursor-blink.ts  vt-writer.ts  ris-scan.ts
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
     dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts
@@ -253,11 +252,27 @@ ghostty-web/
                         font-metrics.ts  cell-painter.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
                         app-colors.ts (the default colours a program changed, ADR 073)
-  input/                key-types.ts  key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
+  input/                key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
   selection/            selection-coords.ts  selection-gestures.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
 
-The wasm stays at `vendor/ghostty-vt/`; `engine/wasm-loader.ts` resolves its default URL as `../../ghostty-vt/ghostty-vt-small.wasm`. The client always passes `/ghostty-vt-small.wasm` explicitly.
+The second engine and what both use are beside it, so that each engine can change or go without the other (ADR 079):
+
+```
+engine/                 no wasm call, no DOM, nothing of either engine
+  engine-types.ts       the interface: TerminalEngine, GhosttyTerminal, KeyEncoder and what they take and return
+  cell-types.ts  key-types.ts  row-ref.ts (a decoded row)  engine-defaults.ts  read-wasm.ts  text-mime.ts  key-protocol-reply.ts
+blood/
+  load-blood.ts         the way in: imports blood.ts when a page runs on it, a file of its own in the build
+  blood.ts              facade: Blood factory class, the other TerminalEngine
+  blood-terminal.ts (facade)  blood-context.ts (wasm calls)  blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts
+  blood-mouse.ts  blood-effects.ts  blood-clipboard.ts  blood-clipboard-write.ts  blood-base64.ts  blood-key-codes.ts  blood-key-encoder.ts
+  blood-vt.wasm  blood-vt.wasm.json  wrapper/  patches/  the licences
+```
+
+`terminal.ts`, `core/`, `render/`, `input/`, `selection/` and the links are general terminal code, for either engine. They stay in `ghostty-web/`, where their history is.
+
+The wasm of libghostty-vt stays at `vendor/ghostty-vt/`; `engine/wasm-loader.ts` resolves its default URL as `../../ghostty-vt/ghostty-vt-small.wasm`. The client always passes `/ghostty-vt-small.wasm` explicitly.
 
 ## Module kinds and patterns
 
@@ -328,9 +343,9 @@ Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines includ
 | Files | Aim | Hard limit |
 |---|---|---|
 | App, server, CLI, config, pty, scripts source | ≤ 200 | 300 |
-| Vendored ghostty-web source | ≤ 400 | 600 (facade limits in the tree above) |
+| Vendored source (`ghostty-web/`, `engine/`, `blood/`) | ≤ 400 | 600 (facade limits in the tree above) |
 | `engine/render-state.ts` (the per-cell decode hot path, kept as one unit) | — | 700 |
-| Data tables: `input/key-map.ts`, `input/key-types.ts` (the `Key` enum), `engine/official-layout.ts` | — | exempt, listed with the reason |
+| Data tables: `input/key-map.ts`, `vendor/engine/key-types.ts` (the `Key` enum), `engine/official-layout.ts` | — | exempt, listed with the reason |
 | Test files | ≤ 600 | 800 |
 | Functions | ≤ 60 lines | not checked; hot paths (`decodeRow`, `render`) say why when longer |
 
@@ -380,4 +395,4 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 | Server composition | `createServer`, SessionStore, route table, `ws/` and `sessions/`, config split | [ADR 062](../adrs/062.server.composition.md) | ✅ |
 | CLI command modules | `main.ts`, WebttyClient, one file per command with injected deps | [ADR 063](../adrs/063.cli.command-modules.md) | ✅ |
 | Test strategy | test-support fakes, injected happy-dom, in-process server tests, vendor test mirror, listener snapshots, close-code contract test, per-layer coverage check (`scripts/check-coverage.ts`) | [ADR 064](../adrs/064.architecture.test-strategy.md) | ✅ |
-| Second engine | `TerminalEngine`, `engine/blood/` beside the official binding, tests that run on either | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
+| Second engine | `TerminalEngine`, `vendor/blood/` beside `vendor/ghostty-web/`, tests that run on either | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
