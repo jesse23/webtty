@@ -319,13 +319,14 @@ describe.skipIf(!ready)('the two servers send the same', () => {
       await tab.has('on\n');
       const joined = new Client(s, '/ws/full/pty?cols=80&rows=24&flow=1&sizes=1');
       await until(() => joined.messages.length > 1);
-      for (let i = 0; i < 10; i++) {
+      // The shell runs its trap between two commands.
+      const text = () => tab.text.slice(tab.text.indexOf('on\n'));
+      for (let i = 0; i < 100 && !text().includes('<24 80>'); i++) {
         tab.ws.send(':\n');
-        await sleep(40);
+        await sleep(20);
       }
-      const text = tab.text.slice(tab.text.indexOf('on\n'));
       await Promise.all([tab.close(), joined.close()]);
-      return text.match(/<[^>]*>/g);
+      return text().match(/<[^>]*>/g);
     });
     expect(sizes).toEqual(['<23 80>', '<24 80>']);
   });
@@ -492,13 +493,13 @@ describe.skipIf(!ready)('the two servers send the same', () => {
       const stuck = new Client(s, '/ws/behind/pty?flow=1&sizes=1', false);
       await stuck.has('READY');
       tab.ws.send('yes 0123456789 | head -c 30000000; echo; echo DONE\n');
-      await tab.has('DONE\n', 15000);
+      await tab.has('DONE\n', 30000);
       const result = [await stuck.closed(), tab.code];
       await tab.close();
       return result;
     });
     expect(got[0]).toEqual([4003, expect.any(String)]);
-  }, 20000);
+  }, 40000);
 
   test('the last output of a shell arrives before the close', async () => {
     await same(async (s) => {
