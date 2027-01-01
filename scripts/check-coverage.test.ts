@@ -98,13 +98,8 @@ describe('coverageLayerOf', () => {
     ['src/client/app/start-client.ts', 'client'],
     ['src/client/test-support/fake-socket.ts', undefined],
     ['src/client/features/kitty/graphics/test-support/graphics-harness.ts', undefined],
-    ['src/server/app.ts', 'server'],
-    ['src/server/app.test.ts', undefined],
-    ['src/cli/main.ts', 'cli'],
-    ['src/config/index.ts', 'config'],
-    ['src/pty/index.ts', 'pty'],
-    ['src/runtime.ts', 'shared'],
-    ['src/test-support/fake-pty.ts', undefined],
+    ['src/client/app/start-client.test.ts', undefined],
+    ['src/new.ts', 'client'],
     ['scripts/build.ts', undefined],
   ];
   for (const [file, layer] of cases) {
@@ -115,7 +110,7 @@ describe('coverageLayerOf', () => {
 });
 
 describe('the targets (architecture SPEC "Testing")', () => {
-  test('vendor 85/80, every other layer 95/90', () => {
+  test('vendor 85/80, the rest 95/90', () => {
     for (const layer of LAYER_TARGETS) {
       const expected = layer.name === 'vendor' ? [0.85, 0.8] : [0.95, 0.9];
       expect([layer.lines, layer.functions]).toEqual(expected);
@@ -140,20 +135,20 @@ describe('ratio', () => {
 describe('totalsByLayer and formatLayer', () => {
   test('sums each layer and skips test code', () => {
     const totals = totalsByLayer([
-      covered('src/server/a.ts', 10, 2),
-      { ...covered('src/server/b.ts', 10, 2), linesHit: 5, functionsHit: 1 },
-      covered('src/server/c.test.ts', 100, 100),
+      covered('src/client/a.ts', 10, 2),
+      { ...covered('src/client/b.ts', 10, 2), linesHit: 5, functionsHit: 1 },
+      covered('src/client/c.test.ts', 100, 100),
     ]);
-    const server = totals.find((layer) => layer.name === 'server');
-    expect(server?.totals).toEqual({
+    const client = totals.find((layer) => layer.name === 'client');
+    expect(client?.totals).toEqual({
       linesFound: 20,
       linesHit: 15,
       functionsFound: 4,
       functionsHit: 3,
     });
     expect(totals.map((layer) => layer.name)).toEqual(LAYER_TARGETS.map((layer) => layer.name));
-    expect(server && formatLayer(server)).toBe(
-      'server   lines  75.00% (≥ 95.00%)  functions  75.00% (≥ 90.00%)',
+    expect(client && formatLayer(client)).toBe(
+      'client   lines  75.00% (≥ 95.00%)  functions  75.00% (≥ 90.00%)',
     );
   });
 });
@@ -164,10 +159,11 @@ describe('coverageFailures', () => {
   });
 
   test('a layer under its line or function share', () => {
-    const low = { ...covered('src/cli/x.ts', 100, 10), linesHit: 90, functionsHit: 8 };
+    const low = { ...covered('src/client/x.ts', 10000, 1000), linesHit: 9000, functionsHit: 800 };
+    // The listed pure modules count toward the client too, hence not exactly 90 and 80.
     expect(coverageFailures([...allPure(), low])).toEqual([
-      'cli: lines 92.31% < 95.00%',
-      'cli: functions 87.50% < 90.00%',
+      expect.stringMatching(/^client: lines 90\.\d\d% < 95\.00%$/),
+      expect.stringMatching(/^client: functions 8\d\.\d\d% < 90\.00%$/),
     ]);
   });
 
@@ -195,17 +191,17 @@ describe('coverageFailures', () => {
 describe('source files no test loads', () => {
   const cases: [string, string[], string[]][] = [
     // name, sources, failures
-    ['a loaded source passes', ['src/server/a.ts'], []],
+    ['a loaded source passes', ['src/client/a.ts'], []],
     [
       'a source with no record fails',
-      ['src/server/new.ts'],
-      ['src/server/new.ts: not loaded by any test (add a test, or list it in NOT_LOADED)'],
+      ['src/client/new.ts'],
+      ['src/client/new.ts: not loaded by any test (add a test, or list it in NOT_LOADED)'],
     ],
     ['a listed type-only module or entry passes', [...NOT_LOADED], []],
   ];
   for (const [name, sources, failures] of cases) {
     test(name, () => {
-      expect(coverageFailures([...allPure(), covered('src/server/a.ts')], sources)).toEqual(
+      expect(coverageFailures([...allPure(), covered('src/client/a.ts')], sources)).toEqual(
         failures,
       );
     });
@@ -222,27 +218,27 @@ describe('source files no test loads', () => {
     const root = tmpRepo();
     for (const file of [
       'src/a.ts',
-      'src/server/b.ts',
-      'src/server/b.test.ts',
-      'src/server/test-support/fake.ts',
+      'src/client/b.ts',
+      'src/client/b.test.ts',
+      'src/client/test-support/fake.ts',
       'src/client/types.d.ts',
       'src/client/c.css',
     ]) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), '');
     }
-    expect(sourceFiles(root)).toEqual(['src/a.ts', 'src/server/b.ts']);
+    expect(sourceFiles(root)).toEqual(['src/a.ts', 'src/client/b.ts']);
     expect(sourceFiles(tmpRepo())).toEqual([]);
   });
 
   test('runCoverageCheck fails on a source file missing from the report', () => {
     const root = tmpRepo(lcov(...allPure()));
-    fs.mkdirSync(path.join(root, 'src', 'pty'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'src', 'pty', 'x.ts'), '');
+    fs.mkdirSync(path.join(root, 'src', 'client'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'client', 'x.ts'), '');
     const lines: string[] = [];
     expect(runCoverageCheck(root, (line) => lines.push(line))).toBe(1);
     expect(lines).toContain(
-      'coverage: src/pty/x.ts: not loaded by any test (add a test, or list it in NOT_LOADED)',
+      'coverage: src/client/x.ts: not loaded by any test (add a test, or list it in NOT_LOADED)',
     );
   });
 });
@@ -265,9 +261,11 @@ describe('runCoverageCheck', () => {
 
   test('prints each failure and returns 1', () => {
     const lines: string[] = [];
-    const report = lcov(...allPure(), { ...covered('src/pty/x.ts'), linesHit: 0 });
+    const report = lcov(...allPure(), { ...covered('src/client/x.ts', 1000), linesHit: 0 });
     expect(runCoverageCheck(tmpRepo(report), (line) => lines.push(line))).toBe(1);
-    expect(lines).toContain('coverage: pty: lines 0.00% < 95.00%');
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^coverage: client: lines \d\d\.\d\d% < 95\.00%$/),
+    );
     expect(lines.at(-1)).toStartWith('1 coverage target(s) missed');
   });
 });

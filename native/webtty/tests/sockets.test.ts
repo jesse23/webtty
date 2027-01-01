@@ -5,9 +5,8 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { WebSocket } from 'ws';
 import { type Running, ready, sleep, startServer, until } from './servers';
-import { Client, create, open, SHELL } from './terminals';
+import { Client, create, frame, open, SHELL, sendFrames } from './terminals';
 
 // A busy machine can take seconds to start a program.
 setDefaultTimeout(30000);
@@ -212,10 +211,13 @@ describe.skipIf(!ready)('the two servers send the same', () => {
       tab.ws.send('stty raw; echo raw; head -c 200000 | cksum; stty sane -echo -opost\n');
       await tab.has('raw');
       const data = Buffer.from('0123456789é'.repeat(20000)).subarray(0, 200000);
-      tab.ws.send(data.subarray(0, 50001), { fin: false, binary: true });
-      tab.ws.send(data.subarray(50001, 90000), { fin: false });
-      tab.ws.send(data.subarray(90000), { fin: true });
+      const end = await sendFrames(s, '/ws/paste/pty?cols=80&rows=24', [
+        frame(0x02, data.subarray(0, 50001)),
+        frame(0x00, data.subarray(50001, 90000)),
+        frame(0x80, data.subarray(90000)),
+      ]);
       await tab.has(' 200000');
+      end();
       const text = tab.text;
       await tab.close();
       return text;

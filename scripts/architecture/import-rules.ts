@@ -32,7 +32,7 @@ export interface ImportSite {
 
 interface ImportRule {
   id: RuleId;
-  /** Test code is exempt from every rule but the test-import one (contract tests). */
+  /** Test code is exempt from every rule but the test-import one */
   appliesToTests: boolean;
   /** A message when the import breaks the rule, else null. */
   broken(site: ImportSite): string | null;
@@ -60,7 +60,6 @@ const FEATURE_RE = /^src\/client\/features\/([^/]+)\//;
 const BELOW_FEATURES_RE = /^src\/client\/(app|connection|layout)\//;
 const COMPOSITION_ROOT = 'src/client/app/start-client.ts';
 const BROWSER_SIDE: Layer[] = ['client', 'vendor'];
-const NODE_SIDE: Layer[] = ['server', 'cli', 'pty', 'config'];
 
 function isBrowserSide(file: string): boolean {
   return BROWSER_SIDE.includes(layerOf(file));
@@ -77,40 +76,11 @@ export const IMPORT_RULES: ImportRule[] = [
         : null,
   },
   {
-    id: 'client-server',
+    id: 'client-outside',
     appliesToTests: false,
     broken: ({ from, ref, target }) =>
-      isBrowserSide(from) &&
-      isRelative(ref.specifier) &&
-      ['server', 'cli', 'pty'].includes(layerOf(target))
-        ? `imports ${target}; the client imports nothing from the server, CLI or PTY`
-        : null,
-  },
-  {
-    id: 'client-config-value',
-    appliesToTests: false,
-    broken: ({ from, ref, target }) =>
-      isBrowserSide(from) &&
-      isRelative(ref.specifier) &&
-      layerOf(target) === 'config' &&
-      !ref.typeOnly
-        ? `imports ${target} as a value; the client takes config types only (import type)`
-        : null,
-  },
-  {
-    id: 'server-client',
-    appliesToTests: false,
-    broken: ({ from, ref, target }) =>
-      NODE_SIDE.includes(layerOf(from)) && isRelative(ref.specifier) && isBrowserSide(target)
-        ? `imports the client file ${target}`
-        : null,
-  },
-  {
-    id: 'cli-server',
-    appliesToTests: false,
-    broken: ({ from, ref, target }) =>
-      layerOf(from) === 'cli' && isRelative(ref.specifier) && layerOf(target) === 'server'
-        ? `imports ${target}; the CLI starts the server as a process`
+      isBrowserSide(from) && isRelative(ref.specifier) && !target.startsWith('src/client/')
+        ? `imports ${target}; the page is built from src/client alone`
         : null,
   },
   {

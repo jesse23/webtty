@@ -124,10 +124,10 @@ describe('isNodeBuiltin', () => {
     ['fs', true],
     ['fs/promises', true],
     ['path', true],
-    ['ws', false],
+    ['happy-dom', false],
     ['bun:test', false],
     ['./fs', false],
-    ['@lydell/node-pty', false],
+    ['@biomejs/biome', false],
   ];
   for (const [specifier, expected] of cases) {
     test(`${specifier} → ${expected}`, () => expect(isNodeBuiltin(specifier)).toBe(expected));

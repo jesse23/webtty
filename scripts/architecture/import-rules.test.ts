@@ -9,10 +9,7 @@ const file = (path: string, ...lines: string[]): SourceFile => ({
 
 // Files the fixtures import, so relative specifiers resolve as they do in the tree.
 const TREE = [
-  file('src/server/flow.ts'),
-  file('src/cli/http.ts'),
-  file('src/pty/index.ts'),
-  file('src/config/index.ts'),
+  file('scripts/build.ts'),
   file('src/client/ack.ts'),
   file('src/client/vendor/terminal/index.ts'),
   file('src/client/vendor/terminal/glide.ts'),
@@ -42,66 +39,17 @@ describe('checkImports', () => {
       ['client-node'],
     ],
     [
-      'client imports the server',
+      'client imports a script',
       'src/client/a.ts',
-      "import { x } from '../server/flow';",
-      ['client-server'],
+      "import { x } from '../../scripts/build';",
+      ['client-outside'],
     ],
     [
-      'client imports the CLI',
+      'client imports a type from outside',
       'src/client/a.ts',
-      "import { x } from '../cli/http';",
-      ['client-server'],
+      "import type { X } from '../shared';",
+      ['client-outside'],
     ],
-    [
-      'client imports the PTY',
-      'src/client/a.ts',
-      "import type { P } from '../pty';",
-      ['client-server'],
-    ],
-    [
-      'client imports config values',
-      'src/client/a.ts',
-      "import { loadConfig } from '../config';",
-      ['client-config-value'],
-    ],
-    [
-      'client imports config values in commented multi-line braces',
-      'src/client/a.ts',
-      "import {\n  loadConfig, // why\n} from '../config';",
-      ['client-config-value'],
-    ],
-    [
-      'client without semicolons imports config values after a type re-export',
-      'src/client/a.ts',
-      "export type { Config } from '../config'\nimport { loadConfig } from '../config'",
-      ['client-config-value'],
-    ],
-    [
-      'client imports config types',
-      'src/client/a.ts',
-      "import type { Config } from '../config';",
-      [],
-    ],
-    [
-      'server imports the client',
-      'src/server/a.ts',
-      "import { OutputAck } from '../client/ack';",
-      ['server-client'],
-    ],
-    [
-      'config imports the vendor',
-      'src/config/a.ts',
-      "import type { T } from '../client/vendor/terminal';",
-      ['server-client'],
-    ],
-    [
-      'cli imports the server',
-      'src/cli/a.ts',
-      "import { x } from '../server/flow';",
-      ['cli-server'],
-    ],
-    ['server imports the pty', 'src/server/a.ts', "import { spawnPty } from '../pty';", []],
     [
       'vendor imports app code',
       'src/client/vendor/terminal/a.ts',
@@ -250,9 +198,9 @@ describe('checkImports', () => {
       ['test-import'],
     ],
     [
-      'client test imports the server',
+      'client test imports a script',
       'src/client/a.test.ts',
-      "import { x } from '../server/flow';",
+      "import { x } from '../../scripts/build';",
       [],
     ],
     [
@@ -273,7 +221,7 @@ describe('checkImports', () => {
       "import fs from 'node:fs';",
       [],
     ],
-    ['server uses node', 'src/server/a.ts', "import fs from 'node:fs';", []],
+    ['a script uses node', 'scripts/a.ts', "import fs from 'node:fs';", []],
   ];
   for (const [name, path, line, expected] of cases) {
     test(name, () => expect(rulesBroken(path, line)).toEqual(expected));
@@ -282,10 +230,10 @@ describe('checkImports', () => {
   test('keys a violation by rule, file and target, and says where it is', () => {
     const [violation] = checkImports([
       ...TREE,
-      file('src/client/a.ts', '', "import { x } from '../server/flow';"),
+      file('src/client/a.ts', '', "import { x } from '../../scripts/build';"),
     ]);
-    expect(violation.key).toBe('client-server src/client/a.ts -> src/server/flow.ts');
-    expect(violation.message).toStartWith('src/client/a.ts:2 imports src/server/flow.ts');
+    expect(violation.key).toBe('client-outside src/client/a.ts -> scripts/build.ts');
+    expect(violation.message).toStartWith('src/client/a.ts:2 imports scripts/build.ts');
   });
 
   test('every rule has a distinct id', () => {

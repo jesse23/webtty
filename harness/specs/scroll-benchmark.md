@@ -50,10 +50,10 @@ It answers three questions for each app and input device:
 
 ## Running it
 
-1. Build each webtty to compare and start it on its own port. A build before a change is a `git worktree` at that commit; a build with one change switched off is a worktree with that change neutralised. Start each server without the outer terminal's identity, so apps do not take it for that terminal:
+1. Build each webtty to compare (`bun run build`, then `bun run build:native`) and start it on its own port. A build before a change is a `git worktree` at that commit; a build with one change switched off is a worktree with that change neutralised. Start each server without the outer terminal's identity, so apps do not take it for that terminal:
 
    ```
-   env -u TERM_PROGRAM -u TERM_PROGRAM_VERSION PORT=2401 bun run dist/server/index.js
+   env -u TERM_PROGRAM -u TERM_PROGRAM_VERSION PORT=2401 native/webtty/webtty serve
    ```
 
 2. Start Chrome with a DevTools port (the benchmark never launches one):

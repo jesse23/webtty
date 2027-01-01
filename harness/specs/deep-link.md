@@ -22,7 +22,7 @@ Two related problems:
 
 ### Out of scope
 
-- `webtty://` custom URL scheme — requires a native app bundle (`Info.plist`). webtty is an npm CLI with no bundle. Documented as a future path in the [3rd Party Integration](#3rd-party-integration) section.
+- `webtty://` custom URL scheme — requires a native app bundle (`Info.plist`). webtty is a command-line program with no bundle. Documented as a future path in the [3rd Party Integration](#3rd-party-integration) section.
 - CLI changes — `webtty go <id>` is unchanged.
 - SSE event stream — out of scope for this spec; the WebSocket already serves real-time output.
 
@@ -78,11 +78,7 @@ Before this SPEC, webtty's `GET /api/sessions` response was:
 
 The PTY PID was not exposed. Vibe Island could not map a shell PID to a webtty session, and therefore could not construct the jump URL `http://127.0.0.1:PORT/s/<id>`.
 
-Both PTY backends have the PID available:
-- **node-pty**: `ptyProc.pid` (property on `IPty`)
-- **Bun**: `proc.pid` (property on `Bun.spawn` result)
-
-It is surfaced through `PtyProcess`, `Session`, and `sessionToJson`.
+The server knows the PID of each shell it starts and sends it with the session.
 
 ### Port discovery
 
@@ -100,7 +96,7 @@ Constraints:
 
 iTerm2 registers `iterm2://` via `CFBundleURLTypes` in `Info.plist`. VS Code registers `vscode://` the same way. Both are native app bundles.
 
-webtty is an npm CLI — no `Info.plist`, no bundle. A `webtty://` scheme would require a small native shim (Electron or Swift) that registers the protocol and proxies to the local server. This would unlock notification-click → open-webtty without going through a browser URL bar. Deferred — the `http://` URL is sufficient for now.
+webtty is a command-line program — no `Info.plist`, no bundle. A `webtty://` scheme would require a small native shim (Electron or Swift) that registers the protocol and proxies to the local server. This would unlock notification-click → open-webtty without going through a browser URL bar. Deferred — the `http://` URL is sufficient for now.
 
 ---
 
@@ -120,16 +116,6 @@ webtty is an npm CLI — no `Info.plist`, no bundle. A `webtty://` scheme would 
 
 ### PID in session API — detail
 
-**`PtyProcess` interface** (`src/pty/pty-process.ts`): add `pid: number`.
-
-**Backends**:
-- `src/pty/node-backend.ts`: return `pid: ptyProc.pid`
-- `src/pty/bun-backend.ts`: return `pid: proc.pid`
-
-**`Session`** (`src/server/sessions/session.ts`): no change to the Session struct — `pty.pid` is read directly from the PtyProcess when serializing.
-
-**`sessionToJson`**: include `pid: s.pty?.pid ?? null`.
-
 **API response** (updated shape):
 
 ```json
@@ -140,14 +126,14 @@ webtty is an npm CLI — no `Info.plist`, no bundle. A `webtty://` scheme would 
 
 ### PID-based navigation — detail
 
-**New server route** (`src/server/routes/page-routes.ts`):
+**Server route** (`native/webtty/routes.blood`):
 
 ```
 GET /p/<pid>
 ```
 
 1. Parse `<pid>` as integer; return 404 if not a valid positive integer
-2. `SessionStore.findByPid` finds the session where `session.pty?.pid === pid`
+2. Find the session whose shell has that PID
 3. If found: `302 Location: /s/<id>` — browser lands at the canonical session URL
 4. If not found: 404
 

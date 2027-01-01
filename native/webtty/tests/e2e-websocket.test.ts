@@ -3,29 +3,19 @@
 // and the stop once the last session ends (ADR 062, ADR 064, ADR 080). The tests share one
 // server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { WebSocket } from 'ws';
 import { ApcSplitter } from '../../../src/client/features/kitty/protocol/apc-splitter';
-import { isWindows, runningUnderBun } from '../../../src/runtime';
-import { startTestServer, type TestServer } from '../../../src/test-support/live-server';
-import { type TmpHome, useTmpHome } from '../../../src/test-support/server-harness';
+import { type Running, ready, startServer, until } from './servers';
 
 const ANSI_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 const stripAnsi = (s: string) => s.replace(ANSI_RE, '');
-
-// cmd.exe requires CR+LF to execute commands; sh/bash accept LF alone.
-const NL = process.platform === 'win32' ? '\r\n' : '\n';
-
-// On Windows, Bun's ConPTY/net.Socket integration doesn't support the pipe handles node-pty
-// requires, so these real-shell tests cannot run in a Bun test process there.
-const noPtyInProcess = isWindows() && runningUnderBun();
 
 function connectWs(wsUrl: string): Promise<{ ws: WebSocket; messages: string[] }> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(wsUrl);
     const messages: string[] = [];
-    ws.on('message', (data) => messages.push(data.toString()));
-    ws.on('open', () => resolve({ ws, messages }));
-    ws.on('error', reject);
+    ws.onmessage = (e) => messages.push(String(e.data));
+    ws.onopen = () => resolve({ ws, messages });
+    ws.onerror = reject;
   });
 }
 
@@ -69,35 +59,34 @@ function waitForContent(messages: string[], content: string, timeout = 3000): Pr
   });
 }
 
+function closeCode(ws: WebSocket): Promise<number> {
+  return new Promise((resolve) => ws.addEventListener('close', (e) => resolve(e.code)));
+}
+
 function closeWs(ws: WebSocket): Promise<void> {
   return new Promise((resolve) => {
     if (ws.readyState === WebSocket.CLOSED) return resolve();
-    ws.on('close', () => resolve());
+    ws.addEventListener('close', () => resolve());
     ws.close();
   });
 }
 
-describe.skipIf(noPtyInProcess)('websocket', () => {
-  let live: TestServer;
+describe.skipIf(!ready)('websocket', () => {
+  let server: Running;
   let baseUrl: string;
   let wsBase: string;
-  let home: TmpHome;
 
   beforeAll(async () => {
-    home = useTmpHome('ws-test');
-    live = await startTestServer();
-    baseUrl = live.base;
-    wsBase = live.wsBase;
+    server = await startServer('native', JSON.stringify({ shell: '/bin/sh' }));
+    baseUrl = server.base;
+    wsBase = baseUrl.replace(/^http/, 'ws');
   });
 
-  afterAll(() => {
-    live.close();
-    home.restore();
-  });
+  afterAll(() => server?.stop());
 
   test('rejects connection for non-existent session with code 4001', async () => {
     const ws = new WebSocket(`${wsBase}/ws/no-such-session/pty`);
-    const code = await new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
+    const code = await closeCode(ws);
     expect(code).toBe(4001);
   });
 
@@ -139,45 +128,41 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     expect(replay.indexOf('Terminal UI')).toBe(replay.lastIndexOf('Terminal UI'));
   });
 
-  test.skipIf(process.platform === 'win32')(
-    'image data stays out of the replay, also for a client that joins inside an image (ADR 072)',
-    async () => {
-      await fetch(`${baseUrl}/api/sessions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: 'ws-test-image' }),
-      });
-      const url = `${wsBase}/ws/ws-test-image/pty?cols=80&rows=24`;
-      const first = await connectWs(url);
-      await waitForPrompt(first.messages);
-      // The payload is spelled so that the echoed command line does not contain it.
-      const half = "printf 'QU%s' $(yes JD | head -n 5000)";
-      first.ws.send(
-        `printf 'BEFORE-%s' $((40+2)); printf '\\033_Ga=T,C=1,s=1,v=1;'; ${half}; read x; ${half}; printf '\\033\\\\AFTER-%s\\n' $((40+2))${NL}`,
-      );
-      await waitForContent(first.messages, 'QUJD'.repeat(5000));
+  test('image data stays out of the replay, also for a client that joins inside an image (ADR 072)', async () => {
+    await fetch(`${baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'ws-test-image' }),
+    });
+    const url = `${wsBase}/ws/ws-test-image/pty?cols=80&rows=24`;
+    const first = await connectWs(url);
+    await waitForPrompt(first.messages);
+    // The payload is spelled so that the echoed command line does not contain it.
+    const half = "printf 'QU%s' $(yes JD | head -n 5000)";
+    first.ws.send(
+      `printf 'BEFORE-%s' $((40+2)); printf '\\033_Ga=T,C=1,s=1,v=1;'; ${half}; read x; ${half}; printf '\\033\\\\AFTER-%s\\n' $((40+2))\n`,
+    );
+    await waitForContent(first.messages, 'QUJD'.repeat(5000));
 
-      const late = await connectWs(url);
-      await waitForContent(late.messages, 'BEFORE-42');
-      expect(late.messages.join('')).not.toContain('QUJD');
-      first.ws.send(NL);
-      await waitForContent(first.messages, 'AFTER-42');
-      await waitForContent(late.messages, 'AFTER-42');
-      const splitter = new ApcSplitter();
-      const text = late.messages
-        .flatMap((data) => splitter.feed(data))
-        .map((segment) => (segment.type === 'text' ? segment.text : ''))
-        .join('');
-      expect(text).toContain('AFTER-42');
-      expect(text).not.toContain('QUJD');
+    const late = await connectWs(url);
+    await waitForContent(late.messages, 'BEFORE-42');
+    expect(late.messages.join('')).not.toContain('QUJD');
+    first.ws.send('\n');
+    await waitForContent(first.messages, 'AFTER-42');
+    await waitForContent(late.messages, 'AFTER-42');
+    const splitter = new ApcSplitter();
+    const text = late.messages
+      .flatMap((data) => splitter.feed(data))
+      .map((segment) => (segment.type === 'text' ? segment.text : ''))
+      .join('');
+    expect(text).toContain('AFTER-42');
+    expect(text).not.toContain('QUJD');
 
-      const last = await connectWs(url);
-      await waitForContent(last.messages, 'AFTER-42');
-      expect(last.messages.join('')).not.toContain('QUJD');
-      await Promise.all([first.ws, late.ws, last.ws].map(closeWs));
-    },
-    15000,
-  );
+    const last = await connectWs(url);
+    await waitForContent(last.messages, 'AFTER-42');
+    expect(last.messages.join('')).not.toContain('QUJD');
+    await Promise.all([first.ws, late.ws, last.ws].map(closeWs));
+  }, 15000);
 
   test('multiple clients receive same PTY output', async () => {
     await fetch(`${baseUrl}/api/sessions`, {
@@ -198,7 +183,7 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
 
     await waitForPrompt(m1);
 
-    ws1.send(`echo hello-fanout${NL}`);
+    ws1.send('echo hello-fanout\n');
     await waitForContent(m1, 'hello-fanout');
     await waitForContent(m2, 'hello-fanout');
 
@@ -209,80 +194,73 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     expect(m2.join('')).toContain('hello-fanout');
   });
 
-  test.skipIf(process.platform === 'win32')(
-    'output to an acknowledging client stops at the high-water mark and resumes in order',
-    async () => {
-      await fetch(`${baseUrl}/api/sessions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: 'ws-test-flow' }),
-      });
-      const { ws, messages } = await connectWs(
-        `${wsBase}/ws/ws-test-flow/pty?cols=80&rows=24&flow=1`,
-      );
-      const received = () => messages.reduce((n, m) => n + m.length, 0);
-      const ack = () => ws.send(JSON.stringify({ type: 'ack', chars: received() }));
-      await waitForPrompt(messages);
+  test('output to an acknowledging client stops at the high-water mark and resumes in order', async () => {
+    await fetch(`${baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'ws-test-flow' }),
+    });
+    const { ws, messages } = await connectWs(
+      `${wsBase}/ws/ws-test-flow/pty?cols=80&rows=24&flow=1`,
+    );
+    const received = () => messages.reduce((n, m) => n + m.length, 0);
+    const ack = () => ws.send(JSON.stringify({ type: 'ack', chars: received() }));
+    await waitForPrompt(messages);
+    ack();
+
+    // About 3.1 million characters, more than the 2 Mi-character window.
+    const N = 400_000;
+    ws.send(`seq 1 ${N}; echo FLOW-$((40+2))\n`);
+    await until(() => received() > 1024 * 1024, 15000);
+    await new Promise((r) => setTimeout(r, 1000));
+    const held = received();
+    expect(held).toBeGreaterThan(1024 * 1024);
+    expect(held).toBeLessThan(2 * 1024 * 1024 + 256 * 1024);
+    expect(messages.join('')).not.toContain('FLOW-42');
+
+    const deadline = Date.now() + 20000;
+    while (!messages.join('').includes('FLOW-42') && Date.now() < deadline) {
       ack();
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await closeWs(ws);
 
-      // About 3.1 million characters, more than the 2 Mi-character window.
-      const N = 400_000;
-      ws.send(`seq 1 ${N}; echo FLOW-$((40+2))${NL}`);
-      await new Promise((r) => setTimeout(r, 1500));
-      const held = received();
-      expect(held).toBeGreaterThan(1024 * 1024);
-      expect(held).toBeLessThan(2 * 1024 * 1024 + 256 * 1024);
-      expect(messages.join('')).not.toContain('FLOW-42');
+    // Under load the PTY sometimes writes `\r\r\n` for a newline (seen on macOS);
+    // the extra `\r` comes from the tty, not from the server.
+    const numbers = messages
+      .join('')
+      .split(/\r+\n/)
+      .filter((l) => /^\d+$/.test(l))
+      .map(Number);
+    expect(numbers.length).toBe(N);
+    expect(numbers.every((n, i) => n === i + 1)).toBe(true);
+  }, 30000);
 
-      const deadline = Date.now() + 20000;
-      while (!messages.join('').includes('FLOW-42') && Date.now() < deadline) {
-        ack();
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      await closeWs(ws);
+  test('a client behind the output is sent the rest before the shell-exit close', async () => {
+    await fetch(`${baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'ws-test-exit-tail' }),
+    });
+    const { ws, messages } = await connectWs(
+      `${wsBase}/ws/ws-test-exit-tail/pty?cols=80&rows=24&flow=1`,
+    );
+    const received = () => messages.reduce((n, m) => n + m.length, 0);
+    const ack = () => ws.send(JSON.stringify({ type: 'ack', chars: received() }));
+    await waitForPrompt(messages);
+    ack();
+    const closed = closeCode(ws);
 
-      // Under load the PTY sometimes writes `\r\r\n` for a newline (seen on macOS);
-      // the extra `\r` comes from the tty, not from the server.
-      const numbers = messages
-        .join('')
-        .split(/\r+\n/)
-        .filter((l) => /^\d+$/.test(l))
-        .map(Number);
-      expect(numbers.length).toBe(N);
-      expect(numbers.every((n, i) => n === i + 1)).toBe(true);
-    },
-    30000,
-  );
+    // More than the 2 Mi-character window, so the tail is still queued when the shell exits.
+    ws.send(`seq 1 400000; echo TAIL-$((40+2)); exit\n`);
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(messages.join('')).not.toContain('TAIL-42');
+    ws.addEventListener('message', ack);
+    ack();
 
-  test.skipIf(process.platform === 'win32')(
-    'a client behind the output is sent the rest before the shell-exit close',
-    async () => {
-      await fetch(`${baseUrl}/api/sessions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: 'ws-test-exit-tail' }),
-      });
-      const { ws, messages } = await connectWs(
-        `${wsBase}/ws/ws-test-exit-tail/pty?cols=80&rows=24&flow=1`,
-      );
-      const received = () => messages.reduce((n, m) => n + m.length, 0);
-      const ack = () => ws.send(JSON.stringify({ type: 'ack', chars: received() }));
-      await waitForPrompt(messages);
-      ack();
-      const closeCode = new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
-
-      // More than the 2 Mi-character window, so the tail is still queued when the shell exits.
-      ws.send(`seq 1 400000; echo TAIL-$((40+2)); exit${NL}`);
-      await new Promise((r) => setTimeout(r, 1000));
-      expect(messages.join('')).not.toContain('TAIL-42');
-      ws.on('message', ack);
-      ack();
-
-      expect(await closeCode).toBe(4001);
-      expect(messages.join('')).toContain('TAIL-42');
-    },
-    15000,
-  );
+    expect(await closed).toBe(4001);
+    expect(messages.join('')).toContain('TAIL-42');
+  }, 15000);
 
   test('session is removed and tab closed when shell exits', async () => {
     await fetch(`${baseUrl}/api/sessions`, {
@@ -294,9 +272,9 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     const { ws, messages } = await connectWs(`${wsBase}/ws/ws-test-exit/pty?cols=80&rows=24`);
     await waitForMessages(messages, 1);
 
-    const closeCode = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
-    ws.send(`exit${NL}`);
-    expect(await closeCode).toBe(4001);
+    const closed = closeCode(ws);
+    ws.send('exit\n');
+    expect(await closed).toBe(4001);
 
     const res = await fetch(`${baseUrl}/api/sessions/ws-test-exit`);
     expect(res.status).toBe(404);
@@ -315,7 +293,7 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
 
     ws.send(JSON.stringify({ type: 'resize', cols: 120, rows: 40 }));
 
-    ws.send(`echo resize-ok${NL}`);
+    ws.send('echo resize-ok\n');
     await waitForContent(messages, 'resize-ok');
     await closeWs(ws);
 
@@ -382,7 +360,7 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
 
   test('GET /ws/:id/events rejects with 4001 for non-existent session', async () => {
     const ws = new WebSocket(`${wsBase}/ws/no-such-session/events`);
-    const code = await new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
+    const code = await closeCode(ws);
     expect(code).toBe(4001);
   });
 
@@ -393,7 +371,7 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
       body: JSON.stringify({ id: 'events-no-pty' }),
     });
     const ws = new WebSocket(`${wsBase}/ws/events-no-pty/events`);
-    const code = await new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
+    const code = await closeCode(ws);
     expect(code).toBe(4002);
   });
 
@@ -498,10 +476,10 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     await waitForPrompt(ptyMessages);
 
     const { ws: subWs } = await connectWs(`${wsBase}/ws/events-shell-exit/events`);
-    const closeCode = new Promise<number>((resolve) => subWs.on('close', (c) => resolve(c)));
+    const closed = closeCode(subWs);
 
-    ptyWs.send(`exit${NL}`);
-    expect(await closeCode).toBe(4001);
+    ptyWs.send('exit\n');
+    expect(await closed).toBe(4001);
   });
 
   test('server shuts down when last session exits', async () => {
@@ -521,14 +499,10 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
     const { ws, messages } = await connectWs(`${wsBase}/ws/ws-test-last/pty?cols=80&rows=24`);
     await waitForMessages(messages, 1);
 
-    ws.send(`exit${NL}`);
-    await new Promise<void>((resolve) => ws.on('close', () => resolve()));
+    ws.send('exit\n');
+    await closeCode(ws);
 
-    // Shutdown closes the listener at once; onStop follows after the shutdown grace.
-    const deadline = Date.now() + 3000;
-    while (live.listening() && Date.now() < deadline) await Bun.sleep(10);
-    expect(live.listening()).toBe(false);
-    // The native program is gone by then, and its sessions with it (ADR 080).
-    if (live.store) expect(live.store.size).toBe(0);
+    await until(() => server.process.exitCode !== null, 3000);
+    expect(server.process.exitCode).toBe(0);
   });
 });

@@ -2,58 +2,25 @@
 // from the shell's environment, the localhost bind and the exit on stop (ADR 062, ADR 064,
 // ADR 080).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { type ChildProcess, spawn } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-import { WebSocket } from 'ws';
-import { SERVER_COMMAND } from '../../../src/test-support/program';
-import {
-  cleanupTmpHome,
-  getFreePort,
-  makeTmpHome,
-  waitForServer,
-} from '../../../src/test-support/server-harness';
+import { type Running, ready, startServer, until } from './servers';
 
-describe('server entry', () => {
-  let proc: ChildProcess;
+describe.skipIf(!ready)('server entry', () => {
+  let server: Running;
   let port: number;
-  let tmpHome: string;
-  let stdout = '';
-  let exitCode: Promise<number | null>;
 
   beforeAll(async () => {
-    tmpHome = makeTmpHome('entry-test');
-    // The config asks for 'localhost', which the entry binds as 127.0.0.1.
-    const configDir = path.join(tmpHome, '.config', 'webtty');
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({ host: 'localhost' }));
-    port = await getFreePort();
-    proc = spawn(SERVER_COMMAND[0], SERVER_COMMAND.slice(1), {
-      env: {
-        ...process.env,
-        PORT: String(port),
-        HOME: tmpHome,
-        ...(process.platform !== 'win32' && { SHELL: '/bin/sh' }),
-        ...(process.platform === 'win32' && { CLINK_NOAUTORUN: '1' }),
-      },
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    proc.stdout?.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString();
-    });
-    exitCode = new Promise((resolve) => proc.on('exit', (code) => resolve(code)));
-    await waitForServer(`http://127.0.0.1:${port}`);
+    // The config asks for 'localhost', which the server binds as 127.0.0.1.
+    const config = JSON.stringify({ host: 'localhost' });
+    server = await startServer('native', config, { SHELL: '/bin/sh' });
+    port = server.port;
   });
 
-  afterAll(() => {
-    proc.kill();
-    cleanupTmpHome(tmpHome);
-  });
+  afterAll(() => server?.stop());
 
   test('listens on the PORT variable, bound to 127.0.0.1 and shown as localhost', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/server/status`);
     expect(res.status).toBe(200);
-    expect(stdout).toContain(`listening on http://localhost:${port}`);
+    expect(server.log()).toContain(`listening on http://localhost:${port}`);
   });
 
   test('PORT is removed from the environment commands inherit', async () => {
@@ -62,8 +29,8 @@ describe('server entry', () => {
     // /execute needs a running shell; the PTY socket spawns it.
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/port-leak/pty?cols=80&rows=24`);
     await new Promise((resolve, reject) => {
-      ws.on('open', resolve);
-      ws.on('error', reject);
+      ws.onopen = resolve;
+      ws.onerror = reject;
     });
     const res = await fetch(`${base}/s/port-leak/execute`, {
       method: 'POST',
@@ -86,6 +53,7 @@ describe('server entry', () => {
   test('POST /api/server/stop ends the process with exit code 0', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/server/stop`, { method: 'POST' });
     expect(await res.text()).toBe('stopping');
-    expect(await exitCode).toBe(0);
+    await until(() => server.process.exitCode !== null);
+    expect(server.process.exitCode).toBe(0);
   });
 });

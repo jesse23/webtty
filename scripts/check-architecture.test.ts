@@ -41,7 +41,7 @@ describe('isCheckedFile', () => {
   const cases: [string, boolean][] = [
     ['a.ts', true],
     ['a.test.ts', true],
-    ['node-pty.d.ts', false],
+    ['a.d.ts', false],
     ['less.bin', false],
     ['blood-vt.wasm', false],
     ['blood-vt.wasm.json', false],
@@ -59,7 +59,7 @@ describe('readSourceTree', () => {
     const root = tmpTree({
       'src/b.ts': 'b',
       'src/a/a.ts': 'a',
-      'src/pty/node-pty.d.ts': 'declare',
+      'src/a/a.d.ts': 'declare',
       'src/client/vendor/tests/fixtures/ls.bin': 'bytes',
       'src/node_modules/x/index.ts': 'skipped',
       'src/.hidden/x.ts': 'skipped',

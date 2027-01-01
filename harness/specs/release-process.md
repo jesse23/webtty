@@ -6,7 +6,16 @@
 
 Automated release pipeline for webtty using semantic-release. Conventional commit prefixes in PR titles drive version bumps post-merge to `main`. semantic-release determines the version, publishes to npm, creates a GitHub Release with release notes, and pushes a git tag. No manual versioning, no release commits, no extra files. Git tags are the sole version record.
 
-webtty targets developers who already have Node.js or Bun installed. Distribution is via `npx webtty` — no binary downloads needed.
+webtty targets developers who already have Node.js or Bun installed. Distribution is via `npx webtty` — no separate download needed.
+
+## The branch `next`
+
+Version 3 is made on `next`. Its server and CLI are a native program ([ADR 080](../adrs/080.architecture.native-program.md)), and the npm packages for it do not exist yet, so nothing may be published from there:
+
+- `release.yml` runs on a push to `main` only, and `.releaserc.json` names only `main`.
+- `"private": true` in `package.json` makes `npm publish` refuse, and semantic-release leaves npm out. It does not stop the tag and the GitHub Release, should this tree get to `main` with a `feat` or `fix`.
+
+`"private": true` goes again when the packages exist. The package of version 3 must have no `dist/client-browser.js`: a server of webtty 2 that still runs would serve it as its own page (ADR 080).
 
 ## Principles
 
@@ -56,7 +65,7 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR. Four jobs with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. `native` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256, and runs the tests that compare it with webtty 2, and the end-to-end tests. No versioning.
+Runs on every push to an open PR to `main` or `next`, each job with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), with zsh. `native build` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256. `native` runs the tests that compare it with webtty 2 and the end-to-end tests on each of the four systems, the latter on Alpine too. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 

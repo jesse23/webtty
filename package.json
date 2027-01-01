@@ -1,22 +1,14 @@
 {
   "name": "webtty",
   "version": "0.0.0-development",
+  "private": true,
   "description": "Web TTY for running CLI/TUI applications in a browser tab, across platforms",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jesse23/webtty.git"
   },
-  "bin": {
-    "webtty": "dist/cli/index.js"
-  },
-  "files": [
-    "dist"
-  ],
   "type": "module",
-  "engines": {
-    "node": ">=18"
-  },
   "scripts": {
     "clean": "rimraf dist node_modules",
     "preinstall": "bun scripts/check-pkg-manager.ts",
@@ -28,27 +20,17 @@
     "build": "bun run scripts/build.ts",
     "build:native": "bun run scripts/build-native.ts",
     "get:native": "bun run scripts/get-native.ts",
-    "server": "bun run dist/server/index.js",
-    "server:node": "node dist/server/index.js",
     "server:native": "WEBTTY_DIST=dist native/webtty/webtty serve",
-    "webtty:prod": "bun -- dist/cli/index.js",
-    "webtty": "bun run src/cli/index.ts",
     "bench:scroll": "bun scripts/scroll-bench/bench.ts",
     "prepack": "bun scripts/clean-pkg-scripts.ts strip",
     "postpack": "bun scripts/clean-pkg-scripts.ts restore"
   },
-  "dependencies": {
-    "@lydell/node-pty": "1.2.0-beta.19",
-    "ws": "8.23.4"
-  },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@types/bun": "1.5.0",
-    "@types/ws": "8.18.2",
     "happy-dom": "21.0.4",
     "rimraf": "6.1.6",
     "semantic-release": "26.0.3",
-    "tsx": "4.23.16",
     "typescript": "7.1.2",
     "webtty-2": "npm:webtty@2.3.2"
   }

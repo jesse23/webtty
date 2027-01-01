@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { startTestServer, type TestServer } from '../../src/test-support/live-server';
-import { type TmpHome, useTmpHome } from '../../src/test-support/server-harness';
+import { type Running, ready, startServer } from '../../native/webtty/tests/servers';
 import { benchSessionId, createSession, deleteSession } from './session-api';
 
 /** What the server takes as a session ID. */
@@ -20,22 +19,17 @@ describe('benchSessionId', () => {
   });
 });
 
-// Against a whole server, the native program when WEBTTY_NATIVE names it (ADR 064, ADR 080).
+// Against the program (ADR 064, ADR 080).
 // The tests share one server and run in order.
-describe('createSession and deleteSession', () => {
-  let live: TestServer;
-  let home: TmpHome;
+describe.skipIf(!ready)('createSession and deleteSession', () => {
+  let live: Running;
   const id = benchSessionId(['test', 'session-api'], 0);
 
   beforeAll(async () => {
-    home = useTmpHome('scroll-bench-session-api');
-    live = await startTestServer();
+    live = await startServer('native');
   });
 
-  afterAll(() => {
-    live.close();
-    home.restore();
-  });
+  afterAll(() => live?.stop());
 
   test('creates the session and gives the page that opens it', async () => {
     const session = await createSession(live.base, id);

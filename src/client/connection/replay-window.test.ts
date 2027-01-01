@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_FLOW_LIMITS } from '../../server/output-pacer';
 import { REPLAY_PIECE, REPLAY_QUIET_MS, ReplayWindow } from './replay-window';
 
 describe('ReplayWindow', () => {
@@ -50,9 +49,5 @@ describe('ReplayWindow', () => {
     // The first message is the replay, however long after the connect it arrives.
     replay.output(10, REPLAY_QUIET_MS * 10);
     expect(replay.active).toBe(true);
-  });
-
-  test("the replay's piece size is the server's", () => {
-    expect(REPLAY_PIECE).toBe(DEFAULT_FLOW_LIMITS.chunk);
   });
 });

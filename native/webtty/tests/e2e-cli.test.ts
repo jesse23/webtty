@@ -1,35 +1,31 @@
 // End-to-end tests of the CLI: each runs it as a subprocess against a real server on a free port,
-// with a temporary HOME (ADR 063, ADR 064). Like the other e2e-* tests here it runs the native
-// program that WEBTTY_NATIVE names, or without it the TypeScript entries (ADR 080).
+// with a temporary HOME (ADR 063, ADR 064, ADR 080).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLI_COMMAND, SERVER_COMMAND } from '../../../src/test-support/program';
-import {
-  cleanupTmpHome,
-  getFreePort,
-  makeTmpHome,
-  waitForServerDown,
-  waitForServerReady,
-} from '../../../src/test-support/server-harness';
+import { freePort, NATIVE, type Running, ready, startServer, tempHome, until } from './servers';
 
-const tmpHome = makeTmpHome('cli-test');
+const tmpHome = tempHome();
 
-afterAll(() => {
-  cleanupTmpHome(tmpHome);
-});
+afterAll(() => fs.rmSync(tmpHome, { recursive: true, force: true }));
+
+/** Whether a server answers there. */
+const answers = (baseUrl: string) =>
+  fetch(`${baseUrl}/api/sessions`).then(
+    (res) => res.ok,
+    () => false,
+  );
 
 async function runCli(
   port: number,
   ...args: string[]
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  // Write config with the test port so loadConfig() in the CLI subprocess returns the right port.
+  // Write config with the test port where the CLI reads it.
   const cfgDir = path.join(tmpHome, '.config', 'webtty');
   fs.mkdirSync(cfgDir, { recursive: true });
   fs.writeFileSync(path.join(cfgDir, 'config.json'), JSON.stringify({ port }));
 
-  const proc = Bun.spawn([...CLI_COMMAND, ...args], {
+  const proc = Bun.spawn([NATIVE, ...args], {
     env: { ...process.env, WEBTTY_NO_OPEN: '1', HOME: tmpHome },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -42,12 +38,12 @@ async function runCli(
   return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode };
 }
 
-describe('cli — lifecycle', () => {
+describe.skipIf(!ready)('cli — lifecycle', () => {
   let port: number;
   let baseUrl: string;
 
   beforeAll(async () => {
-    port = await getFreePort();
+    port = await freePort();
     baseUrl = `http://127.0.0.1:${port}`;
   });
 
@@ -65,7 +61,7 @@ describe('cli — lifecycle', () => {
     const { stdout, exitCode } = await runCli(port, 'start');
     expect(exitCode).toBe(0);
     expect(stdout).toBe('webtty started');
-    expect(await waitForServerReady(baseUrl)).toBe(true);
+    expect(await answers(baseUrl)).toBe(true);
   });
 
   test('start when already running reports already running', async () => {
@@ -78,7 +74,7 @@ describe('cli — lifecycle', () => {
     const { stdout, exitCode } = await runCli(port, 'stop');
     expect(exitCode).toBe(0);
     expect(stdout).toBe('webtty stopped');
-    await waitForServerDown(baseUrl);
+    await until(async () => !(await answers(baseUrl)), 3000);
     await expect(fetch(`${baseUrl}/api/sessions`)).rejects.toThrow();
   });
 
@@ -92,28 +88,22 @@ describe('cli — lifecycle', () => {
     const { stdout, exitCode } = await runCli(port, 'start');
     expect(exitCode).toBe(0);
     expect(stdout).toBe('webtty started');
-    expect(await waitForServerReady(baseUrl)).toBe(true);
+    expect(await answers(baseUrl)).toBe(true);
   });
 });
 
-describe('cli — session management', () => {
+describe.skipIf(!ready)('cli — session management', () => {
   let port: number;
   let baseUrl: string;
-  let serverProc: ChildProcess;
+  let server: Running;
 
   beforeAll(async () => {
-    port = await getFreePort();
-    baseUrl = `http://127.0.0.1:${port}`;
-    serverProc = spawn(SERVER_COMMAND[0], SERVER_COMMAND.slice(1), {
-      env: { ...process.env, PORT: String(port), HOME: tmpHome },
-      stdio: 'ignore',
-    });
-    await waitForServerReady(baseUrl);
+    server = await startServer('native');
+    port = server.port;
+    baseUrl = server.base;
   });
 
-  afterAll(() => {
-    serverProc.kill();
-  });
+  afterAll(() => server?.stop());
 
   test('ls prints no sessions on empty server', async () => {
     const { stdout, exitCode } = await runCli(port, 'ls');
@@ -184,24 +174,16 @@ describe('cli — session management', () => {
   });
 });
 
-describe('cli — no-arg, help, config', () => {
+describe.skipIf(!ready)('cli — no-arg, help, config', () => {
   let port: number;
-  let baseUrl: string;
-  let serverProc: ChildProcess;
+  let server: Running;
 
   beforeAll(async () => {
-    port = await getFreePort();
-    baseUrl = `http://127.0.0.1:${port}`;
-    serverProc = spawn(SERVER_COMMAND[0], SERVER_COMMAND.slice(1), {
-      env: { ...process.env, PORT: String(port), HOME: tmpHome },
-      stdio: 'ignore',
-    });
-    await waitForServerReady(baseUrl);
+    server = await startServer('native');
+    port = server.port;
   });
 
-  afterAll(() => {
-    serverProc.kill();
-  });
+  afterAll(() => server?.stop());
 
   test('no-arg creates main session and prints url', async () => {
     const { stdout, exitCode } = await runCli(port);
@@ -237,7 +219,7 @@ describe('cli — no-arg, help, config', () => {
       VISUAL: 'echo',
     };
     delete env.EDITOR;
-    const proc = Bun.spawn([...CLI_COMMAND, 'config'], {
+    const proc = Bun.spawn([NATIVE, 'config'], {
       env,
       stdout: 'pipe',
       stderr: 'pipe',

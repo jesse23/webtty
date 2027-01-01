@@ -16,7 +16,6 @@ describe('limitFor', () => {
     ['src/client/output-ack.ts', SOURCE_LIMIT],
     ['src/client/index.ts', 20],
     ['src/client/app/start-client.ts', SOURCE_LIMIT],
-    ['src/server/app.ts', SOURCE_LIMIT],
     ['scripts/build.ts', SOURCE_LIMIT],
     ['src/client/test-support/fake-socket.ts', SOURCE_LIMIT],
     ['src/client/output-ack.test.ts', TEST_LIMIT],

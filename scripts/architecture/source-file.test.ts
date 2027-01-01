@@ -14,17 +14,10 @@ describe('layerOf', () => {
     ['src/client/vendor/terminal/terminal.ts', 'vendor'],
     ['src/client/vendor/tests/support/wasm.ts', 'client'],
     ['src/client/output-ack.ts', 'client'],
-    ['src/server/app.ts', 'server'],
-    ['src/server', 'server'],
-    ['src/cli/main.ts', 'cli'],
-    ['src/pty/index.ts', 'pty'],
-    ['src/pty', 'pty'],
-    ['src/config/index.ts', 'config'],
-    ['src/config', 'config'],
-    ['src/config/defaults.ts', 'config'],
+    ['src/client', 'client'],
     ['scripts/build.ts', 'scripts'],
-    ['src/version.ts', 'shared'],
-    ['src/configuration.ts', 'shared'],
+    ['src/clients.ts', 'other'],
+    ['native/webtty/tests/servers.ts', 'other'],
   ];
   for (const [file, layer] of cases) {
     test(`${file} → ${layer}`, () => expect(layerOf(file)).toBe(layer));
@@ -37,7 +30,6 @@ describe('test code', () => {
     ['src/client/output-ack.ts', false, false, false],
     ['src/client/output-ack.test.ts', true, false, true],
     ['src/client/test-support/fake-socket.ts', false, true, true],
-    ['src/test-support/server-harness.ts', false, true, true],
     ['src/client/vendor/tests/support/wasm.ts', false, true, true],
     ['src/client/vendor/tests/engine/row-ref.test.ts', true, false, true],
     ['src/client/vendor/terminal/glide.ts', false, false, false],

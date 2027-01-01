@@ -109,7 +109,7 @@ On the first WebSocket connection to a session (no existing PTY), the server wri
 ║                                                ║
 ║ [ webtty ]   Terminal UI in the browser        ║
 ║                                                ║
-║ Run `bunx webtty help` for more information.   ║
+║ Run `npx webtty help` for more information.    ║
 ║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
@@ -117,7 +117,6 @@ On the first WebSocket connection to a session (no existing PTY), the server wri
 - `[ webtty ]` — dim brackets, bold yellow name
 - Slogan — dim
 - Help command — dim italic surroundings, foreground italic for the command itself
-- Package runner (`bunx` or `npx`) detected from the server's runtime at startup
 
 ## Status Messages
 

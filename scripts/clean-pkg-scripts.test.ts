@@ -7,9 +7,9 @@ import { cleanPkgScripts, stripPackageJson } from './clean-pkg-scripts';
 const PKG = `${JSON.stringify(
   {
     name: 'webtty',
-    bin: { webtty: 'dist/cli/index.js' },
+    bin: { webtty: 'bin/webtty' },
     scripts: { build: 'bun run scripts/build.ts' },
-    dependencies: { ws: '8.21.3' },
+    dependencies: { left: '1.0.0' },
     devDependencies: { typescript: '5.9.3' },
   },
   null,
@@ -34,7 +34,7 @@ describe('stripPackageJson', () => {
   test('drops scripts and devDependencies and keeps the rest in order', () => {
     expect(stripPackageJson(PKG)).toBe(
       `${JSON.stringify(
-        { name: 'webtty', bin: { webtty: 'dist/cli/index.js' }, dependencies: { ws: '8.21.3' } },
+        { name: 'webtty', bin: { webtty: 'bin/webtty' }, dependencies: { left: '1.0.0' } },
         null,
         2,
       )}\n`,

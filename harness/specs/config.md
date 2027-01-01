@@ -10,10 +10,7 @@ webtty reads configuration from `~/.config/webtty/config.json`. It is the single
 
 ## File location
 
-| Platform | Path |
-|----------|------|
-| macOS / Linux | `~/.config/webtty/config.json` |
-| Windows | `%USERPROFILE%\.config\webtty\config.json` |
+`~/.config/webtty/config.json`, on macOS and Linux.
 
 ## Lifecycle
 
@@ -54,10 +51,10 @@ port/host locked for server lifetime
 browser loads the static page /s/:id; the client requests /api/config
    │
    ▼
-loadConfig() — re-read file from disk
+re-read file from disk
    │
    ▼
-respond with fresh client settings as JSON (CLIENT_CONFIG_KEYS):
+respond with fresh client settings as JSON:
 cols, rows, fontSize, fontFamily, cursorStyle, cursorStyleBlink, scrollbackLines, theme, …
 ```
 
@@ -71,7 +68,7 @@ session has no running PTY?
    │
   yes
    ▼
-loadConfig() — re-read file from disk
+re-read file from disk
    │
    ▼
 spawn PTY with fresh: shell, shellIntegration, term, colorTerm, scrollback
@@ -101,8 +98,8 @@ All keys are optional — omit any key to use the default value.
 | `port` | number | `2346` | HTTP listen port |
 | `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access |
 | `allowedOrigins` | string[] | `[]` | Web origins outside this machine that may use the server, such as `"https://app.example.com"`. Loopback origins (`http://localhost:3000`) and the page's own IP address need no entry. Add one when webtty is reached by a DNS name (a proxy, a tunnel, `http://mybox.local:2346`) or used by a web app on another host. Each entry is an exact `scheme://host[:port]` with no path or trailing slash; `"*"`, wildcards, `"null"` and other invalid entries are dropped. Never sent to the client. See [ADR 071](../adrs/071.server.request-origin-checks.md). |
-| `shell` | string | `$SHELL` / `%COMSPEC%` | Shell for new sessions |
-| `shellIntegration` | string | `"detect"` | Prompt marks (OSC 133) for the session's zsh or bash, used by Cmd+K at a prompt, the prompt jumps and output selection. `"detect"` adds them after your own startup files, unless something else already sends them; other shells, and every shell on Windows, are started as they are. `"none"` never adds them. Other values are ignored. See [ADR 074](../adrs/074.server.shell-integration.md). |
+| `shell` | string | `$SHELL` | Shell for new sessions |
+| `shellIntegration` | string | `"detect"` | Prompt marks (OSC 133) for the session's zsh or bash, used by Cmd+K at a prompt, the prompt jumps and output selection. `"detect"` adds them after your own startup files, unless something else already sends them; other shells are started as they are. `"none"` never adds them. Other values are ignored. See [ADR 074](../adrs/074.server.shell-integration.md). |
 | `term` | string | `"xterm-256color"` | `$TERM` env var passed to the shell. Fixed to `xterm-256color` — the PTY child talks to webtty, not to the parent terminal. See [ADR 016](../adrs/016.config.term-default.md). |
 | `colorTerm` | string | `"truecolor"` | `$COLORTERM` env var passed to the shell |
 | `scrollback` | number | `262144` | PTY history buffer in characters; used for server-side replay on reload/reconnect. It does not set the terminal's history; that is `scrollbackLines` |
@@ -237,7 +234,7 @@ A switch keeps the page, the session and the scrollback. Programs that ask for t
 
 ## Code structure
 
-`src/config/` holds the schema types (including `ClientConfig` and `CLIENT_CONFIG_KEYS`, the keys `GET /api/config` sends), the defaults, the pure parser, the binding merge rules and the file I/O; `src/config/index.ts` keeps the `../config` import path. The client imports these types with `import type` only ([ADR 059](../adrs/059.architecture.code-organisation.md), [ADR 062](../adrs/062.server.composition.md), [architecture SPEC](architecture.md)).
+`native/webtty/config.blood` reads the file, fills in the defaults and writes what `GET /api/config` sends. What the page reads of that is `ClientConfig` in `src/client/app/client-config.ts`; a test holds the two together ([ADR 080](../adrs/080.architecture.native-program.md), [architecture SPEC](architecture.md)).
 
 ## Features
 
