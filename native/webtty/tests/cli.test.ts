@@ -37,7 +37,9 @@ async function cli(s: Setup, args: string[], env: Record<string, string> = {}): 
     t
       .replaceAll(String(s.port), 'PORT')
       .replaceAll(s.home, 'HOME')
-      .replace(/\d+\/\d+\/\d{4}, \d+:\d\d:\d\d [AP]M/g, 'TIME');
+      .replace(/\d+\/\d+\/\d{4}, \d+:\d\d:\d\d [AP]M/g, 'TIME')
+      // The one line of the help that only the native program has.
+      .replace(/^ {2}--licenses .*\n/m, '');
   return { out: same(out), err: same(err), code };
 }
 
@@ -272,6 +274,7 @@ describe.skipIf(!ready)('the native CLI prints what the TypeScript one prints', 
       'Ghostty',
     ])
       expect(out).toContain(text);
+    expect(Bun.spawnSync([NATIVE, 'help']).stdout.toString()).toContain('\n  --licenses ');
     fs.rmSync(s.home, { recursive: true, force: true });
   });
 

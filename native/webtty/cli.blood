@@ -20,6 +20,7 @@ COMMANDS
   key                 Capture a key combo and print its chars value for keyboardBindings
   help                Show this help message
   -v, --version       Print the webtty version
+  --licenses          Print the licences of all that is in the program
 """
 
 priv fn out(text: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$text\n") ?? () }
