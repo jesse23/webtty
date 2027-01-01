@@ -1,6 +1,6 @@
 // Which version comes next, from the tags and the commits since the last one (util, ADR 083).
 
-/** The major of this tree. An older tag before it means that its first release is still to come. */
+/** The major of this tree. If all tags are older, its first release is still to come. */
 export const MAJOR = 3;
 
 /** The branches that release, and npm's tag for what comes from each. */
