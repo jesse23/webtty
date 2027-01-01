@@ -212,8 +212,10 @@ scripts/
   client-bundles.ts             the two browser bundles, Blood's apart (used by build.ts) (+ test)
   build-blood-vt.ts             CLI only: builds vendor/blood from a Blood checkout, or --verify (ADR 079)
   blood-vt/                     pin.ts (sidecar, hashes)
-  vt-compare/                   both engines after the same bytes: ab.ts entry (test:ab), known.ts (the accepted differences);
-                                parts.ts, report.ts, state.ts, differences.ts, engines.ts; cases.ts, mouse-cases.ts,
+  vt-compare/                   both engines after the same bytes: ab.ts entry (test:ab), known.ts (the accepted differences),
+                                known-prints.json (a hash of each);
+                                parts.ts, report.ts, state.ts, differences.ts, engines.ts; cases.ts, case-text.ts,
+                                mouse-cases.ts, row-cases.ts,
                                 scenarios.ts, hostile.ts, random.ts; browser.ts, browser-steps.ts; speed.ts, speed-run.ts,
                                 inputs.ts (ADR 079)
   update-ghostty-vt.ts          CLI only (--version, --verify, --check)

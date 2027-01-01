@@ -2,7 +2,9 @@
 // (util, ADR 079). A difference that is not here fails the comparison, and one that is here and
 // has gone is reported, so that the entry can go too.
 
-import type { RandomKind } from './parts';
+import path from 'node:path';
+import prints from './known-prints.json';
+import type { Prints, RandomKind } from './parts';
 import { runName } from './parts';
 
 export interface KnownGroup {
@@ -11,8 +13,22 @@ export interface KnownGroup {
   names: readonly string[];
 }
 
+/** How each listed difference looks, so that it cannot hide another one. */
+export const PRINTS: Prints = prints;
+/** Written by `bun run test:ab --full --accept`. */
+export const PRINTS_FILE = path.join(import.meta.dir, 'known-prints.json');
+
 const runs = (kind: RandomKind, seeds: readonly number[]) =>
   seeds.map((seed) => runName(kind, seed));
+
+/** The same seeds with either setting of `resizePullScrollback`. */
+const resized = (kind: 'resizes' | 'shell', seeds: readonly number[]) => [
+  ...runs(kind, seeds),
+  ...runs(`${kind}-unpulled`, seeds),
+];
+/** A case with a resize, and the same with `resizePullScrollback: false`. */
+const both = (...names: string[]) =>
+  names.flatMap((name) => [name, `${name}, the scrollback not pulled`]);
 
 const asked = (...questions: string[]) =>
   questions.map((question) => `query ${JSON.stringify(question)}`);
@@ -22,12 +38,15 @@ export const KNOWN: readonly KnownGroup[] = [
   {
     why: 'Blood leaves the text where it is when the window gets shorter and a saved cursor stands below the text. Ghostty scrolls the text away.',
     names: [
-      'a saved cursor below the text, made shorter',
-      'the saved cursor below the text, then a shorter window',
-      ...runs(
-        'resizes',
-        [494, 1045, 1618, 1840, 1962, 2697, 3084, 3461, 4021, 4080, 4136, 4732, 5038, 5059],
+      ...both(
+        'a saved cursor below the text, made shorter',
+        'the saved cursor below the text, then a shorter window',
       ),
+      ...resized(
+        'resizes',
+        [494, 1045, 1618, 1840, 1962, 2697, 3084, 3461, 4021, 4080, 4136, 4732, 5059],
+      ),
+      ...runs('resizes', [5038]),
     ],
   },
   {
@@ -41,9 +60,18 @@ export const KNOWN: readonly KnownGroup[] = [
   {
     why: 'The cursor stood on a blank right of the new, narrower window: Ghostty then joins new output to the row above, Blood does not.',
     names: [
-      'the cursor right of a narrower window, then output',
-      ...runs('resizes', [884, 1186, 2445, 2743, 3129, 4107, 4538, 5129, 5201, 5234]),
-      ...runs('shell', [1525, 4132]),
+      ...both('the cursor right of a narrower window, then output'),
+      ...resized('resizes', [884, 1186, 2445, 2743, 3129, 4107, 4538, 5129, 5201, 5234]),
+      ...runs('resizes-unpulled', [1384]),
+      ...resized('shell', [1525, 4132]),
+    ],
+  },
+  {
+    why: 'Behind ConPTY (resizePullScrollback off), a window that gets wider and shorter at once while a long line goes over its top edge: Blood starts the screen a row lower, if there was room below the cursor.',
+    names: [
+      'a long line over the top edge, a taller window, then a wider and shorter one, the scrollback not pulled',
+      ...runs('resizes-unpulled', [3525, 5686]),
+      ...runs('shell-unpulled', [4298, 4609]),
     ],
   },
   {
@@ -52,7 +80,10 @@ export const KNOWN: readonly KnownGroup[] = [
   },
   {
     why: 'A new width keeps the tab stops that a program has set or cleared, and each screen has its own. In Ghostty a new width sets them again, and the screens share them.',
-    names: ['tab stops cleared, and a wider window', 'tab stops cleared before the other screen'],
+    names: [
+      ...both('tab stops cleared, and a wider window'),
+      'tab stops cleared before the other screen',
+    ],
   },
   {
     why: 'Of several mouse modes the widest counts in Blood, the last one set in Ghostty, where turning one off also turns all off.',
@@ -60,7 +91,11 @@ export const KNOWN: readonly KnownGroup[] = [
   },
   {
     why: 'Ghostty drops the scrollback in whole pages, so it can hold far less than configured; Blood holds the configured lines and up to 128 more.',
-    names: ['the scrollback over its limit', 'recorded seq'],
+    names: [
+      'the scrollback over its limit',
+      'the scrollback a little over its limit',
+      ...both('recorded seq'),
+    ],
   },
   {
     why: 'Blood pastes one Enter for CRLF, Ghostty two; and the control U+0085 as a space.',
@@ -100,7 +135,35 @@ export const KNOWN: readonly KnownGroup[] = [
   { why: 'Progress without a state is no notification in Blood.', names: ['OSC 9;4'] },
   {
     why: 'A new prompt over a wrapped row ends the wrap in Ghostty only, which a copy of both rows shows.',
-    names: ['a prompt over a wrapped row', ...runs('shell', [2811, 3686, 4836])],
+    names: ['a prompt over a wrapped row', ...resized('shell', [2811, 3686, 4836])],
+  },
+  {
+    why: 'Blood remembers the place of a prompt, Ghostty its row: after output in the row of a prompt, or a line inserted or deleted above it, a jump can land elsewhere.',
+    names: [
+      'output in the row of a prompt',
+      'a line inserted above a prompt',
+      ...resized('shell', [1336]),
+    ],
+  },
+  {
+    why: 'After a full reset (ESC c) Ghostty clears the prompt in a resize, for the shell to write it again; Blood leaves it.',
+    names: both('a reset, a prompt, then a narrower window'),
+  },
+  {
+    why: 'ED 22 on the other screen does nothing in Blood. Ghostty clears it.',
+    names: ['the other screen scrolled away (ED 22)'],
+  },
+  {
+    why: 'A packet of OSC 5522 that is too long ends the write with EFBIG in Blood. Ghostty drops it and ends with DONE.',
+    names: ['OSC 5522: a piece over the limit', 'OSC 5522: metadata over the limit'],
+  },
+  {
+    why: 'Blood takes the rest of an OSC 5522 whose metadata is malformed in one place. Ghostty drops what follows.',
+    names: [
+      'OSC 5522: metadata without an equals sign',
+      'OSC 5522: metadata with spaces',
+      'OSC 5522: a read with metadata without an equals sign',
+    ],
   },
   {
     why: 'A prompt mark with an unknown end in the same line: Ghostty still sees a prompt.',

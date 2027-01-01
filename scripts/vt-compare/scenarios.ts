@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Case, Step } from './differences';
+import { bothWays, type Case, type Step } from './differences';
 
 const FIXTURES = path.resolve(import.meta.dir, '../../src/client/vendor/tests/fixtures');
 const RECORDED_AT = [120, 40] as const;
@@ -38,6 +38,20 @@ const FOUND: Record<string, readonly Step[]> = {
     '\x1b[H\x1b[2J',
     [60, 10],
   ],
+  'a long line over the top edge, a taller window, then a wider and shorter one': [
+    `${'word '.repeat(13)}${'\r\n'.repeat(9)}`,
+    [50, 14],
+    [60, 11],
+  ],
+  'a long line over the top edge, then a wider and taller window': [
+    'word '.repeat(20),
+    '\r\n'.repeat(8),
+    [60, 14],
+  ],
+  'a background colour that is on, then a taller window': [
+    `${'line\r\n'.repeat(12)}\x1b[44m`,
+    [40, 16],
+  ],
   'a list of files that a narrower window folds': ['a  b  c\r\n'.repeat(30), [20, 10], [60, 10]],
   'a prompt typed over two rows, then a wider window': [
     `${A}$ ${B}${'typed '.repeat(9)}`,
@@ -48,6 +62,16 @@ const FOUND: Record<string, readonly Step[]> = {
   'Ctrl+L at a prompt': [`out\r\n${A}$ ${B}ls`, `\x1b[H\x1b[2J${A}$ ${B}`, [30, 8]],
   'clear as a command': [`out\r\n${A}$ ${B}clear\r\n${C}`, '\x1b[H\x1b[2J\x1b[3J', `${A}$ ${B}`],
   'an erased scrollback at a prompt': [`${'x\r\n'.repeat(30)}${A}$ ${B}`, '\x1b[3J'],
+  'a reset, a prompt, then a narrower window': [`\x1bc${A}$ ${B}ls`, [20, 10]],
+  'output in the row of a prompt': [`${A}$ ${B}\r${C}out${'\r\n'.repeat(12)}`],
+  'a line inserted above a prompt': [
+    `x\r\n${A}$ ${B}\x1b[H\x1b[L\x1b[5;1H${C}${'\r\n'.repeat(12)}`,
+  ],
+  'a clear by a command, and the next prompts': [
+    `x\r\n${A}$ ${B}ls\r\n${C}out\r\n${A}$ ${B}clear\r\n${C}`,
+    `\x1b[H\x1b[2J${A}$ ${B}`,
+    `ls\r\n${C}${'out\r\n'.repeat(12)}${A}$ ${B}`,
+  ],
   // Characters
   'a repeat of more than two screens': ['a\x1b[999b'],
   'half of a flag': ['🇫'],
@@ -57,6 +81,8 @@ const FOUND: Record<string, readonly Step[]> = {
   'a joiner at the edge': [`${'x'.repeat(40)}\u200dy`],
   'an Indic cluster': ['क्षि x'],
   // Sequences
+  'a screen scrolled away (ED 22)': ['one\r\ntwo\x1b[22Jx'],
+  'the other screen scrolled away (ED 22)': ['\x1b[?1049h\x1b[Hone\r\ntwo\x1b[22Jx'],
   'a soft reset with an open link': ['\x1b]8;;http://a.b/c\x07\x1b[!px'],
   'a soft reset at the edge': [`${'x'.repeat(40)}\x1b[!py`],
   'a tab back at the edge': [`${'x'.repeat(40)}\x1b[Zy`],
@@ -67,11 +93,12 @@ const FOUND: Record<string, readonly Step[]> = {
   'the wider of two mouse modes is set first': ['\x1b[?1003h\x1b[?1000h'],
   'one of two mouse modes is turned off': ['\x1b[?1002h\x1b[?1006h\x1b[?1000h\x1b[?1000l'],
   'the scrollback over its limit': [`${'x\r\n'.repeat(5600)}`],
+  'the scrollback a little over its limit': ['x\r\n'.repeat(5120), 'y\r\n'.repeat(30)],
 };
 
 const recordings = fs.readdirSync(FIXTURES).filter((file) => file.endsWith('.bin'));
 
-export const SCENARIOS: Case[] = [
+const scenarios: Case[] = [
   ...recordings.sort().map(recording),
   ...Object.entries(FOUND).map(([name, input]) => ({ name, input })),
   {
@@ -79,4 +106,11 @@ export const SCENARIOS: Case[] = [
     input: ['\x1b[?1049h', [20, 9], 'x'.repeat(21), [52, 20]],
     ask: (term) => term.isRowWrapped(1),
   },
+];
+
+const hasResize = ({ input }: Case) => Array.isArray(input) && input.some(Array.isArray);
+
+export const SCENARIOS: Case[] = [
+  ...bothWays(scenarios.filter(hasResize)),
+  ...scenarios.filter((one) => !hasResize(one)),
 ];

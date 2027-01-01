@@ -71,6 +71,16 @@ function mouseReports(term: GhosttyTerminal): string {
   return JSON.stringify(sent);
 }
 
+/** The text of the rows that jumps to earlier prompts land on, whatever their numbers are. */
+function jumps(term: GhosttyTerminal, length: number): string[] {
+  return [-1, -2, -3, -10].map((delta) => {
+    const row = term.promptJumpRow(length, delta);
+    if (row === null) return 'none';
+    const cells = row < length ? term.getScrollbackLine(row) : term.getLine(row - length);
+    return (cells ?? []).map(({ codepoint }) => String.fromCodePoint(codepoint || 32)).join('');
+  });
+}
+
 /** All of it, the scrollback too. */
 export function fullState(term: GhosttyTerminal): State {
   const state = screenState(term);
@@ -99,6 +109,7 @@ export function fullState(term: GhosttyTerminal): State {
     alternate: [String(term.isAlternateScreen())],
     colours: [JSON.stringify(term.getColorOverrides())],
     prompt: [String(term.cursorAtPrompt())],
+    jumps: jumps(term, length),
     mouse: [mouseReports(term)],
   };
 }
@@ -111,15 +122,16 @@ export interface Mismatch {
   blood: string;
 }
 
-/** The first line of each part that differs. */
+/** Every line that differs, part by part. */
 export function mismatches(ghostty: State, blood: State): Mismatch[] {
-  return Object.keys(ghostty).flatMap((part): Mismatch[] => {
+  const all: Mismatch[] = [];
+  for (const part of Object.keys(ghostty)) {
     const [a, b] = [ghostty[part], blood[part]];
     const length = Math.max(a.length, b.length);
     for (let line = 0; line < length; line++) {
       if (a[line] === b[line]) continue;
-      return [{ part, line, ghostty: a[line] ?? '(no line)', blood: b[line] ?? '(no line)' }];
+      all.push({ part, line, ghostty: a[line] ?? '(no line)', blood: b[line] ?? '(no line)' });
     }
-    return [];
-  });
+  }
+  return all;
 }

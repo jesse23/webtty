@@ -4,7 +4,8 @@ import { enginePair } from './engines';
 import { judge, LISTS, type PartResult, randomParts, runPart } from './parts';
 import { report } from './report';
 
-const difference = (name: string): Difference => ({ name, ghostty: 'g', blood: 'b' });
+const difference = (name: string): Difference => ({ name, ghostty: 'g', blood: 'b', print: 'p' });
+const PRINTS = { a: 'p', b: 'p', 'not run': 'p' };
 const LIST = [
   { why: 'one', names: ['a', 'b'] },
   { why: 'two', names: ['not run'] },
@@ -16,10 +17,18 @@ const result = (ran: string[], found: string[]): PartResult => ({
 
 describe('judge', () => {
   test('tells new, gone and known differences apart, over all parts', () => {
-    const { fresh, gone, known } = judge([result(['a', 'x'], ['a', 'x']), result(['b'], [])], LIST);
+    const results = [result(['a', 'x'], ['a', 'x']), result(['b'], [])];
+    const { fresh, changed, gone, known } = judge(results, LIST, PRINTS);
+    expect(changed).toEqual([]);
     expect(fresh.map(({ name }) => name)).toEqual(['x']);
     expect(gone).toEqual(['b']);
     expect([...known.values()]).toEqual([['a'], []]);
+  });
+
+  test('tells when a known difference is another one now', () => {
+    const results = [result(['a', 'b'], ['a', 'b'])];
+    const { changed } = judge(results, LIST, { ...PRINTS, b: 'other' });
+    expect(changed.map(({ name }) => name)).toEqual(['b']);
   });
 });
 
@@ -53,6 +62,17 @@ describe('runPart', () => {
     expect(JSON.stringify(found[0].input).length).toBeLessThan(60);
   });
 
+  test('an accepted difference is not cut to its shortest input', async () => {
+    const pair = await enginePair();
+    const make: typeof pair = (...size) => [pair(...size)[0], pair(size[0], size[1] - 1)[0]];
+    const part = { random: 'output', from: 1, runs: 1 } as const;
+    const [whole] = runPart(part, make, () => true).found;
+    const [short] = runPart(part, make).found;
+    expect(whole.print).toBe(short.print);
+    expect(whole.input?.length).toBe(30);
+    expect(short.input?.length).toBeLessThan(5);
+  });
+
   test('a list gives the names of all its cases', async () => {
     const [ghostty] = [await enginePair()];
     const same: typeof ghostty = (cols, rows) => [ghostty(cols, rows)[0], ghostty(cols, rows)[0]];
@@ -63,9 +83,9 @@ describe('runPart', () => {
 });
 
 describe('report', () => {
-  const printed = (results: PartResult[]) => {
+  const printed = (results: PartResult[], prints = PRINTS) => {
     const lines: string[] = [];
-    const ok = report(results, judge(results, LIST), (line) => lines.push(line));
+    const ok = report(results, judge(results, LIST, prints), (line) => lines.push(line));
     return { ok, text: lines.join('\n') };
   };
 
@@ -80,5 +100,12 @@ describe('report', () => {
     const { ok, text } = printed([result(['a', 'b'], ['a'])]);
     expect(ok).toBe(false);
     expect(text).toContain('take them out');
+  });
+
+  test('fails for a known difference that is another one now, and shows it', () => {
+    const { ok, text } = printed([result(['a', 'b'], ['a', 'b'])], { ...PRINTS, a: 'other' });
+    expect(ok).toBe(false);
+    expect(text).toContain('ANOTHER WAY');
+    expect(text).toContain('ghostty g');
   });
 });

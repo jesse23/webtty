@@ -84,7 +84,26 @@ export interface Profile {
   rows: readonly [least: number, span: number];
   /** Parts of the terminal that are not compared. */
   ignore?: readonly string[];
+  /** `resizePullScrollback`; true if it is left out. */
+  pull?: boolean;
 }
+
+/** Ordinary output, in windows that people use. */
+const RESIZES: Profile = {
+  ops: ORDINARY,
+  steps: 12,
+  resizeEvery: 5,
+  cols: [10, 70],
+  rows: [4, 20],
+};
+/** A shell session, in windows that people use. */
+const SESSION: Profile = {
+  ops: SHELL,
+  steps: 12,
+  resizeEvery: 5,
+  cols: [20, 80],
+  rows: [6, 30],
+};
 
 export const PROFILES = {
   /** Any sequence, at one size. */
@@ -98,10 +117,11 @@ export const PROFILES = {
     // different to list (ADR 079)
     ignore: ['wrapped'],
   },
-  /** Ordinary output, in windows that people use. */
-  resizes: { ops: ORDINARY, steps: 12, resizeEvery: 5, cols: [10, 70], rows: [4, 20] },
-  /** A shell session, in windows that people use. */
-  shell: { ops: SHELL, steps: 12, resizeEvery: 5, cols: [20, 80], rows: [6, 30] },
+  resizes: RESIZES,
+  shell: SESSION,
+  // The same runs with the other setting: what a taller window uncovers stays in the scrollback
+  'resizes-unpulled': { ...RESIZES, pull: false },
+  'shell-unpulled': { ...SESSION, pull: false },
 } satisfies Record<string, Profile>;
 
 /** The size every random run starts at. */

@@ -6,6 +6,7 @@ import {
   ID_ASKS,
   IDS,
   QUESTIONS,
+  TEXT,
   WRITES,
 } from '../../src/client/vendor/tests/support/hostile';
 import type { Case } from './differences';
@@ -36,6 +37,22 @@ const CLIPBOARD: Record<string, string[]> = {
   'a clipboard write that is no base64': [`\x1b]52;c;${big(40_000)}$${big(3)}\x07after`],
 };
 
+const packet = (text: string) => `\x1b]5522;${text}\x1b\\`;
+const MIME = `mime=${TEXT}`;
+const kittyWrite = (...packets: string[]) => [
+  packet('type=write:id=w'),
+  ...packets.map(packet),
+  packet('type=wdata'),
+];
+/** OSC 5522 that the engines take in different ways, which the tests of WRITES leave out. */
+const KITTY: Record<string, string[]> = {
+  'a piece over the limit': kittyWrite(`type=wdata:${MIME};${big(9_000_000)}`),
+  'metadata over the limit': kittyWrite(`type=wdata:x=${big(20_000)}:${MIME};QUJD`),
+  'metadata without an equals sign': kittyWrite(`type=wdata:bad:${MIME};QUJD`),
+  'metadata with spaces': kittyWrite(`type=wdata: mime =${TEXT};QUJD`),
+  'a read with metadata without an equals sign': [packet('type=read:bad:id=1;Lg==')],
+};
+
 const scenarios = (kind: string, inputs: Record<string, string[]>): Case[] =>
   Object.entries(inputs).map(([name, input]) => ({ name: `${kind}: ${name}`, input }));
 
@@ -47,6 +64,7 @@ const ids = Object.entries(ID_ASKS).flatMap(([what, ask]) =>
 export const HOSTILE: Case[] = [
   ...scenarios('hostile text', Object.fromEntries(questions)),
   ...scenarios('OSC 5522', WRITES),
+  ...scenarios('OSC 5522', KITTY),
   ...scenarios('OSC 5522 id', Object.fromEntries(ids)),
   ...scenarios('endless', ENDLESS),
   ...scenarios('clipboard', CLIPBOARD),

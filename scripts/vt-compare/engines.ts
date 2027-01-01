@@ -21,15 +21,20 @@ export const CONFIG = {
   colorScheme: 'dark' as const,
 };
 
-/** Makes a terminal of each engine, Ghostty's first. */
-export type MakePair = (cols: number, rows: number) => [GhosttyTerminal, GhosttyTerminal];
+/** Makes a terminal of each engine, Ghostty's first. `pull` is `resizePullScrollback`. */
+export type MakePair = (
+  cols: number,
+  rows: number,
+  pull?: boolean,
+) => [GhosttyTerminal, GhosttyTerminal];
 
 export async function enginePair(bloodWasm = WASM.blood): Promise<MakePair> {
   const [ghostty, blood] = await Promise.all([Ghostty.load(WASM.ghostty), loadBlood(bloodWasm)]);
-  return (cols, rows) => {
+  return (cols, rows, resizePullScrollback = true) => {
+    const config = { ...CONFIG, resizePullScrollback };
     const pair: [GhosttyTerminal, GhosttyTerminal] = [
-      ghostty.createTerminal(cols, rows, CONFIG),
-      blood.createTerminal(cols, rows, CONFIG),
+      ghostty.createTerminal(cols, rows, config),
+      blood.createTerminal(cols, rows, config),
     ];
     for (const term of pair) {
       term.setCellPixelSize(8, 16);

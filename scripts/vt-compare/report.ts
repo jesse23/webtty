@@ -17,11 +17,17 @@ function describeOne({ name, where, ghostty, blood, input }: Difference): string
 /** Prints the results, the new differences last; true when there is nothing new. */
 export function report(
   results: readonly PartResult[],
-  { fresh, gone, known }: Verdict,
+  { fresh, changed, gone, known }: Verdict,
   print: (line: string) => void = console.log,
 ): boolean {
   const ran = results.reduce((sum, result) => sum + result.ran.length, 0);
   const found = results.reduce((sum, result) => sum + result.found.length, 0);
+  const show = (differences: readonly Difference[]) => {
+    for (const difference of differences.slice(0, MOST_PRINTED)) print(describeOne(difference));
+    if (differences.length > MOST_PRINTED) {
+      print(`  and ${differences.length - MOST_PRINTED} more`);
+    }
+  };
   const seen = [...known].filter(([, names]) => names.length);
   print(
     `compared ${ran}: ${ran - found} the same, ${found - fresh.length} known, ${fresh.length} new`,
@@ -34,8 +40,11 @@ export function report(
   }
   if (fresh.length) {
     print('\nNEW differences');
-    for (const difference of fresh.slice(0, MOST_PRINTED)) print(describeOne(difference));
-    if (fresh.length > MOST_PRINTED) print(`  and ${fresh.length - MOST_PRINTED} more`);
+    show(fresh);
   }
-  return fresh.length === 0 && gone.length === 0;
+  if (changed.length) {
+    print('\nlisted in known.ts, but they differ in ANOTHER WAY now (--accept, if that is right)');
+    show(changed);
+  }
+  return fresh.length === 0 && changed.length === 0 && gone.length === 0;
 }

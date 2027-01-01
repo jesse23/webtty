@@ -3,16 +3,17 @@
 //
 //   bun run test:ab            every case and 2000 random runs of each kind, for every change
 //   bun run test:ab --full     6000 random runs of each kind, the page in Chrome, and the speed
-//   ... --random output|resizes|shell --seed 7000 --runs 500   look further, or run one again
+//   ... --random output|resizes|shell|… (PROFILES in random.ts) --seed 7000 --runs 500   look further, or run one again
 //   ... --wasm other.wasm      another build of Blood
 //   ... --browser, --speed     only that part
+//   ... --accept               write down how the listed differences look now (known-prints.json)
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { enginePair } from './engines';
-import { KNOWN } from './known';
+import { KNOWN, PRINTS, PRINTS_FILE } from './known';
 import {
   judge,
   LISTS,
@@ -22,6 +23,7 @@ import {
   randomParts,
   runPart,
 } from './parts';
+import { PROFILES } from './random';
 import { report } from './report';
 
 const ROOT = path.resolve(import.meta.dir, '../..');
@@ -37,6 +39,7 @@ const { values } = parseArgs({
     runs: { type: 'string', default: '1' },
     wasm: { type: 'string' },
     part: { type: 'string' },
+    accept: { type: 'boolean', default: false },
   },
 });
 
@@ -90,7 +93,10 @@ function wanted(): Part[] {
   const runs = values.full ? 6000 : 2000;
   return [
     ...(Object.keys(LISTS) as (keyof typeof LISTS)[]).map((list): Part => ({ list })),
-    ...randomParts({ output: runs, resizes: runs, shell: runs }, PART_RUNS),
+    ...randomParts(
+      Object.fromEntries(Object.keys(PROFILES).map((kind) => [kind, runs])),
+      PART_RUNS,
+    ),
   ];
 }
 
@@ -104,6 +110,16 @@ async function engineTests(): Promise<boolean> {
   return code === 0;
 }
 
+/** Writes the prints of the listed differences that were found; those that did not run stay. */
+function accept(results: readonly PartResult[]): void {
+  const listed = new Set(KNOWN.flatMap((group) => group.names));
+  const found = results.flatMap((result) => result.found.map(({ name, print }) => [name, print]));
+  const all = Object.entries({ ...PRINTS, ...Object.fromEntries(found) });
+  const sorted = all.filter(([name]) => listed.has(name)).sort(([a], [b]) => (a < b ? -1 : 1));
+  fs.writeFileSync(PRINTS_FILE, `${JSON.stringify(Object.fromEntries(sorted), null, 2)}\n`);
+  console.log(`wrote ${sorted.length} prints to ${path.relative(ROOT, PRINTS_FILE)}`);
+}
+
 async function compareEngines(): Promise<boolean> {
   const parts = wanted();
   const alone = values.random !== undefined || values.wasm !== undefined;
@@ -111,7 +127,9 @@ async function compareEngines(): Promise<boolean> {
     sideBySide(parts.map((part) => () => inChild(part))),
     alone ? true : engineTests(),
   ]);
-  return report(results, judge(results, KNOWN)) && testsPass;
+  const ok = report(results, judge(results, KNOWN, PRINTS)) && testsPass;
+  if (values.accept) accept(results);
+  return ok;
 }
 
 /** Both engines side by side, in Node, which has the engine of Chrome. It only tells. */
@@ -130,7 +148,11 @@ async function printSpeed(): Promise<void> {
 }
 
 if (values.part) {
-  const result = runPart(JSON.parse(values.part) as Part, await enginePair(values.wasm));
+  const result = runPart(
+    JSON.parse(values.part) as Part,
+    await enginePair(values.wasm),
+    (name, print) => PRINTS[name] === print,
+  );
   process.stdout.write(JSON.stringify(result));
 } else {
   const start = performance.now();

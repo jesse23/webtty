@@ -3,9 +3,11 @@
 // names are what the report and its test show.
 
 import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import { command, LINES, PARAGRAPH, PROMPT, SESSION } from './case-text';
 import type { Case } from './differences';
 import { allText } from './engines';
 import { MOUSE_CASES } from './mouse-cases';
+import { ROW_CASES } from './row-cases';
 
 const QUERIES = [
   '\x1b[c',
@@ -46,18 +48,6 @@ const DEC_MODES = [
 ];
 const ANSI_MODES = [2, 4, 12, 20];
 
-const PARAGRAPH = [
-  'The quick (brown) fox-jumps over "the lazy" dog: foo_bar/baz.txt http://a.b/c?d=e end',
-  '  indented line   ',
-  '',
-  '한국어 世界 word',
-  '',
-].join('\r\n');
-const LINES = Array.from({ length: 60 }, (_, i) => `line ${i} Foo bar ${i % 7} baz`).join('\r\n');
-const PROMPT = '\x1b]133;A\x07$ \x1b]133;B\x07';
-const command = (typed: string, output: string) =>
-  `${PROMPT}${typed}\r\n\x1b]133;C\x07${output}\x1b]133;D;0\x07`;
-const SESSION = command('ls', 'a\r\nb\r\n') + command('pwd', '/home\r\n') + PROMPT;
 const LONG_SESSION =
   Array.from({ length: 8 }, (_, i) => command(`c${i}`, 'o\r\n'.repeat(5))).join('') + PROMPT;
 
@@ -215,67 +205,6 @@ const screen: Case[] = [
   ),
 ];
 
-const resizes: Case[] = [
-  ...[
-    [20, 10],
-    [60, 10],
-    [40, 5],
-    [40, 20],
-    [13, 30],
-  ].flatMap(([cols, rows]) =>
-    [
-      ['text', `${PARAGRAPH}${LINES}`],
-      ['a prompt', `${SESSION}some typed text here`],
-    ].map(
-      ([what, bytes]): Case => ({
-        name: `${what} at ${cols}x${rows}`,
-        input: bytes,
-        ask: (t) => {
-          t.resize(cols, rows);
-          return [allText(t), t.getCursor()];
-        },
-      }),
-    ),
-  ),
-  {
-    name: 'a cleared screen after a long line, made wider',
-    input: 'word '.repeat(44),
-    size: [40, 12],
-    ask: (t) => {
-      t.resize(44, 4);
-      t.write('\x1b[H\x1b[2J');
-      t.resize(63, 23);
-      return [allText(t), t.getCursor()];
-    },
-  },
-  {
-    name: 'a saved cursor below the text, made shorter',
-    input: '\x1b[20;24H\x1b7\x1b[H\x1b[2Jtext',
-    ask: (t) => {
-      t.resize(36, 6);
-      return [allText(t), t.getCursor()];
-    },
-  },
-  {
-    name: 'a followed row after a resize',
-    input: LINES,
-    ask: (t) => {
-      const ref = t.trackRow(20);
-      t.resize(20, 10);
-      return t.untrackRow(ref);
-    },
-  },
-  {
-    name: 'a pinned row that has left the scrollback',
-    input: LINES,
-    ask: (t) => {
-      t.pinViewport(5);
-      t.write('\r\nzz'.repeat(1200));
-      return t.unpinViewport();
-    },
-  },
-];
-
 /** Every case, in the order of the report. */
 export const CASES: Case[] = [
   ...queries,
@@ -286,5 +215,5 @@ export const CASES: Case[] = [
   ...input,
   ...effects,
   ...screen,
-  ...resizes,
+  ...ROW_CASES,
 ];
