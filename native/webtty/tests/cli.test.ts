@@ -271,7 +271,7 @@ describe.skipIf(!ready)('the native CLI prints what the TypeScript one prints', 
       'Unicode, Inc.',
       'Zverovich',
       'Junekey Jeon',
-      'Ghostty',
+      'Coder',
     ])
       expect(out).toContain(text);
     expect(Bun.spawnSync([NATIVE, 'help']).stdout.toString()).toContain('\n  --licenses ');

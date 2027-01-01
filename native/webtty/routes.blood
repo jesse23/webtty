@@ -184,8 +184,6 @@ pub fn route(mut srv: Server, mut c: Conn, rx: [u8], head: http.RequestHead, pat
         if name == "" { not_found(mut c) } else { redirect(mut c, name, "") }
     } else if path.starts_with("/dist/") {
         if dist_file(path[6..path.len()].clone()) is .Some(f) { file(mut c, f.0, f.1) } else { not_found(mut c) }
-    } else if path == "/ghostty-vt-small.wasm" {
-        file(mut c, WASM, "application/wasm")
     } else {
         not_found(mut c)
     }
