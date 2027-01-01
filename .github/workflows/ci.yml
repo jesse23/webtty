@@ -36,14 +36,18 @@ jobs:
   # The native program (ADR 080), compared with the TypeScript server and CLI, and under webtty's
   # own end-to-end tests. WEBTTY_NATIVE makes the tests fail, not skip, without the program.
   native:
+    name: native (${{ matrix.system }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          # Its default Xcode has Apple Clang 21, which knows `#embed`.
+          - system: macOS
+            os: macos-26
             blood: macos-arm64
             sha256: 302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
-          - os: ubuntu-24.04
+          - system: Linux
+            os: ubuntu-24.04
             blood: linux-x86_64
             sha256: 634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
     runs-on: ${{ matrix.os }}
