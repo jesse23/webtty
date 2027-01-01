@@ -55,7 +55,7 @@ fs.cpSync(path.resolve('./src/pty/shell-integration'), shellIntegrationDir, { re
 
 // The vendored TS has no licence headers, so nothing survives minification; the
 // MIT notices for the code in the client bundle and the wasm ship here instead.
-const vendorDir = './src/client/vendor/ghostty-web';
+const vendorDir = './src/client/vendor/terminal';
 fs.writeFileSync(
   path.resolve('./dist/THIRD_PARTY_LICENSES'),
   [

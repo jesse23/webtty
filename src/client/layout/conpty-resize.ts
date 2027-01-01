@@ -4,7 +4,7 @@
 // its own screen covers them. So the size goes to ConPTY first, and the terminal follows
 // where that repaint starts. Nothing needs to be added to the output.
 
-import type { Terminal } from '../vendor/ghostty-web';
+import type { Terminal } from '../vendor/terminal';
 import type { FitterHost, GridProposal } from './fitter';
 import { repaintStart } from './repaint-start';
 

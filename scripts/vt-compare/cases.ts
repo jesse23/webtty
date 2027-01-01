@@ -2,7 +2,7 @@
 // marks, mouse, paste, effects, cursor, reflow and followed rows (constants, ADR 079). The
 // names are what the report and its test show.
 
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 import { command, LINES, PARAGRAPH, PROMPT, SESSION } from './case-text';
 import type { Case } from './differences';
 import { allText } from './engines';

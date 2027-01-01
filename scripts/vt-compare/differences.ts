@@ -1,7 +1,7 @@
 // Runs the cases on both engines and returns the ones that differ (util, ADR 079).
 
 import { createHash } from 'node:crypto';
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 import type { MakePair } from './engines';
 import { fullState, type Mismatch, mismatches, type State, screenState } from './state';
 

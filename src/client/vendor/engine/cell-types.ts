@@ -1,4 +1,4 @@
-// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
+// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // What the binding reads out of Ghostty's render state (types): a decoded cell and its
 // style flags, the cursor and the dirty state (ADR 047, ADR 061).
 

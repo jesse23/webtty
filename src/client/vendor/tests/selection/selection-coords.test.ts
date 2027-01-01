@@ -9,7 +9,7 @@ import {
   verticalOverflow,
   viewportRowToAbsolute,
   wholeViewportY,
-} from '../../ghostty-web/selection/selection-coords';
+} from '../../terminal/selection/selection-coords';
 
 // The selection's coordinate maths, table-driven.
 

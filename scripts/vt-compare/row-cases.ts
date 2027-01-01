@@ -1,7 +1,7 @@
 // What is asked after rows have moved: a resize with its reflow, and a scrollback over its limit
 // (constants, ADR 079).
 
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 import { command, LINES, PARAGRAPH, PROMPT, SESSION } from './case-text';
 import { bothWays, type Case } from './differences';
 import { allText } from './engines';

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { RecordingTarget } from '../../../test-support/recording-target';
-import { Terminal } from '../../ghostty-web/terminal';
+import { Terminal } from '../../terminal/terminal';
 import { fire } from '../support/selection-fixture';
 import {
   openTerminal,

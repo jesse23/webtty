@@ -19,7 +19,7 @@ export interface SizeLimit {
 
 /** App, server, CLI, config, pty and script source (aim 200). */
 export const SOURCE_LIMIT = 300;
-/** Vendored ghostty-web source (aim 400). */
+/** Vendored terminal source (aim 400). */
 export const VENDOR_LIMIT = 600;
 /** Test files (aim 600). */
 export const TEST_LIMIT = 800;

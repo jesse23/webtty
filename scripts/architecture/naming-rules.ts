@@ -26,7 +26,7 @@ export const INDEX_FOLDERS = new Set([
   'src/cli',
   'src/pty',
   'src/config',
-  'src/client/vendor/ghostty-web',
+  'src/client/vendor/terminal',
 ]);
 
 function violation(rule: RuleId, file: string, message: string): Violation {

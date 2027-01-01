@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { applyOptionChange, type OptionChangeHost } from '../../ghostty-web/core/option-changes';
-import { type TerminalOptionValues, withDefaults } from '../../ghostty-web/core/options-proxy';
+import { applyOptionChange, type OptionChangeHost } from '../../terminal/core/option-changes';
+import { type TerminalOptionValues, withDefaults } from '../../terminal/core/options-proxy';
 
 // What an option set after open() changes, on a host that logs each call.
 

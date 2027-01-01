@@ -5,7 +5,7 @@ import {
   browserMenuTimers,
   CONTEXT_MENU_RESET_DELAY_MS,
   ContextMenuTextarea,
-} from '../../ghostty-web/selection/context-menu-textarea';
+} from '../../terminal/selection/context-menu-textarea';
 import { FakeTextarea, fire } from '../support/selection-fixture';
 
 // The textarea a right-click menu opens on: shown at the pointer with the selection, and

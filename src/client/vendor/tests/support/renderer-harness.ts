@@ -2,8 +2,8 @@
 // canvases with an injected document, a terminal with overflowing glyphs, colours and
 // links, and the independent "previous renderer" every partial frame is compared with.
 
-import type { IntervalTimers, IScrollbackProvider } from '../../ghostty-web/render/renderable';
-import { CanvasRenderer, type RendererOptions } from '../../ghostty-web/renderer';
+import type { IntervalTimers, IScrollbackProvider } from '../../terminal/render/renderable';
+import { CanvasRenderer, type RendererOptions } from '../../terminal/renderer';
 import { type DrawLog, type RasterCanvas, rasterCanvas } from './raster-canvas';
 import { loadEngine } from './wasm';
 

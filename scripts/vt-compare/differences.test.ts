@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 import { bothWays, differences, printOf, show } from './differences';
 import { allText, enginePair } from './engines';
 import { KNOWN, PRINTS } from './known';

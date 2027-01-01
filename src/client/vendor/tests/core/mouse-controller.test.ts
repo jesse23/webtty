@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import { BufferNamespace } from '../../ghostty-web/buffer';
+import { BufferNamespace } from '../../terminal/buffer';
 import type {
   LinkSource,
   MenuSelection,
   MouseEngine,
   MouseHost,
   MouseRenderer,
-} from '../../ghostty-web/core/host-types';
-import { browserTimeouts, MouseController } from '../../ghostty-web/core/mouse-controller';
-import { LinkDetector } from '../../ghostty-web/link-detector';
-import type { ILink } from '../../ghostty-web/link-types';
-import type { RightClickBehavior } from '../../ghostty-web/mouse-route';
-import { OSC8LinkProvider } from '../../ghostty-web/providers/osc8-link-provider';
+} from '../../terminal/core/host-types';
+import { browserTimeouts, MouseController } from '../../terminal/core/mouse-controller';
+import { LinkDetector } from '../../terminal/link-detector';
+import type { ILink } from '../../terminal/link-types';
+import type { RightClickBehavior } from '../../terminal/mouse-route';
+import { OSC8LinkProvider } from '../../terminal/providers/osc8-link-provider';
 import { loadEngine } from '../support/wasm';
 
 // The terminal's mouse: the link hover, throttled to one lookup per 16 ms, link clicks,

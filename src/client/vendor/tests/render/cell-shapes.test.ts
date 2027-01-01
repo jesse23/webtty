@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { drawCellShape, isCellShape } from '../../ghostty-web/render/cell-shapes';
+import { drawCellShape, isCellShape } from '../../terminal/render/cell-shapes';
 import { rasterCanvas } from '../support/raster-canvas';
 import {
   COLS,

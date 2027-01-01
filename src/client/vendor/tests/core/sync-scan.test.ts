@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { lastSyncEnd, scanSyncBegin, scanSyncBeginBytes } from '../../ghostty-web/core/sync-scan';
+import { lastSyncEnd, scanSyncBegin, scanSyncBeginBytes } from '../../terminal/core/sync-scan';
 
 // The synchronized-update scanner (ADR 067): which mode sets begin an update, a begin
 // split across output chunks, the byte scan agreeing with the string scan, and where the

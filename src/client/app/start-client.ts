@@ -27,7 +27,7 @@ import { ConptyResize } from '../layout/conpty-resize';
 import { EdgeExtender } from '../layout/edge-extender';
 import { applyPaddingColor, installLayout, type LayoutFeature } from '../layout/layout-feature';
 import { installRepaintOnVisible } from '../layout/repaint-on-visible';
-import { type Disposable, DisposableStore } from '../vendor/ghostty-web';
+import { type Disposable, DisposableStore } from '../vendor/terminal';
 import { type ClientEnv, frameWindow } from './browser-env';
 import { loadClientConfig } from './client-config';
 import type { ClientContext } from './client-context';

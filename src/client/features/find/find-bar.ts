@@ -9,7 +9,7 @@
  * previous match, Escape closes. The count is Ghostty's `selected/total`: `0/n` until a
  * match is selected.
  */
-import { DisposableStore, listen, toDisposable } from '../../vendor/ghostty-web';
+import { DisposableStore, listen, toDisposable } from '../../vendor/terminal';
 import { countDescription, countLabel, type FindState } from './find-format';
 import { fieldKey, type ShortcutActionOf } from './find-keys';
 

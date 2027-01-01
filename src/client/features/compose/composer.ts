@@ -9,7 +9,7 @@
  */
 
 import { terminalCanvas } from '../../layout/terminal-canvas';
-import { DisposableStore, listen } from '../../vendor/ghostty-web';
+import { DisposableStore, listen } from '../../vendor/terminal';
 import { type OverlayBox, overlayBox } from './composer-geometry';
 
 // ghostty-web's defaults for a theme without foreground/background.

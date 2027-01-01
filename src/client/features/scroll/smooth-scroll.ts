@@ -24,7 +24,7 @@
  * Only the normal screen's scrollback scrolls this way. On the alternate screen, or
  * when the app tracks the mouse, the app moves its own view in whole lines.
  */
-import { type Disposable, DisposableStore, Glide, type Terminal } from '../../vendor/ghostty-web';
+import { type Disposable, DisposableStore, Glide, type Terminal } from '../../vendor/terminal';
 import { splitScroll, wheelLines } from './scroll-split';
 import type { WheelStream } from './wheel-stream';
 

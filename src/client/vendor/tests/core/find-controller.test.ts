@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { SearchState } from '../../engine/engine-types';
-import { FindController } from '../../ghostty-web/core/find-controller';
-import type { FindHost } from '../../ghostty-web/core/host-types';
-import { FIND_READ_BACKOFF } from '../../ghostty-web/core/terminal-constants';
-import type { SearchHighlights } from '../../ghostty-web/search';
+import { FindController } from '../../terminal/core/find-controller';
+import type { FindHost } from '../../terminal/core/host-types';
+import { FIND_READ_BACKOFF } from '../../terminal/core/terminal-constants';
+import type { SearchHighlights } from '../../terminal/search';
 import { loadEngine } from '../support/wasm';
 
 // Find on libghostty-vt's search, stepped frame by frame as the render loop does (ADR 055):

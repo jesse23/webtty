@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { Blood } from '../blood/blood';
-import * as barrel from '../ghostty-web';
+import * as barrel from '../terminal';
 import { WASM_PATH } from './support/wasm';
 
 // The vendored layer's public barrel is the only path app code imports it through
 // (ADR 060, ADR 061). Its runtime surface is pinned here so the splits behind the
 // facades cannot drop or rename an export by accident.
 
-describe('the ghostty-web barrel', () => {
+describe('the terminal barrel', () => {
   test('exports the same runtime names', () => {
     expect(Object.keys(barrel).sort()).toEqual([
       'AT_ONCE',

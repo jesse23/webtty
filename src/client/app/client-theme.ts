@@ -8,7 +8,7 @@ import {
   EventEmitter,
   type IEvent,
   listen,
-} from '../vendor/ghostty-web';
+} from '../vendor/terminal';
 import type { ClientWindow } from './browser-env';
 import type { ClientConfig, Theme } from './client-config';
 import { toTerminalTheme } from './terminal-theme';

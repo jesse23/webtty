@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { ITerminalAddon } from '../../ghostty-web/interfaces';
-import { Terminal } from '../../ghostty-web/terminal';
+import type { ITerminalAddon } from '../../terminal/interfaces';
+import { Terminal } from '../../terminal/terminal';
 import {
   engineOf,
   openTerminal,

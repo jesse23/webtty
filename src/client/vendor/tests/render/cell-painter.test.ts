@@ -6,10 +6,10 @@ import {
   cellForeground,
   LINK_UNDERLINE_COLOR,
   rgbToCSS,
-} from '../../ghostty-web/render/cell-painter';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { FrameDecorations, PaintSettings } from '../../ghostty-web/render/renderable';
-import { CanvasRenderer } from '../../ghostty-web/renderer';
+} from '../../terminal/render/cell-painter';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { FrameDecorations, PaintSettings } from '../../terminal/render/renderable';
+import { CanvasRenderer } from '../../terminal/renderer';
 import { recordingCanvas } from '../support/raster-canvas';
 import { recordingContext } from '../support/recording-context';
 import {

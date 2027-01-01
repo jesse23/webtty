@@ -8,7 +8,7 @@ import {
   type InputHandlerOptions,
   type MouseEventReport,
   type MouseTrackingConfig,
-} from '../../ghostty-web/input-handler';
+} from '../../terminal/input-handler';
 import { loadEngine } from '../support/wasm';
 
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,

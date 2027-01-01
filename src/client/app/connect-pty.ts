@@ -7,7 +7,7 @@ import { createOutputHandler, type OutputPipelineParts } from '../connection/out
 import { PtyConnection } from '../connection/pty-connection';
 import { type ReplayGrid, SizedReplay } from '../connection/sized-replay';
 import type { ConptyResize } from '../layout/conpty-resize';
-import type { Terminal } from '../vendor/ghostty-web';
+import type { Terminal } from '../vendor/terminal';
 import type { ClientEnv } from './browser-env';
 
 /** The terminal as the connection's host uses it. */

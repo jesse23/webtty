@@ -5,11 +5,11 @@ import {
   CURSOR_BLINK_INTERVAL_MS,
   CursorBlink,
   CursorPainter,
-} from '../../ghostty-web/render/cursor-painter';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { RowSource } from '../../ghostty-web/render/frame-lines';
-import type { CellTextPainter, PaintSettings } from '../../ghostty-web/render/renderable';
-import { ROW_INVALID, ROW_JOINED } from '../../ghostty-web/render/row-band';
+} from '../../terminal/render/cursor-painter';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { RowSource } from '../../terminal/render/frame-lines';
+import type { CellTextPainter, PaintSettings } from '../../terminal/render/renderable';
+import { ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
 import { recordingContext } from '../support/recording-context';
 import { COLS, ROWS, rasterRenderer, writtenTerminal } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';

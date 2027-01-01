@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { Terminal } from '../../vendor/ghostty-web';
+import type { Terminal } from '../../vendor/terminal';
 import {
   engineOf,
   openTerminal,

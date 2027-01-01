@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { CellRange } from '../../ghostty-web/render/cell-range';
-import { DecorationTracker } from '../../ghostty-web/render/decoration-tracker';
-import { ROW_INVALID, ROW_JOINED } from '../../ghostty-web/render/row-band';
-import type { SearchHighlights } from '../../ghostty-web/search';
+import type { CellRange } from '../../terminal/render/cell-range';
+import { DecorationTracker } from '../../terminal/render/decoration-tracker';
+import { ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
+import type { SearchHighlights } from '../../terminal/search';
 
 const TOTAL = 12;
 const state = () => new Uint8Array(TOTAL).fill(ROW_JOINED);

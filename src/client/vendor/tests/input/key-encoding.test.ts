@@ -9,8 +9,8 @@ import {
   keyForCode,
   keyMods,
   plainKeySequence,
-} from '../../ghostty-web/input/key-encoding';
-import { KEY_MAP } from '../../ghostty-web/input/key-map';
+} from '../../terminal/input/key-encoding';
+import { KEY_MAP } from '../../terminal/input/key-map';
 import { loadEngine } from '../support/wasm';
 
 // The DOM key to bytes path of the InputHandler (ADR 047, ADR 061).

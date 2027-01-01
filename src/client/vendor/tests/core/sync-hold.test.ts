@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { SYNC_HOLD_MAX_MS, SyncHold } from '../../ghostty-web/core/sync-hold';
+import { SYNC_HOLD_MAX_MS, SyncHold } from '../../terminal/core/sync-hold';
 import { engineOf, openTerminal, rendererOf } from '../support/terminal-harness';
 
 // The hold on painting during a synchronized update (DEC mode 2026, ADR 067): its timing

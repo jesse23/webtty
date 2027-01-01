@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { ILink } from '../../ghostty-web/link-types';
-import { UrlRegexProvider } from '../../ghostty-web/providers/url-regex-provider';
+import type { ILink } from '../../terminal/link-types';
+import { UrlRegexProvider } from '../../terminal/providers/url-regex-provider';
 
 // UrlRegexProvider on a fake buffer of text rows: the schemes it knows, the punctuation
 // it drops, the minimum length, the regex state between rows, and activation.

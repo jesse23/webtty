@@ -11,7 +11,7 @@ import {
 
 describe('layerOf', () => {
   const cases: [string, Layer][] = [
-    ['src/client/vendor/ghostty-web/terminal.ts', 'vendor'],
+    ['src/client/vendor/terminal/terminal.ts', 'vendor'],
     ['src/client/vendor/tests/support/wasm.ts', 'client'],
     ['src/client/output-ack.ts', 'client'],
     ['src/server/app.ts', 'server'],
@@ -40,7 +40,7 @@ describe('test code', () => {
     ['src/test-support/server-harness.ts', false, true, true],
     ['src/client/vendor/tests/support/wasm.ts', false, true, true],
     ['src/client/vendor/tests/engine/row-ref.test.ts', true, false, true],
-    ['src/client/vendor/ghostty-web/glide.ts', false, false, false],
+    ['src/client/vendor/terminal/glide.ts', false, false, false],
   ];
   for (const [file, testFile, support, code] of cases) {
     test(file, () => {

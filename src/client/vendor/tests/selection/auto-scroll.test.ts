@@ -7,7 +7,7 @@ import {
   edgeDirection,
   extendedEnd,
   type ScrollDirection,
-} from '../../ghostty-web/selection/auto-scroll';
+} from '../../terminal/selection/auto-scroll';
 
 // The drag auto-scroll on a manual clock: its edge, its interval, restarts and teardown.
 

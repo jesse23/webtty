@@ -6,7 +6,7 @@ import {
   RecordingTarget,
   recordListeners,
 } from '../../../test-support/recording-target';
-import { type FocusEnv, FocusTracker } from '../../ghostty-web/core/focus-tracker';
+import { type FocusEnv, FocusTracker } from '../../terminal/core/focus-tracker';
 import { loadEngine } from '../support/wasm';
 
 // Mode 1004 focus reports, encoded by Ghostty and sent as Ghostty's Surface sends them: on a

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import type { GhosttyTerminal } from '../../engine/engine-types';
-import type { WheelEngine, WheelHost } from '../../ghostty-web/core/host-types';
-import { MouseController } from '../../ghostty-web/core/mouse-controller';
-import { WheelController } from '../../ghostty-web/core/wheel-controller';
-import { AT_ONCE, type Pace } from '../../ghostty-web/glide';
+import type { WheelEngine, WheelHost } from '../../terminal/core/host-types';
+import { MouseController } from '../../terminal/core/mouse-controller';
+import { WheelController } from '../../terminal/core/wheel-controller';
+import { AT_ONCE, type Pace } from '../../terminal/glide';
 import { loadEngine } from '../support/wasm';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that

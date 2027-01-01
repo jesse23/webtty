@@ -4,10 +4,10 @@
 
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import type { SelectionEngineSource, SelectionHost } from '../../ghostty-web/core/host-types';
-import type { ClipboardEnv } from '../../ghostty-web/selection/clipboard-copy';
-import type { ClientRect } from '../../ghostty-web/selection/selection-coords';
-import { SelectionManager } from '../../ghostty-web/selection-manager';
+import type { SelectionEngineSource, SelectionHost } from '../../terminal/core/host-types';
+import type { ClipboardEnv } from '../../terminal/selection/clipboard-copy';
+import type { ClientRect } from '../../terminal/selection/selection-coords';
+import { SelectionManager } from '../../terminal/selection-manager';
 
 /** Cell size of every fixture canvas, in CSS pixels. */
 export const CELL = { width: 8, height: 16 };

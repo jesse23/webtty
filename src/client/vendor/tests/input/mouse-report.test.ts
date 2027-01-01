@@ -9,7 +9,7 @@ import {
   motionButton,
   mouseMods,
   mouseReportText,
-} from '../../ghostty-web/input/mouse-report';
+} from '../../terminal/input/mouse-report';
 
 // Mouse reports to the app (ADR 049, ADR 051): which presses, moves and releases reach
 // Ghostty's encoder, with which button and modifiers.

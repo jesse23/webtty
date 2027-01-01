@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { Blood } from '../vendor/blood/blood';
-import { Terminal } from '../vendor/ghostty-web';
+import { Terminal } from '../vendor/terminal';
 import { WASM_PATH } from '../vendor/tests/support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 

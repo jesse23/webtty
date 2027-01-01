@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../test-support/manual-clock';
-import type { Terminal } from '../vendor/ghostty-web';
+import type { Terminal } from '../vendor/terminal';
 import { loadEngine } from '../vendor/tests/support/wasm';
 import { ConptyResize, MAX_MISSED, MAX_WAITS, REPAINT_WAIT_MS } from './conpty-resize';
 

@@ -7,18 +7,18 @@ import { fileURLToPath } from 'node:url';
 // came from in its first line, PROVENANCE.md lists the webtty-original files exactly, and
 // every file the "Moves and splits" table moved code to still exists.
 
-const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ghostty-web');
-/** What the terminal and its engine share, most of it out of ghostty-web/, so PROVENANCE.md covers it too. */
+const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../terminal');
+/** What the terminal and its engine share, most of it from upstream too, so PROVENANCE.md covers it too. */
 const ENGINE_DIR = path.join(WEB_DIR, '../engine');
 /** The engine, all of it webtty's own (ADR 079). */
 const BLOOD_DIR = path.join(WEB_DIR, '../blood');
 const PROVENANCE = fs.readFileSync(path.join(WEB_DIR, 'PROVENANCE.md'), 'utf8');
 
 const DERIVED =
-  /^\/\/ Derived from coder\/ghostty-web lib\/[\w/.-]+\.ts( and lib\/[\w/.-]+\.ts)* \(MIT, see LICENSE and PROVENANCE\.md in ghostty-web\/\)\.$/;
+  /^\/\/ Derived from coder\/ghostty-web lib\/[\w/.-]+\.ts( and lib\/[\w/.-]+\.ts)* \(MIT, see LICENSE and PROVENANCE\.md in terminal\/\)\.$/;
 const ORIGINAL = /^\/\/ webtty \(ADR \d{3}(, ADR \d{3})*\), not from upstream\.$/;
 
-/** Every vendored `.ts` file, as a path relative to ghostty-web/. */
+/** Every vendored `.ts` file, as a path relative to terminal/. */
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);

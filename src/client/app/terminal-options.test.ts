@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { TerminalEngine } from '../vendor/ghostty-web';
+import type { TerminalEngine } from '../vendor/terminal';
 import type { ClientConfig } from './client-config';
 import { toTerminalOptions } from './terminal-options';
 

@@ -15,7 +15,7 @@ import {
   RecordingTarget,
   recordListeners,
 } from './test-support/recording-target';
-import { AT_ONCE } from './vendor/ghostty-web';
+import { AT_ONCE } from './vendor/terminal';
 
 describe('ManualClock', () => {
   test('runs timeouts in due order when time advances, with now() at each due time', () => {

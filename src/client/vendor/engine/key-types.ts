@@ -1,4 +1,4 @@
-// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
+// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The key encoder's types (types): the Ghostty key, action, modifier and option enums the
 // binding translates to the official libghostty-vt enums by name at load (ADR 047, ADR 061).
 // The `Key` enum mirrors ghostty/src/input/key.zig, so the file is an exempt data table.

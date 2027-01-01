@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { TerminalEffects } from '../../engine/engine-types';
-import type { WriteEngine, WriteHost } from '../../ghostty-web/core/host-types';
-import { WritePipeline } from '../../ghostty-web/core/write-pipeline';
+import type { WriteEngine, WriteHost } from '../../terminal/core/host-types';
+import { WritePipeline } from '../../terminal/core/write-pipeline';
 import { loadEngine } from '../support/wasm';
 
 // The write pipeline: one write's fixed order against a recording engine and host

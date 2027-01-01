@@ -6,8 +6,8 @@ import {
   rowContent,
   screenGraphemes,
   scrollbackGraphemes,
-} from '../../ghostty-web/render/frame-lines';
-import type { IRenderable } from '../../ghostty-web/render/renderable';
+} from '../../terminal/render/frame-lines';
+import type { IRenderable } from '../../terminal/render/renderable';
 import { loadEngine } from '../support/wasm';
 
 // One frame's row reader: one viewport read, rows served as slices of it.

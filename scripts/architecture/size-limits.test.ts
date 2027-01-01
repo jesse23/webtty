@@ -9,7 +9,7 @@ import {
 } from './size-limits';
 
 const lines = (count: number) => 'x\n'.repeat(count);
-const V = 'src/client/vendor/ghostty-web/';
+const V = 'src/client/vendor/terminal/';
 
 describe('limitFor', () => {
   const cases: [string, number][] = [

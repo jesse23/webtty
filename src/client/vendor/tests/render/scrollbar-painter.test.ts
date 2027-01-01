@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { PaintSettings } from '../../ghostty-web/render/renderable';
-import { ROW_INVALID, ROW_JOINED } from '../../ghostty-web/render/row-band';
-import { ScrollbarPainter } from '../../ghostty-web/render/scrollbar-painter';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { PaintSettings } from '../../terminal/render/renderable';
+import { ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
+import { ScrollbarPainter } from '../../terminal/render/scrollbar-painter';
 import { recordingContext } from '../support/recording-context';
 
 const settings: PaintSettings = {

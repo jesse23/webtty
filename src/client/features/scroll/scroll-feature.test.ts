@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type FakeContext, fakeContext } from '../../test-support/fake-context';
-import { AT_ONCE, type Pace } from '../../vendor/ghostty-web';
+import { AT_ONCE, type Pace } from '../../vendor/terminal';
 import { installScroll, type ScrollDeps } from './scroll-feature';
 
 let fake: FakeContext;

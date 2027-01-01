@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { openLinkOnModifier, windowOpen } from '../../ghostty-web/providers/open-link';
+import { openLinkOnModifier, windowOpen } from '../../terminal/providers/open-link';
 
 // The one link activation rule: Ctrl or Cmd opens a new tab without an opener.
 

@@ -6,8 +6,8 @@ import {
   TERMINAL_DEFAULTS,
   toEngineConfig,
   withDefaults,
-} from '../../ghostty-web/core/options-proxy';
-import type { ITerminalOptions } from '../../ghostty-web/interfaces';
+} from '../../terminal/core/options-proxy';
+import type { ITerminalOptions } from '../../terminal/interfaces';
 
 // Terminal's options: the defaults, the runtime-change proxy and the engine config.
 

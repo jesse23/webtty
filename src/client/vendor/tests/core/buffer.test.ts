@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type BufferEngine, BufferNamespace } from '../../ghostty-web/buffer';
+import { type BufferEngine, BufferNamespace } from '../../terminal/buffer';
 import { loadEngine } from '../support/wasm';
 
 // The buffer API is what the link providers and the kitty graphics read: the

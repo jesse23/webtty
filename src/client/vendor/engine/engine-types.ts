@@ -1,4 +1,4 @@
-// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
+// Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The engine's narrow interfaces (types): the terminal's creation config, the
 // `GhosttyTerminal` and `KeyEncoder` contracts the rest of the vendored layer uses, and the
 // values they take and return. Split parts import these instead of the binding's classes (ADR 061).

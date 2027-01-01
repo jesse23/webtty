@@ -1,4 +1,4 @@
-// Derived from coder/ghostty-web lib/ghostty.ts (MIT, see LICENSE and PROVENANCE.md in ghostty-web/).
+// Derived from coder/ghostty-web lib/ghostty.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // Reads a wasm file (service, ADR 061), through an injected file reader and fetch so the
 // order and the errors can be tested.
 

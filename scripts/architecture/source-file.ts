@@ -43,8 +43,8 @@ export interface Violation {
   lines?: number;
 }
 
-/** The vendored ghostty-web root, with its own size limits. */
-export const VENDOR_ROOT = 'src/client/vendor/ghostty-web/';
+/** The vendored terminal root, with its own size limits. */
+export const VENDOR_ROOT = 'src/client/vendor/terminal/';
 /** The interface between the terminal and its engine, which imports neither (ADR 079). */
 export const ENGINE_ROOT = 'src/client/vendor/engine/';
 /** The engine, which imports nothing of the terminal (ADR 079). */

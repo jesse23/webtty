@@ -7,9 +7,9 @@
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { ListenerRecord } from '../../../test-support/recording-target';
 import type { GhosttyTerminal } from '../../engine/engine-types';
-import type { ITerminalOptions } from '../../ghostty-web/interfaces';
-import type { CanvasRenderer } from '../../ghostty-web/renderer';
-import { Terminal } from '../../ghostty-web/terminal';
+import type { ITerminalOptions } from '../../terminal/interfaces';
+import type { CanvasRenderer } from '../../terminal/renderer';
+import { Terminal } from '../../terminal/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from './fake-event-target';
 import { rowText, scrollbackText } from './terminal-text';
 import { loadEngine } from './wasm';

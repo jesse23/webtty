@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { TerminalEngine } from '../../engine/engine-types';
-import { AppColors } from '../../ghostty-web/render/app-colors';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { IRenderable, PaintSettings } from '../../ghostty-web/render/renderable';
-import type { RendererOptions } from '../../ghostty-web/renderer';
+import { AppColors } from '../../terminal/render/app-colors';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { IRenderable, PaintSettings } from '../../terminal/render/renderable';
+import type { RendererOptions } from '../../terminal/renderer';
 import { COLS, ROWS, rasterRenderer, scrollbackOf } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';
 

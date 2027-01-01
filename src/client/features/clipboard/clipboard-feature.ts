@@ -3,7 +3,7 @@
 // input in this tab arms and each new connection disarms. The replay never writes.
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore, listen } from '../../vendor/ghostty-web';
+import { DisposableStore, listen } from '../../vendor/terminal';
 import { ClipboardWriter, type TextClipboard } from './clipboard-writer';
 
 /** What the clipboard feature needs besides the context. */

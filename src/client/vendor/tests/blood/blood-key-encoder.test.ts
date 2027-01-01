@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { ghosttyForm } from '../../blood/blood-key-encoder';
 import type { KeyEncoder } from '../../engine/engine-types';
 import { Key, KeyAction, KeyEncoderOption, Mods } from '../../engine/key-types';
-import { KEY_MAP } from '../../ghostty-web/input/key-map';
+import { KEY_MAP } from '../../terminal/input/key-map';
 import { loadGhostty } from '../support/ghostty';
 import { loadEngine } from '../support/wasm';
 

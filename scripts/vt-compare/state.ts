@@ -1,7 +1,7 @@
 // Everything a terminal holds, as named parts of text lines, and where two of them differ
 // (util, ADR 079). This is what the comparison means by "the same".
 
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 
 /**
  * The modes that change what the terminal shows or sends. The others, such as DEC 1047 and

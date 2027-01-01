@@ -3,7 +3,7 @@
 // keys go through the key dispatcher, which calls the same service.
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore, listen } from '../../vendor/ghostty-web';
+import { DisposableStore, listen } from '../../vendor/terminal';
 import type { PasteService } from './paste-service';
 
 /** What the paste feature needs besides the context. */

@@ -3,7 +3,7 @@
 
 import path from 'node:path';
 import { Blood } from '../../src/client/vendor/blood/blood';
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 import { loadGhostty } from '../../src/client/vendor/tests/support/ghostty';
 
 const VENDOR = path.resolve(import.meta.dir, '../../src/client/vendor');

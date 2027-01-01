@@ -1,7 +1,7 @@
 // The measurements of the speed comparison: output with a screen update in between, small
 // writes as a full-screen program makes them, and the wasm memory (util, ADR 079).
 
-import type { GhosttyTerminal } from '../../src/client/vendor/ghostty-web';
+import type { GhosttyTerminal } from '../../src/client/vendor/terminal';
 
 /** From this size an input is output that streams; below it, a full-screen program. */
 export const STREAM_BYTES = 1_000_000;

@@ -6,7 +6,7 @@ import {
   scrollbarThumbY,
   scrollbarTrackHeight,
   scrollbarX,
-} from '../../ghostty-web/render/scrollbar-geometry';
+} from '../../terminal/render/scrollbar-geometry';
 
 // The scrollbar's column, track and thumb, as both the painter and the hit test use them.
 

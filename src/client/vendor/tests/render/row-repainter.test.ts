@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_THEME } from '../../ghostty-web/render/default-theme';
-import type { PaintSettings, RowContent, RowPainter } from '../../ghostty-web/render/renderable';
-import { ROW_CUT, ROW_INVALID, ROW_JOINED } from '../../ghostty-web/render/row-band';
-import { REPAINT_CHUNK_ROWS, RowRepainter } from '../../ghostty-web/render/row-repainter';
+import { DEFAULT_THEME } from '../../terminal/render/default-theme';
+import type { PaintSettings, RowContent, RowPainter } from '../../terminal/render/renderable';
+import { ROW_CUT, ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
+import { REPAINT_CHUNK_ROWS, RowRepainter } from '../../terminal/render/row-repainter';
 import { recordingContext } from '../support/recording-context';
 import {
   COLS,

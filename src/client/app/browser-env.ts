@@ -8,7 +8,7 @@ import {
   type ListenerTarget,
   Terminal,
   type TerminalEngine,
-} from '../vendor/ghostty-web';
+} from '../vendor/terminal';
 
 /** The window as the root uses it: its URL, pixel ratio, close and focus, and its listeners. */
 export interface ClientWindow

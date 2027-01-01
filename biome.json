@@ -12,7 +12,7 @@
       "!**/node_modules",
       "!**/dist",
       "!harness/.harness-lock.json",
-      "!src/client/vendor/ghostty-web"
+      "!src/client/vendor/terminal"
     ]
   },
   "formatter": {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ListenerRecord, RecordingTarget } from '../../../test-support/recording-target';
-import { Terminal } from '../../ghostty-web/terminal';
+import { Terminal } from '../../terminal/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from '../support/fake-event-target';
 import { loadEngine } from '../support/wasm';
 

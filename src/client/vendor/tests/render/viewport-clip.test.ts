@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { RowContent } from '../../ghostty-web/render/renderable';
-import { createDrawingCanvas, ViewportClip } from '../../ghostty-web/render/viewport-clip';
+import type { RowContent } from '../../terminal/render/renderable';
+import { createDrawingCanvas, ViewportClip } from '../../terminal/render/viewport-clip';
 
 /** A canvas whose style records each write. */
 function canvas() {

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { GhosttyTerminal, TerminalEngine } from '../../../vendor/ghostty-web';
+import type { GhosttyTerminal, TerminalEngine } from '../../../vendor/terminal';
 import { loadEngine } from '../../../vendor/tests/support/wasm';
 import { DIACRITIC_COUNT, diacriticNumber } from '../protocol/rowcolumn-diacritics';
 import {

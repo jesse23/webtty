@@ -12,7 +12,7 @@ import {
   shiftedRowKeys,
   shiftedRowStates,
   wantedRowState,
-} from '../../ghostty-web/render/row-band';
+} from '../../terminal/render/row-band';
 
 // The overscan band plan and the canvas row states, table-driven, then checked against a
 // full redraw over random scroll and output sequences.

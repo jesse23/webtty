@@ -424,7 +424,7 @@ describe('scrolled views against a fresh terminal', () => {
 
 describe('coder/ghostty-web#180 stress payload', () => {
   // Port of buildStressPayload() from coder/ghostty-web lib/viewport-corruption.test.ts
-  // (PR #180; MIT, Copyright (c) 2025 Coder, see ghostty-web/LICENSE).
+  // (PR #180; MIT, Copyright (c) 2025 Coder, see terminal/LICENSE).
   const ESC = '\x1b';
   function buildStressPayload(): string {
     const lines: string[] = [];

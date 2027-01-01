@@ -6,7 +6,7 @@
 // `visibilitychange` listener (it attends the title and the notifier, in that order).
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore, listen } from '../../vendor/ghostty-web';
+import { DisposableStore, listen } from '../../vendor/terminal';
 import type { TabTitle } from './tab-title';
 
 /** What the tab title feature needs besides the context. */

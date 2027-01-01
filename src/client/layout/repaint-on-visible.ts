@@ -4,7 +4,7 @@
 // canvas could stay blank until the content changed.
 
 import type { ClientContext, Feature } from '../app/client-context';
-import { listen } from '../vendor/ghostty-web';
+import { listen } from '../vendor/terminal';
 
 /** The installed repaint; nothing to call, only to dispose. */
 export type RepaintOnVisibleFeature = Feature;

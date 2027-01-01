@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { RowSource } from '../../ghostty-web/render/frame-lines';
-import { ScrollTracker } from '../../ghostty-web/render/scroll-tracker';
+import type { RowSource } from '../../terminal/render/frame-lines';
+import { ScrollTracker } from '../../terminal/render/scroll-tracker';
 
 /** A 4-row source with `dirty` rows and `scrollbackLength` lines above the screen. */
 function source(dirty: number[], scrollbackLength = 10): RowSource {

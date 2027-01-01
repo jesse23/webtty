@@ -5,7 +5,7 @@ import {
   copyText,
   copyWithExecCommand,
   copyWithWriteText,
-} from '../../ghostty-web/selection/clipboard-copy';
+} from '../../terminal/selection/clipboard-copy';
 import { FakeTextarea } from '../support/selection-fixture';
 
 // Each strategy of the copy chain and each fallback between them.

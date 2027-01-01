@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
 import type { ListenerRecord } from '../test-support/recording-target';
-import { type Disposable, FitAddon } from '../vendor/ghostty-web';
+import { type Disposable, FitAddon } from '../vendor/terminal';
 import { DARK_QUERY } from './client-theme';
 import { startClient } from './start-client';
 

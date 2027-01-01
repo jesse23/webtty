@@ -48,7 +48,7 @@ export const VENDOR_FACADES = new Set(
   ),
 );
 
-const VENDOR_PART_RE = /^src\/client\/vendor\/ghostty-web\/(core|render|input|selection)\//;
+const VENDOR_PART_RE = /^src\/client\/vendor\/terminal\/(core|render|input|selection)\//;
 /** What each vendored tree may import: itself and the interface between them. */
 const VENDOR_MAY_IMPORT: readonly (readonly [root: string, allowed: readonly string[]])[] = [
   [VENDOR_ROOT, [VENDOR_ROOT, ENGINE_ROOT]],

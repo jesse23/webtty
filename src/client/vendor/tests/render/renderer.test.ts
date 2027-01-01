@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import { CanvasRenderer } from '../../ghostty-web/renderer';
+import { CanvasRenderer } from '../../terminal/renderer';
 import { rasterCanvas } from '../support/raster-canvas';
 import {
   COLS,

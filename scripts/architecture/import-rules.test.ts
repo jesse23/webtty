@@ -14,14 +14,14 @@ const TREE = [
   file('src/pty/index.ts'),
   file('src/config/index.ts'),
   file('src/client/ack.ts'),
-  file('src/client/vendor/ghostty-web/index.ts'),
-  file('src/client/vendor/ghostty-web/glide.ts'),
-  file('src/client/vendor/ghostty-web/terminal.ts'),
-  file('src/client/vendor/ghostty-web/renderer.ts'),
+  file('src/client/vendor/terminal/index.ts'),
+  file('src/client/vendor/terminal/glide.ts'),
+  file('src/client/vendor/terminal/terminal.ts'),
+  file('src/client/vendor/terminal/renderer.ts'),
   file('src/client/vendor/engine/engine-types.ts'),
   file('src/client/vendor/blood/blood.ts'),
   file('src/client/vendor/blood/blood-context.ts'),
-  file('src/client/vendor/ghostty-web/core/host-types.ts'),
+  file('src/client/vendor/terminal/core/host-types.ts'),
   file('src/client/features/find/find-bar.ts'),
   file('src/helpers.test.ts'),
 ];
@@ -37,7 +37,7 @@ describe('checkImports', () => {
     ['node in the client', 'src/client/a.ts', "import fs from 'node:fs';", ['client-node']],
     [
       'bare node built-in in the vendor',
-      'src/client/vendor/ghostty-web/a.ts',
+      'src/client/vendor/terminal/a.ts',
       "const fs = await import('fs/promises');",
       ['client-node'],
     ],
@@ -92,7 +92,7 @@ describe('checkImports', () => {
     [
       'config imports the vendor',
       'src/config/a.ts',
-      "import type { T } from '../client/vendor/ghostty-web';",
+      "import type { T } from '../client/vendor/terminal';",
       ['server-client'],
     ],
     [
@@ -104,31 +104,31 @@ describe('checkImports', () => {
     ['server imports the pty', 'src/server/a.ts', "import { spawnPty } from '../pty';", []],
     [
       'vendor imports app code',
-      'src/client/vendor/ghostty-web/a.ts',
+      'src/client/vendor/terminal/a.ts',
       "import { OutputAck } from '../../ack';",
       ['vendor-outside'],
     ],
     [
       'vendor imports a package',
-      'src/client/vendor/ghostty-web/a.ts',
+      'src/client/vendor/terminal/a.ts',
       "import x from 'left-pad';",
       ['vendor-outside'],
     ],
     [
       'vendor imports itself',
-      'src/client/vendor/ghostty-web/a.ts',
+      'src/client/vendor/terminal/a.ts',
       "import { Glide } from './glide';",
       [],
     ],
     [
       'the terminal imports the interface to the engine',
-      'src/client/vendor/ghostty-web/core/a.ts',
+      'src/client/vendor/terminal/core/a.ts',
       "import type { T } from '../../engine/engine-types';",
       [],
     ],
     [
       'the terminal imports the engine',
-      'src/client/vendor/ghostty-web/a.ts',
+      'src/client/vendor/terminal/a.ts',
       "import { Blood } from '../blood/blood';",
       ['vendor-outside'],
     ],
@@ -141,7 +141,7 @@ describe('checkImports', () => {
     [
       'the engine imports the terminal',
       'src/client/vendor/blood/a.ts',
-      "import { Glide } from '../ghostty-web/glide';",
+      "import { Glide } from '../terminal/glide';",
       ['vendor-outside'],
     ],
     [
@@ -153,7 +153,7 @@ describe('checkImports', () => {
     [
       'the interface imports the terminal',
       'src/client/vendor/engine/a.ts',
-      "import { Glide } from '../ghostty-web/glide';",
+      "import { Glide } from '../terminal/glide';",
       ['vendor-outside'],
     ],
     [
@@ -172,16 +172,16 @@ describe('checkImports', () => {
     [
       'deep vendor import',
       'src/client/a.ts',
-      "import { Glide } from './vendor/ghostty-web/glide';",
+      "import { Glide } from './vendor/terminal/glide';",
       ['vendor-deep'],
     ],
     [
       'deep vendor type import',
       'src/client/a.ts',
-      "import type { Glide } from './vendor/ghostty-web/glide';",
+      "import type { Glide } from './vendor/terminal/glide';",
       ['vendor-deep'],
     ],
-    ['barrel import', 'src/client/a.ts', "import { Terminal } from './vendor/ghostty-web';", []],
+    ['barrel import', 'src/client/a.ts', "import { Terminal } from './vendor/terminal';", []],
     [
       'feature imports a feature',
       'src/client/features/scroll/a.ts',
@@ -214,31 +214,31 @@ describe('checkImports', () => {
     ],
     [
       'split part imports a facade',
-      'src/client/vendor/ghostty-web/core/a.ts',
+      'src/client/vendor/terminal/core/a.ts',
       "import { Terminal } from '../terminal';",
       ['facade-import'],
     ],
     [
       'split part imports a facade type',
-      'src/client/vendor/ghostty-web/core/a.ts',
+      'src/client/vendor/terminal/core/a.ts',
       "import type { Terminal } from '../terminal';",
       ['facade-import'],
     ],
     [
       'render part imports the renderer facade type',
-      'src/client/vendor/ghostty-web/render/a.ts',
+      'src/client/vendor/terminal/render/a.ts',
       "import type { CanvasRenderer } from '../renderer';",
       ['facade-import'],
     ],
     [
       'a facade imports another facade',
-      'src/client/vendor/ghostty-web/a.ts',
+      'src/client/vendor/terminal/a.ts',
       "import { CanvasRenderer } from './renderer';",
       [],
     ],
     [
       'split part imports a host type',
-      'src/client/vendor/ghostty-web/core/a.ts',
+      'src/client/vendor/terminal/core/a.ts',
       "import type { TerminalHost } from './host-types';",
       [],
     ],
@@ -258,7 +258,7 @@ describe('checkImports', () => {
     [
       'vendor test deep-imports',
       'src/client/vendor/tests/a.test.ts',
-      "import { Glide } from '../ghostty-web/glide';",
+      "import { Glide } from '../terminal/glide';",
       [],
     ],
     [
