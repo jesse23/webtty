@@ -1,5 +1,6 @@
 // Compares the size, speed and memory of the two engines (CLI entry, ADR 079). Other builds
-// of Blood's wasm can be named as well. A browser runs V8, so run it in Node:
+// of Blood's wasm can be named as well. A browser runs V8, so it runs in Node, as
+// `bun run test:ab --speed` does it:
 //
 //   bun build scripts/vt-compare/speed.ts --target node --outfile <tmp>/speed.mjs
 //   node <tmp>/speed.mjs src/client/vendor [--inputs <folder of .vt files>] [name=x.wasm ...]

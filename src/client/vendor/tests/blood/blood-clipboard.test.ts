@@ -1,94 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { KittyClipboard, parsePacket } from '../../blood/blood-clipboard';
 import { askBoth } from '../support/engine-pair';
-
-const osc = (metadata: string, payload?: string) =>
-  `\x1b]5522;${metadata}${payload === undefined ? '' : `;${payload}`}\x1b\\`;
-const b64 = (text: string) => Buffer.from(text).toString('base64');
-const TEXT = b64('text/plain');
-const data = (mime: string, text = '') => osc(`type=wdata:mime=${b64(mime)}`, b64(text));
-const aliases = (target: string, names: string) =>
-  osc(`type=walias:mime=${b64(target)}`, b64(names));
-const many = (count: number, one: (i: number) => string) =>
-  Array.from({ length: count }, (_, i) => one(i));
-const write = (...packets: string[]) => [osc('type=write:id=w'), ...packets, osc('type=wdata')];
-
-const WRITES: Record<string, string[]> = {
-  'a text': [osc('type=write'), osc(`type=wdata:mime=${TEXT}`, b64('hello')), osc('type=wdata')],
-  'a text in two pieces, with an id': [
-    osc('type=write:id=a1'),
-    osc(`type=wdata:mime=${TEXT}`, b64('héllo ')),
-    osc(`type=wdata:mime=${TEXT}`, b64('wörld')),
-    osc('type=wdata'),
-  ],
-  'no text among the types': [
-    osc('type=write'),
-    osc(`type=wdata:mime=${b64('image/png')}`, b64('x')),
-    osc('type=wdata'),
-  ],
-  'the primary selection': [
-    osc('type=write:loc=primary'),
-    osc(`type=wdata:mime=${TEXT}`, b64('p')),
-    osc('type=wdata'),
-  ],
-  'data without a write': [osc(`type=wdata:mime=${TEXT}`, b64('x')), osc('type=wdata')],
-  'a write of nothing': [osc('type=write'), osc('type=wdata')],
-  'base64 that is none': [osc('type=write'), osc(`type=wdata:mime=${TEXT}`, '!!!')],
-  'a read': [osc('type=read', b64('text/plain'))],
-  'an unpadded end': write(osc(`type=wdata:mime=${TEXT}`, 'aGk')),
-  'base64 cut inside a group': write(
-    osc(`type=wdata:mime=${TEXT}`, 'aG'),
-    osc(`type=wdata:mime=${TEXT}`, 'k='),
-  ),
-  'another type while a group is open': write(
-    osc(`type=wdata:mime=${TEXT}`, 'aG'),
-    data('text/html', 'x'),
-  ),
-  'a type that comes back starts again': write(
-    data('text/plain', 'old'),
-    data('text/html', 'x'),
-    data('text/plain', 'new'),
-  ),
-  'an alias for text': write(data('a/b', 'x'), aliases('a/b', 'text/plain other')),
-  'an alias for a type without data': write(data('a/b', 'x'), aliases('c/d', 'text/plain')),
-  'an alias without a target': write(osc('type=walias', b64('text/plain'))),
-  'an alias that is no base64': write(osc(`type=walias:mime=${TEXT}`, '!')),
-  'a MIME name of 256 characters': write(data('m'.repeat(256), 'x'), data('text/plain', 'y')),
-  'a MIME name of 257 characters': write(data('m'.repeat(257), 'x'), data('text/plain', 'y')),
-  'a MIME name that is no base64': write(osc('type=wdata:mime=!!', b64('x'))),
-  'a MIME name that is no UTF-8': write(osc('type=wdata:mime=/w==', b64('x'))),
-  'text after 63 types': write(...many(63, (i) => data(`t/${i}`)), data('text/plain', 'x')),
-  'text after 64 types': write(...many(64, (i) => data(`t/${i}`)), data('text/plain', 'x')),
-  'text after 64 aliases': write(
-    data('a/b', 'x'),
-    aliases('a/b', many(64, (i) => `n/${i}`).join(' ')),
-    aliases('a/b', 'text/plain'),
-  ),
-  'a name too long for a prompt': [
-    osc(`type=write:name=${b64('n'.repeat(257))}`),
-    osc('type=wdata'),
-  ],
-  'a long password': [osc(`type=write:pw=${b64('p'.repeat(200))}`), osc('type=wdata')],
-  'a read whose payload is no base64': [osc('type=read', '!!')],
-  'a read whose payload is no UTF-8': [osc('type=read', '/w==')],
-  'a write in place of an open one': [
-    osc('type=write:id=first'),
-    data('text/plain', 'a'),
-    ...write(data('text/plain', 'b')),
-  ],
-};
-
-/** Ids as a hostile file may hold them: what comes back is typed at the prompt. */
-const IDS = {
-  'a command substitution': 'a$(touch$IFS$9x)b',
-  'backticks, a pipe, a space and quotes': '`x`|y z\'"<>&*!',
-  'every character that may stay': 'azAZ09-_+.',
-  'nothing that may stay': '$()',
-  'letters that are not ASCII': 'aéß世b',
-  '512 characters': 'i'.repeat(512),
-  '513 characters': 'i'.repeat(513),
-  '600 characters, every other one bad': 'i$'.repeat(600),
-};
+import { ID_ASKS, IDS, TEXT, WRITES } from '../support/hostile';
 
 describe('OSC 5522 as Ghostty takes it', () => {
   for (const clipboardWrite of [true, false]) {
@@ -108,14 +21,8 @@ describe('OSC 5522 as Ghostty takes it', () => {
 });
 
 describe('the id of an OSC 5522 packet', () => {
-  const asks: Record<string, (id: string) => string> = {
-    'a read': (id) => osc(`type=read:id=${id}`),
-    'a write that ends well': (id) => osc(`type=write:id=${id}`) + osc('type=wdata'),
-    'a write that ends badly': (id) =>
-      osc(`type=write:id=${id}`) + osc(`type=wdata:mime=${TEXT}`, '!'),
-  };
   for (const clipboardWrite of [true, false]) {
-    for (const [what, ask] of Object.entries(asks)) {
+    for (const [what, ask] of Object.entries(ID_ASKS)) {
       test.each(Object.entries(IDS))(
         `${what}, writes allowed: ${clipboardWrite}, %s`,
         async (_, id) => {

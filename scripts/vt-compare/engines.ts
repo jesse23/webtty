@@ -15,7 +15,7 @@ export const WASM = {
 
 /** What every compared terminal is made with. */
 export const CONFIG = {
-  scrollbackLines: 1000,
+  scrollbackLines: 5000,
   fgColor: 0xcccccc,
   bgColor: 0,
   colorScheme: 'dark' as const,

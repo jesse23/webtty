@@ -14,7 +14,9 @@ import { FIXTURES_DIR, loadEngine } from '../support/wasm';
 // recorded from an empty HOME in a scratch directory holding only a four-line
 // sample.c: vim and nvim editing sample.c (`vim -u NONE`, `nvim --clean`), `man ls`
 // in less, `ls -laG /usr/bin | head -80`, `top` showing one `sleep` process,
-// `seq 5000`, an SGR/256-colour/truecolor test and a Unicode test.
+// `seq 5000`, an SGR/256-colour/truecolor test and a Unicode test. gitdiff, pager and zsh
+// are `git diff` of a made-up repository, without and with its pager, and a zsh prompt with
+// completion, recorded the same way.
 
 const COLS = 120;
 const ROWS = 40;

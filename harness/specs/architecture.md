@@ -211,8 +211,10 @@ scripts/
                                 session-api.ts, dump.ts; stream.sh and scenarios.example.json; pure parts tested
   build-blood-vt.ts             CLI only: builds vendor/blood from a Blood checkout, or --verify (ADR 079)
   blood-vt/                     pin.ts (sidecar, hashes)
-  vt-compare/                   both engines after the same bytes: behave.ts (what differs), speed.ts (size, speed, memory);
-                                cases.ts, mouse-cases.ts, differences.ts, engines.ts, inputs.ts, speed-run.ts (ADR 079)
+  vt-compare/                   both engines after the same bytes: ab.ts entry (test:ab), known.ts (the accepted differences);
+                                parts.ts, report.ts, state.ts, differences.ts, engines.ts; cases.ts, mouse-cases.ts,
+                                scenarios.ts, hostile.ts, random.ts; browser.ts, browser-steps.ts; speed.ts, speed-run.ts,
+                                inputs.ts (ADR 079)
   update-ghostty-vt.ts          CLI only (--version, --verify, --check)
   ghostty-vt/                   minisign.ts, sidecar.ts, inspect-wasm.ts, release-fetch.ts, new-release.ts (fetch injected), each with its test
     test-support/               minisign-signer.ts (a throwaway key), tiny-wasm.ts (the required exports), fake-release.ts (fake fetch)
