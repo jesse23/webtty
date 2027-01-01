@@ -3,6 +3,8 @@
   "version": "0.0.30",
   "commit": "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309",
   "flags": [],
+  "compiler": "blood 0.0.30 (#76630ce8, store vintage #0a10e4f8)",
+  "linker": "LLD 22.1.8",
   "sources": "d007c201b32fd4d783f163cc57a15388b6147cd1e8743d7dc9c7e4fd2a244d29",
   "file": "blood-vt.wasm",
   "size": 987204,

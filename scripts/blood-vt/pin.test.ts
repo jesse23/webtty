@@ -4,7 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { sha256, sourceFiles, verifiedWasm, WASM_FILE, writePin } from './pin';
 
-const FROM = { repo: 'https://example.com/blood', version: '1.2.3', commit: 'c0', flags: [] };
+const FROM = {
+  repo: 'https://example.com/blood',
+  version: '1.2.3',
+  commit: 'c0',
+  flags: [],
+  compiler: 'blood 1.2.3',
+  linker: 'LLD 1.0',
+};
 const WASM = new Uint8Array([0, 97, 115, 109]);
 let dir: string;
 

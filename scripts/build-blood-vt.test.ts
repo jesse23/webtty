@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import path from 'node:path';
-import { parseArgs } from './build-blood-vt';
+import { parseArgs, versionOf } from './build-blood-vt';
 
 describe('build-blood-vt arguments', () => {
   test('a source is enough, and paths are made absolute', () => {
@@ -28,4 +28,14 @@ describe('build-blood-vt arguments', () => {
     [['--source'], 'needs a value'],
     [['--sauce', 'x'], 'unknown option'],
   ])('refuses %j', (argv, message) => expect(() => parseArgs(argv)).toThrow(message));
+});
+
+describe('versionOf', () => {
+  test('is the first line that the tool prints', () => {
+    expect(versionOf(process.execPath)).toBe(Bun.version);
+  });
+
+  test('throws for a tool that has none', () => {
+    expect(() => versionOf('false')).toThrow('does not say its version');
+  });
 });

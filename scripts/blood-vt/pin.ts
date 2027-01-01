@@ -18,6 +18,9 @@ export interface BloodPin {
   commit: string;
   /** What the build adds to `--release`: none, or `--opt` and a level. */
   flags: string[];
+  /** What the compiler and the linker for wasm call themselves; others may give other bytes. */
+  compiler: string;
+  linker: string;
   /** sha256 over the patches and the wrapper, so that a change in them without a build shows. */
   sources: string;
   file: string;
@@ -77,7 +80,7 @@ export function verifiedWasm(dir: string): { pin: BloodPin; wasm: Uint8Array } {
 export function writePin(
   dir: string,
   wasm: Uint8Array,
-  from: Pick<BloodPin, 'repo' | 'version' | 'commit' | 'flags'>,
+  from: Pick<BloodPin, 'repo' | 'version' | 'commit' | 'flags' | 'compiler' | 'linker'>,
 ): BloodPin {
   const pin: BloodPin = {
     ...from,

@@ -7,7 +7,8 @@
 //   bun scripts/build-blood-vt.ts --verify   check the vendored wasm (offline)
 //
 // The source is taken from the pinned commit of the checkout, which is not changed. The
-// compiler is the release of that commit; it needs a linker for wasm (BLOOD_WASM_LD).
+// compiler is the release of that commit. BLOOD_WASM_LD names the linker for wasm, and the
+// sidecar says which one it was.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -57,6 +58,14 @@ function run(cmd: string[], cwd: string): void {
   if (exitCode !== 0) throw new Error(`${cmd.join(' ')}\n${stdout}${stderr}`);
 }
 
+/** What a tool answers to `--version`, its first line. */
+export function versionOf(tool: string): string {
+  const { exitCode, stdout } = Bun.spawnSync([tool, '--version'], { stdout: 'pipe' });
+  const [line] = stdout.toString().split('\n');
+  if (exitCode !== 0 || line === '') throw new Error(`${tool} does not say its version`);
+  return line;
+}
+
 /** Builds in a temporary copy of the pinned source, so the checkout stays as it is. */
 export function build(options: BuildOptions, dir = VENDOR_DIR): Uint8Array {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blood-vt-'));
@@ -90,9 +99,13 @@ if (import.meta.main) {
       const { pin } = verifiedWasm(VENDOR_DIR);
       console.log(`ok: ${pin.file}, Blood ${pin.version}, ${pin.size} bytes`);
     } else {
+      const tools = {
+        compiler: versionOf(options.blood),
+        linker: versionOf(process.env.BLOOD_WASM_LD ?? 'wasm-ld'),
+      };
       const wasm = build(options);
       if (options.out) fs.writeFileSync(options.out, wasm);
-      else writePin(VENDOR_DIR, wasm, { ...RELEASE, flags: options.flags });
+      else writePin(VENDOR_DIR, wasm, { ...RELEASE, flags: options.flags, ...tools });
       console.log(`built ${options.out ?? 'the vendored wasm'}: ${wasm.byteLength} bytes`);
     }
   } catch (error) {

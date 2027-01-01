@@ -11,6 +11,7 @@ describe('vendored blood-vt.wasm', () => {
     expect(pin).toMatchObject(RELEASE);
     const provenance = fs.readFileSync(path.join(VENDOR_DIR, 'PROVENANCE.md'), 'utf8');
     expect(provenance).toContain(`**${RELEASE.version}**, commit \`${RELEASE.commit}\``);
+    for (const tool of [pin.compiler, pin.linker]) expect(provenance).toContain(`\`${tool}\``);
   });
 
   test('imports nothing and exports the wrapper', async () => {
