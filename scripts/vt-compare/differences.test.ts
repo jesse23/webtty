@@ -13,6 +13,12 @@ const KNOWN = [
   'paste "世界\u0085z"', // the control U+0085 is pasted as a space
   'paste "世界\u0085z" bracketed',
   'OSC 9;4', // progress without a state is no notification
+  'CSI 0 S', // 0 counts as 1, as in xterm; Ghostty does nothing
+  'CSI 0 L',
+  'CSI 0 M',
+  'CSI 0 P',
+  'a cleared screen after a long line, made wider', // part of the line is gone
+  'a saved cursor below the text, made shorter', // Ghostty moves the cursor
 ];
 
 describe('the two engines after the same bytes', () => {

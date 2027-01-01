@@ -101,7 +101,7 @@ index 1d7ca2abc..2640a1dc0 100644
  
  /// Return whether one DEC mouse encoding mode bit (`1005`, `1006`, `1015`, `1016`) is set.
 diff --git a/pkg/vt/ops.blood b/pkg/vt/ops.blood
-index 8eb3f70ec..d67b067ca 100644
+index 8eb3f70ec..1ffb704a5 100644
 --- a/pkg/vt/ops.blood
 +++ b/pkg/vt/ops.blood
 @@ -2534,6 +2534,7 @@ priv fn screen_dispatch_esc(mut s: Screen, mut modes: Modes, csi: CsiParams, mut
@@ -176,7 +176,16 @@ index 8eb3f70ec..d67b067ca 100644
          } else if inter == '"' && final_b == 'q' {
              // DECSCA: 1 protects printed cells from DECSED/DECSEL; 0 and 2 stop protecting.
              let ps: u64 = csi.primary_val(0u64, 0u64)
-@@ -3329,16 +3344,13 @@ priv fn screen_dispatch_csi(mut s: Screen, mut modes: Modes, csi: CsiParams, mut
+@@ -3232,6 +3247,8 @@ priv fn screen_dispatch_csi(mut s: Screen, mut modes: Modes, csi: CsiParams, mut
+             }
+         },
+         'T' => {
++            // `CSI 0 T` is xterm's reset of the highlight mouse mode, and scrolls nothing.
++            if csi.len > 0u8 && csi.primary_val(0u64, 0u64) == 0u64 { return }
+             let n: u64 = csi.primary_nz(0u64, 1u64)
+             op_scroll_down_margins(mut s, modes, s.scroll_top, s.scroll_bottom, n)
+             if s.has_double_width && s.cursor.row >= s.scroll_top && s.cursor.row <= s.scroll_bottom {
+@@ -3329,16 +3346,13 @@ priv fn screen_dispatch_csi(mut s: Screen, mut modes: Modes, csi: CsiParams, mut
          't' => {
              let ps: u64 = csi.primary_val(0u64, 0u64)
              if ps == 14u64 {
@@ -200,7 +209,7 @@ index 8eb3f70ec..d67b067ca 100644
              } else if ps == 18u64 {
                  let b: std.bytes.Bytes = std.bytes.Bytes.new()
                  b.push_byte(0x1Bu8)
-@@ -3506,7 +3518,7 @@ priv fn op_dispatch_osc4(mut sink: TermSink, mut palette: Palette, term: OscTerm
+@@ -3506,7 +3520,7 @@ priv fn op_dispatch_osc4(mut sink: TermSink, mut palette: Palette, term: OscTerm
                          can_reply = false
                      }
                  }
@@ -209,7 +218,7 @@ index 8eb3f70ec..d67b067ca 100644
                  palette.set(target, rgb)
                  sink.push_event(.PaletteChanged { target, color: .Some(rgb) })
              }
-@@ -3532,7 +3544,7 @@ priv fn op_dispatch_osc_dynamic(mut sink: TermSink, mut palette: Palette, term:
+@@ -3532,7 +3546,7 @@ priv fn op_dispatch_osc_dynamic(mut sink: TermSink, mut palette: Palette, term:
          }
          if spec.len() == 1u64 && spec[0u64] == '?' {
              op_reply_osc_dynamic(mut sink, cur_cmd, palette.get(target), term)
@@ -218,7 +227,7 @@ index 8eb3f70ec..d67b067ca 100644
              palette.set(target, rgb)
              sink.push_event(.PaletteChanged { target, color: .Some(rgb) })
          }
-@@ -3627,6 +3639,9 @@ priv fn screen_dispatch_osc(mut s: Screen, modes: Modes, mut sink: TermSink, mut
+@@ -3627,6 +3641,9 @@ priv fn screen_dispatch_osc(mut s: Screen, modes: Modes, mut sink: TermSink, mut
      }
      let has_rest: bool = semi < n
      let rest: [u8] = if has_rest { payload[semi + 1u64..n] } else { payload[n..n] }
@@ -228,7 +237,7 @@ index 8eb3f70ec..d67b067ca 100644
      if cmd == 0u64 || cmd == 1u64 || cmd == 2u64 {
          if !has_rest { return }
          if cmd != 1u64 && !std.bytes.eq(sink.title_str[0u64..sink.title_str.len()], rest) {
-@@ -4075,7 +4090,8 @@ priv fn screen_resize_with_scroll(
+@@ -4075,7 +4092,8 @@ priv fn screen_resize_with_scroll(
      if width_changed {
          let new_words: u64 = (new_cols + 63u64) / 64u64
          let new_tabs: Vec<u64> = Vec.filled<u64>(new_words, 0u64)
@@ -238,7 +247,7 @@ index 8eb3f70ec..d67b067ca 100644
          let c: u64 = 0u64
          while c < keep_c {
              if s.has_tab(c) {
-@@ -4136,6 +4152,8 @@ priv fn copy_scroll_margins(mut dst: Screen, src: Screen) {
+@@ -4136,6 +4154,8 @@ priv fn copy_scroll_margins(mut dst: Screen, src: Screen) {
      dst.scroll_bottom = src.scroll_bottom
      dst.scroll_left = src.scroll_left
      dst.scroll_right = src.scroll_right

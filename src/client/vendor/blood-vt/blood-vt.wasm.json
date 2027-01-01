@@ -5,8 +5,8 @@
   "flags": [],
   "compiler": "blood 0.0.30 (#76630ce8, store vintage #0a10e4f8)",
   "linker": "LLD 22.1.8",
-  "sources": "d007c201b32fd4d783f163cc57a15388b6147cd1e8743d7dc9c7e4fd2a244d29",
+  "sources": "80190f17ec69862fc3a8aa27431299ddf45370d981a75b91329087f585654f33",
   "file": "blood-vt.wasm",
-  "size": 987204,
-  "sha256": "da22dcfe0e3e82146090ccbbad8eeac5deebc1550cef30f2fbd7372a0976b70a"
+  "size": 987229,
+  "sha256": "2374aca365a33c975ba430f1ddfc58e092c6f0702b1221084a5725e9f0ce212b"
 }

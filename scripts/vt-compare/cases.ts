@@ -197,6 +197,14 @@ const screen: Case[] = [
   { name: 'scrollback erased', input: `${LINES}\x1b[3J`, ask: allText },
   { name: 'screen cleared', input: `${LINES}\x1b[2J`, ask: allText },
   { name: 'scrolling margins', input: `\x1b[3;6r${LINES}`, ask: allText },
+  { name: 'CSI T', input: 'one\r\ntwo\x1b[T', ask: allText },
+  ...['S', 'L', 'M', 'P', '@', 'X', 'T'].map(
+    (final): Case => ({
+      name: `CSI 0 ${final}`,
+      input: `one\r\ntwo\r\nthree\x1b[2;2H\x1b[0${final}`,
+      ask: (t) => [allText(t), t.getCursor(), t.getScrollbackLength()],
+    }),
+  ),
   { name: 'synchronized', input: '\x1b[?2026hx', ask: (t) => t.getMode(2026) },
   ...['ab\x1b', 'ab\x1b[3', '\x1b]2;x', 'ok', '\xe4'].map(
     (bytes): Case => ({
@@ -229,6 +237,25 @@ const resizes: Case[] = [
       }),
     ),
   ),
+  {
+    name: 'a cleared screen after a long line, made wider',
+    input: 'word '.repeat(44),
+    size: [40, 12],
+    ask: (t) => {
+      t.resize(44, 4);
+      t.write('\x1b[H\x1b[2J');
+      t.resize(63, 23);
+      return [allText(t), t.getCursor()];
+    },
+  },
+  {
+    name: 'a saved cursor below the text, made shorter',
+    input: '\x1b[20;24H\x1b7\x1b[H\x1b[2Jtext',
+    ask: (t) => {
+      t.resize(36, 6);
+      return [allText(t), t.getCursor()];
+    },
+  },
   {
     name: 'a followed row after a resize',
     input: LINES,
