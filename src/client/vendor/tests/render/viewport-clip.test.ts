@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { RowContent } from '../../ghostty-web/render/renderable';
 import { createDrawingCanvas, ViewportClip } from '../../ghostty-web/render/viewport-clip';
 
 /** A canvas whose style records each write. */
@@ -65,7 +66,28 @@ describe('ViewportClip', () => {
       y: 110,
       height: 160,
       lastLine: 279,
+      endsInRow: false,
       version: 7,
     });
+  });
+
+  test('a last row with a Powerline symbol ends its colours, read again only after a change', () => {
+    const clip = new ViewportClip(canvas().canvas);
+    const reads: number[] = [];
+    const read = (last: number, version: number, text: string | null) => {
+      const line = text && [...text].map((c) => ({ codepoint: c.codePointAt(0) }));
+      clip.readLastRow(last, version, (k) => {
+        reads.push(k);
+        return { line } as RowContent;
+      });
+      return clip.area(1, 20, version).endsInRow;
+    };
+    expect(read(5, 1, 'a\ue0b0')).toBe(true);
+    expect(read(5, 1, 'plain')).toBe(true);
+    expect(reads).toEqual([5]);
+    expect(read(5, 2, 'plain █')).toBe(false);
+    expect(read(6, 2, '\ue0b6')).toBe(true);
+    expect(read(7, 2, null)).toBe(false);
+    expect(reads).toEqual([5, 5, 6, 7]);
   });
 });

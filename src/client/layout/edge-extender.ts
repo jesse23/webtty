@@ -5,7 +5,8 @@
  * The canvas is fitted to whole cells, so less than one cell of the container is left
  * over. Each strip repaints the canvas' last pixel row (bottom) or column (right)
  * stretched across the leftover, so the strip takes on whatever background the edge
- * cells have: a dark sidebar stays dark, the main area stays light.
+ * cells have: a dark sidebar stays dark, the main area stays light. Under a last row with
+ * Powerline symbols it stays empty, as in Ghostty: a bar ends with its round ends.
  */
 import { computeEdgeRects, type Rect } from './edge-rects';
 import { terminalCanvas } from './terminal-canvas';
@@ -20,6 +21,8 @@ export interface VisibleArea {
    * view ends inside that row, through its glyphs; its own last line is the background.
    */
   lastLine: number;
+  /** The last row's colours end with it: the bottom strip stays the container's background. */
+  endsInRow?: boolean;
   /** Changes whenever the canvas is drawn on; absent: assume it changed every frame. */
   version?: number;
 }
@@ -139,7 +142,7 @@ export class EdgeExtender {
     const from =
       area.version === undefined
         ? ''
-        : `${area.version} ${area.y} ${area.height} ${area.lastLine} ${src.width}`;
+        : `${area.version} ${area.y} ${area.height} ${area.lastLine} ${area.endsInRow} ${src.width}`;
     const unchanged = from !== '' && from === this.painted;
     this.painted = from;
     if (unchanged) {
@@ -148,7 +151,8 @@ export class EdgeExtender {
     }
     if (this.bottom?.visible) {
       const { ctx, el } = this.bottom;
-      ctx.drawImage(src, 0, area.lastLine, src.width, 1, 0, 0, el.width, el.height);
+      if (area.endsInRow) ctx.clearRect(0, 0, el.width, el.height);
+      else ctx.drawImage(src, 0, area.lastLine, src.width, 1, 0, 0, el.width, el.height);
     }
     if (this.right?.visible) {
       const { ctx, el } = this.right;
