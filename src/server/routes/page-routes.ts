@@ -18,14 +18,16 @@ export interface PageRouteDeps {
 /** The root redirect and the `/s/:id` page. */
 export function pageRoutes(deps: PageRouteDeps): Route[] {
   const { store } = deps;
-  const root: Route['handle'] = ({ res }) => {
+  const root: Route['handle'] = ({ req, res }) => {
     // The last session a client used, else `main`, created on demand.
     let targetId = store.lastUsedId;
     if (!targetId || !store.has(targetId)) {
       if (!store.has('main')) store.create('main');
       targetId = 'main';
     }
-    redirect(res, `/s/${targetId}`);
+    // The query is the client's: it can name the engine (ADR 079)
+    const { search } = new URL(req.url ?? '/', 'http://localhost');
+    redirect(res, `/s/${targetId}${search}`);
   };
   return [
     { method: 'GET', path: '/', handle: root },
