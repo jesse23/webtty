@@ -11,7 +11,9 @@ import { type Running, ready, sleep, startServer, until } from './servers';
 // A busy machine can take seconds to start a program.
 setDefaultTimeout(30000);
 
+// The server types a line end first. It is read before echo goes off, so that it is echoed every time.
 const SHELL = `#!/bin/sh
+read -r line
 stty -echo -opost
 printf 'READY'
 while IFS= read -r line; do eval "$line"; done
@@ -73,16 +75,11 @@ async function open(s: Running, id: string, query = 'cols=80&rows=24&flow=1&size
   return tab;
 }
 
-/** The newline the server types may be echoed before the shell turns echo off. */
-const settled = (text: string) => text.replace(/[\r\n]*READY/, 'READY');
-
-/** A joining tab's first message and what follows it, without that echo. */
+/** A joining tab's first message and what follows it. */
 function replay(tab: Client) {
   const [first, ...rest] = tab.messages;
   const header = JSON.parse(first) as { type: string; parts: number[][] };
-  const text = rest.join('');
-  if (header.parts[0]) header.parts[0][0] -= text.length - settled(text).length;
-  return { header, text: settled(text) };
+  return { header, text: rest.join('') };
 }
 
 /** Whether a joining tab has all that its first message announces. */
@@ -235,7 +232,7 @@ describe.skipIf(!ready)('the two servers send the same', () => {
         tab.ws.send(`${line}\n`);
       tab.ws.send(Buffer.from('echo bin-é😀\n'));
       await tab.has('bin-é😀');
-      const text = settled(tab.text).replace(/.*: (command )?not found.*\n/g, '');
+      const text = tab.text.replace(/.*: (command )?not found.*\n/g, '');
       await tab.close();
       return text.replace(/shell-\d+[^\n]*/g, 'E').replace(/^.*E\n/gm, '');
     });
@@ -251,7 +248,7 @@ describe.skipIf(!ready)('the two servers send the same', () => {
       tab.ws.send(data.subarray(50001, 90000), { fin: false });
       tab.ws.send(data.subarray(90000), { fin: true });
       await tab.has(' 200000');
-      const text = settled(tab.text);
+      const text = tab.text;
       await tab.close();
       return text;
     });
@@ -285,11 +282,7 @@ describe.skipIf(!ready)('the two servers send the same', () => {
           seen.push(replay(later));
           await later.close();
         }
-        seen.push(
-          settled(first.text.slice(first.messages[0].length)),
-          replay(second).text,
-          settled(old.text),
-        );
+        seen.push(first.text.slice(first.messages[0].length), replay(second).text, old.text);
         await Promise.all([first, second, old].map((c) => c.close()));
         return seen;
       });
@@ -322,15 +315,17 @@ describe.skipIf(!ready)('the two servers send the same', () => {
       const tab = await open(s, 'full');
       fs.writeFileSync(
         path.join(s.home, 'full.pl'),
-        `$| = 1; $SIG{WINCH} = sub { my $s = \`stty size\`; chomp $s; print "<$s>"; };
-print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..20;`,
+        // By the system call, as `stty size` can take longer to start than the smaller size lasts
+        `$| = 1; $SIG{WINCH} = sub { my $s = "\\0" x 8;
+  ioctl(STDOUT, $^O eq "darwin" ? 0x40087468 : 0x5413, $s); print "<", join(" ", unpack("S2", $s)), ">"; };
+print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..50;`,
       );
       tab.ws.send('perl full.pl\n');
       await tab.has('on\n');
       const joined = new Client(s, '/ws/full/pty?cols=80&rows=24&flow=1&sizes=1');
       await until(() => joined.messages.length > 1);
       const text = () => tab.text.slice(tab.text.indexOf('on\n'));
-      await until(() => text().includes('<24 80>'), 1500);
+      await until(() => text().includes('<24 80>'));
       await Promise.all([tab.close(), joined.close()]);
       return text().match(/<[^>]*>/g);
     });
@@ -516,11 +511,7 @@ print "\\e[?1049hon\\n"; select(undef, undef, undef, 0.1) for 1..20;`,
       const tab = await open(s, 'last');
       tab.ws.send('seq 1 20000; exit 5\n');
       const code = await tab.closed();
-      return [
-        code,
-        settled(tab.text.slice(tab.messages[0].length)).length,
-        tab.text.endsWith('20000\n'),
-      ];
+      return [code, tab.text.slice(tab.messages[0].length).length, tab.text.endsWith('20000\n')];
     });
   });
 });
