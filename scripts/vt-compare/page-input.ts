@@ -1,8 +1,8 @@
 // What a step does to a page, through Chrome's DevTools: output, keys and the mouse, and the
 // picture once it stays the same (service, ADR 079).
 
-import type { FakePty } from '../../src/test-support/fake-pty';
 import { type Cdp, sleep } from '../scroll-bench/cdp';
+import type { FakeShell } from './fake-shell';
 
 type Point = readonly [x: number, y: number];
 
@@ -53,7 +53,7 @@ const KEY_CODES: Record<string, number> = {
 };
 
 /** The page that `cdp` shows, with the shell it is connected to. */
-export function pageOn(cdp: Cdp, pty: () => FakePty): Page {
+export function pageOn(cdp: Cdp, shell: FakeShell): Page {
   let scrolled = false;
   const own = ([x, y]: Point) => cdp.eval(`window.ownMouse = '${x},${y}'`);
   const mouse = async (type: string, at: Point, rest: object = {}) => {
@@ -75,9 +75,9 @@ export function pageOn(cdp: Cdp, pty: () => FakePty): Page {
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
   };
   return {
-    output: (text) => pty().emitData(text),
+    output: (text) => shell.output(text),
     async after(text, then) {
-      pty().emitData(text);
+      shell.output(text);
       await settled(cdp);
       await then();
     },

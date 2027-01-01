@@ -8,15 +8,15 @@ import path from 'node:path';
 import { type Config, loadConfig as loadUserConfig } from '../config';
 import type { SpawnPty } from '../pty';
 import { createServer, type WebttyServer } from '../server/app';
-import type { ServerPaths } from '../server/server-paths';
+import { resolveServerPaths, type ServerPaths } from '../server/server-paths';
 import { SessionStore } from '../server/sessions/session-store';
 import { NATIVE } from './program';
 import { getFreePort, waitForServer } from './server-harness';
 
 /** What a test can swap; everything else is the production wiring. */
 export interface LiveServerOptions {
-  /** Where the client page and the wasm are. */
-  paths: ServerPaths;
+  /** Where the client page and the wasm are; the checkout's own when omitted. */
+  paths?: ServerPaths;
   /** The config loader; {@link testShellConfig} when omitted. */
   loadConfig?: () => Config;
   /** The PTY spawner; the real one from src/pty when omitted. */
@@ -62,7 +62,7 @@ export function testShellConfig(): Config {
 }
 
 /** Builds the server with {@link createServer} and listens on port 0 of 127.0.0.1. */
-export async function startLiveServer(options: LiveServerOptions): Promise<LiveServer> {
+export async function startLiveServer(options: LiveServerOptions = {}): Promise<LiveServer> {
   let stops = 0;
   let markStopped!: () => void;
   const stopped = new Promise<void>((resolve) => {
@@ -78,7 +78,7 @@ export async function startLiveServer(options: LiveServerOptions): Promise<LiveS
   const server = createServer({
     loadConfig: options.loadConfig ?? testShellConfig,
     store,
-    paths: options.paths,
+    paths: options.paths ?? resolveServerPaths(),
     spawnPty: options.spawnPty,
     onStop: () => {
       stops++;
@@ -111,8 +111,8 @@ export async function startLiveServer(options: LiveServerOptions): Promise<LiveS
  * The server for a test that only needs its network side: in the test process, or the native
  * program when WEBTTY_NATIVE names one (ADR 080). That one gets the test's HOME and /bin/sh.
  */
-export async function startTestServer(options: LiveServerOptions): Promise<TestServer> {
-  if (!NATIVE) return startLiveServer(options);
+export async function startTestServer(): Promise<TestServer> {
+  if (!NATIVE) return startLiveServer();
   const configDir = path.join(process.env.HOME ?? '', '.config', 'webtty');
   fs.mkdirSync(configDir, { recursive: true });
   fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({ shell: '/bin/sh' }));

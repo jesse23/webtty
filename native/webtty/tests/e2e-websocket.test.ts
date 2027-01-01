@@ -1,14 +1,13 @@
-// Behaviour tests for the two WebSocket channels, /ws/:id/pty and /ws/:id/events, against
-// the whole server built in-process by createServer with real shells: banner and replay,
-// fan-out, flow control, resize, shell exit and the stop once the last session ends
-// (ADR 062, ADR 064). The tests share one server and run in order.
+// End-to-end tests of the two WebSocket channels, /ws/:id/pty and /ws/:id/events, against a
+// whole server with real shells: banner and replay, fan-out, flow control, resize, shell exit
+// and the stop once the last session ends (ADR 062, ADR 064, ADR 080). The tests share one
+// server and run in order.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { WebSocket } from 'ws';
-import { ApcSplitter } from '../client/features/kitty/protocol/apc-splitter';
-import { isWindows, runningUnderBun } from '../runtime';
-import { startTestServer, type TestServer } from '../test-support/live-server';
-import { type TmpHome, useTmpHome } from '../test-support/server-harness';
-import { resolveServerPaths } from './server-paths';
+import { ApcSplitter } from '../../../src/client/features/kitty/protocol/apc-splitter';
+import { isWindows, runningUnderBun } from '../../../src/runtime';
+import { startTestServer, type TestServer } from '../../../src/test-support/live-server';
+import { type TmpHome, useTmpHome } from '../../../src/test-support/server-harness';
 
 const ANSI_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 const stripAnsi = (s: string) => s.replace(ANSI_RE, '');
@@ -86,7 +85,7 @@ describe.skipIf(noPtyInProcess)('websocket', () => {
 
   beforeAll(async () => {
     home = useTmpHome('ws-test');
-    live = await startTestServer({ paths: resolveServerPaths() });
+    live = await startTestServer();
     baseUrl = live.base;
     wsBase = live.wsBase;
   });

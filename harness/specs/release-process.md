@@ -56,7 +56,7 @@ PRs that don't match a release prefix produce no release — no error, no tag.
 
 ### PR Check Workflow (`.github/workflows/ci.yml`)
 
-Runs on every push to an open PR. Four jobs with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. `native` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256, and runs the tests that compare it with the TypeScript server and CLI. No versioning.
+Runs on every push to an open PR. Four jobs with the same Bun. `lint` and `build` in the `oven/bun:1.5.0-alpine` container, `test` in `oven/bun:1.5.0-slim` (Debian), because Bun does not load node-pty's glibc binary on Alpine. `native` builds the native program ([ADR 080](../adrs/080.architecture.native-program.md)) on macOS and Ubuntu runners, with Blood pinned by version and SHA-256, and runs the tests that compare it with webtty 2, and the end-to-end tests. No versioning.
 
 ### Release Workflow (`.github/workflows/release.yml`)
 

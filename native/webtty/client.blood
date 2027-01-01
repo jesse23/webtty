@@ -1,5 +1,5 @@
 /// The CLI's view of the server's HTTP and WebSocket API, over one blocking connection per
-/// request. It talks to either server: the native one and the TypeScript one.
+/// request. It talks to either server: the native one and the one of webtty 2.
 namespace webtty
 
 /// The server does not answer.

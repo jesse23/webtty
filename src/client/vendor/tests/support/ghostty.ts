@@ -48,16 +48,3 @@ export async function loadGhostty(dist = WEBTTY_2_DIST): Promise<TerminalEngine>
   const Ghostty = ghosttyClass(published(dist, SCRIPT).toString('utf8'));
   return Ghostty.load(`data:application/wasm;base64,${wasm}`);
 }
-
-/**
- * Writes webtty 2's page into `folder`, for a server to serve under `/dist/`. Its script then
- * asks for the wasm there too, since this version's server has no route of its own for it.
- */
-export function writeWebtty2Page(folder: string, dist = WEBTTY_2_DIST): void {
-  for (const file of ['client.html', 'client.css']) {
-    fs.copyFileSync(path.join(dist, file), path.join(folder, file));
-  }
-  fs.writeFileSync(path.join(folder, WASM), published(dist, WASM));
-  const script = published(dist, SCRIPT).toString('utf8');
-  fs.writeFileSync(path.join(folder, SCRIPT), script.replaceAll(`"/${WASM}"`, `"/dist/${WASM}"`));
-}

@@ -151,8 +151,8 @@ pub fn valid_id(s: str) -> bool {
     true
 }
 
-/// The embedded file a path below `/dist/` names, with its MIME type.
-pub fn dist_file(rest: str) -> Option<(u32, str)> {
+/// The page file a path below `/dist/` names: its number in the program, MIME type and name.
+pub fn dist_file(rest: str) -> Option<(u32, str, str)> {
     if rest.starts_with("/") { return .None }
     let name = ""
     for part in rest.split("/") {
@@ -161,16 +161,17 @@ pub fn dist_file(rest: str) -> Option<(u32, str)> {
         name.push(part)
     }
     let other = "application/octet-stream"
-    match name {
-        "client.html" => .Some((HTML, "text/html")),
-        "client.css" => .Some((CSS, "text/css")),
-        "client-browser.js" => .Some((SCRIPT, "application/javascript")),
-        "blood-vt.wasm" => .Some((WASM, "application/wasm")),
-        "THIRD_PARTY_LICENSES" => .Some((LICENSES, other)),
-        "shell-integration/bash/webtty.bash" => .Some((BASH_MARKS, other)),
-        "shell-integration/zsh/.zshenv" => .Some((ZSH_MARKS, other)),
-        _ => .None,
+    let found = match name {
+        "client.html" => (HTML, "text/html"),
+        "client.css" => (CSS, "text/css"),
+        "client-browser.js" => (SCRIPT, "application/javascript"),
+        "blood-vt.wasm" => (WASM, "application/wasm"),
+        "THIRD_PARTY_LICENSES" => (LICENSES, other),
+        "shell-integration/bash/webtty.bash" => (BASH_MARKS, other),
+        "shell-integration/zsh/.zshenv" => (ZSH_MARKS, other),
+        _ => return .None,
     }
+    .Some((found.0, found.1, name))
 }
 
 /// What JavaScript's `parseInt(x, 10)` reads.

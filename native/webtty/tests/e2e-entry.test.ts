@@ -1,18 +1,18 @@
-// Subprocess smoke tests for the server entry, src/server/index.ts: the parts that only a real
-// process shows, namely the PORT variable, its removal from the shell's environment, the
-// localhost bind and the exit on stop. Everything else runs in-process (ADR 062, ADR 064).
+// End-to-end tests of what only the server's own process shows: the PORT variable, its removal
+// from the shell's environment, the localhost bind and the exit on stop (ADR 062, ADR 064,
+// ADR 080).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { SERVER_COMMAND } from '../test-support/program';
+import { SERVER_COMMAND } from '../../../src/test-support/program';
 import {
   cleanupTmpHome,
   getFreePort,
   makeTmpHome,
   waitForServer,
-} from '../test-support/server-harness';
+} from '../../../src/test-support/server-harness';
 
 describe('server entry', () => {
   let proc: ChildProcess;

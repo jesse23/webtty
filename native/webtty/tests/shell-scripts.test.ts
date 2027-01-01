@@ -1,5 +1,5 @@
-// Tests for the zsh and bash integration scripts in real shells through the PTY layer, each in
-// a temporary HOME (ADR 074): the marks' order, the user's status and themes, no second set of
+// Tests for the zsh and bash integration scripts in real shells, without a server, each in a
+// temporary HOME (ADR 074): the marks' order, the user's status and themes, no second set of
 // marks, and startup, environment and options equal to a shell without the integration. A
 // shell that is not installed is skipped.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
@@ -11,7 +11,7 @@ import {
   ShellSession,
   type ShellSessionOptions,
   withShell,
-} from '../test-support/shell-session';
+} from './shell-session';
 
 const TIMEOUT = 60_000;
 const windows = process.platform === 'win32';
@@ -54,6 +54,8 @@ beforeAll(() => {
   Object.assign(process.env, { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR: saved.TMPDIR });
   if (saved.TMPDIR === undefined) delete process.env.TMPDIR;
   process.env.BASH_SILENCE_DEPRECATION_WARNING = '1';
+  // Ubuntu's own zshrc runs compinit, which asks a question where others may write to its folders
+  process.env.skip_global_compinit = '1';
 });
 afterAll(() => {
   for (const key of Object.keys(process.env)) delete process.env[key];
@@ -173,7 +175,7 @@ describe.each(SHELLS)('the marks in $shell (C: $hasC)', ({ shell, hasC }) => {
 /** The snippet users paste (ADR 058), as the client SPEC prints it. */
 const snippet = (lang: string) =>
   fs
-    .readFileSync(path.resolve(import.meta.dir, '../../harness/specs/client.md'), 'utf8')
+    .readFileSync(path.resolve(import.meta.dir, '../../../harness/specs/client.md'), 'utf8')
     .split(`\`\`\`${lang}\n`)[1]
     .split('```')[0];
 

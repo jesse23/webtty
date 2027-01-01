@@ -108,8 +108,8 @@ jobs:
           path: native.tar
           retention-days: 7
 
-  # Each program compared with the TypeScript server and CLI, and under webtty's own end-to-end
-  # tests. WEBTTY_NATIVE makes the tests fail, not skip, without the program.
+  # Each program compared with the published webtty 2, and under the end-to-end tests.
+  # WEBTTY_NATIVE makes the tests fail, not skip, without the program.
   native:
     name: native (${{ matrix.system }})
     needs: native-build
@@ -135,7 +135,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      # The TypeScript server it is compared with runs on Node.
+      # webtty 2, which it is compared with, runs on Node.
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -148,13 +148,10 @@ jobs:
       - run: tar -C native/webtty -xf native.tar && "$WEBTTY_NATIVE" --version
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - name: Compare with the TypeScript server and CLI
-        run: bun test native/webtty/tests
-      - name: End-to-end tests on the native program
-        run: bun test src/cli/index.test.ts src/server/{entry,routes,websocket}.test.ts
+      - run: bun test native/webtty/tests scripts/scroll-bench/session-api.test.ts
 
   # The Linux program on a distribution without glibc. Only the end-to-end tests: node-pty, which
-  # the TypeScript server needs, has no build for musl.
+  # webtty 2 needs, has no build for musl.
   native-alpine:
     name: native (Alpine)
     needs: native-build
@@ -176,4 +173,4 @@ jobs:
           echo "WEBTTY_NATIVE=$GITHUB_WORKSPACE/native/webtty/webtty-linux-x64" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - run: bun test src/cli/index.test.ts src/server/entry.test.ts src/server/routes.test.ts src/server/websocket.test.ts
+      - run: bun test native/webtty/tests/e2e- native/webtty/tests/page-folder
