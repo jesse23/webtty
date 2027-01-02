@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Blood } from '../../blood/blood';
 import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
+import { screenCells } from '../support/engine-rows';
 import { markedSession, rgb, rowText, scrollbackText, THEME } from '../support/terminal-text';
 import { bloodExports, loadEngine } from '../support/wasm';
 
@@ -163,7 +164,7 @@ describe('engine: scrollback, resize and the viewport', () => {
     t.resize(30, 5);
     expect(t.getDimensions()).toEqual({ cols: 30, rows: 5 });
     expect(rowText(t, 0)).toBe('abcdefghijklmnopqrstuvwxyz0123');
-    expect(t.getLine(0)?.length).toBe(30);
+    expect(screenCells(t, 0)?.length).toBe(30);
     t.resize(12, 6);
     expect([rowText(t, 0), rowText(t, 1), rowText(t, 2)]).toEqual([
       'abcdefghijkl',
@@ -257,7 +258,7 @@ describe('engine: memory growth', () => {
     t.write('\x1b[6n');
     expect(t.readResponse()).toBe('\x1b[40;1R');
     expect(rowText(t, 38)).toBe(`row ${i - 1}`);
-    const cell = t.getLine(38)?.[0];
+    const cell = screenCells(t, 38)?.[0];
     expect(cell && rgb(cell)).toBe(
       (((i - 1) % 256) << 16) | ((((i - 1) >> 8) % 256) << 8) | (((i - 1) * 7) % 256),
     );

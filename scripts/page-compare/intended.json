@@ -1,5 +1,9 @@
 [
   {
+    "why": "When the tab is shown again, all rows of a scrolled view are painted. Before, those from the scrollback stayed blank until the next frame.",
+    "steps": ["the tab shown again while an update is held"]
+  },
+  {
     "why": "A URL after an emoji reacts in its own columns. Before, it was one column further right for each emoji.",
     "steps": ["the mouse on the start of it"]
   }

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
+import { viewportCells } from '../support/engine-rows';
 import { lines, rowText, scrollbackText, THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
@@ -23,26 +24,26 @@ describe('scrollback pages: through the terminal', () => {
     expect(t.getScrollbackLength()).toBe(45);
     expect(scrollbackText(t, 0)).toBe('line 1');
     expect(scrollbackText(t, 44)).toBe('line 45');
-    expect(t.getScrollbackLine(45)).toBeNull();
+    // The rows of the screen go on from there
+    expect(scrollbackText(t, 45)).toBe('line 46');
     expect(rowText(t, 0)).toBe('line 46');
     expect(rowText(t, 4)).toBe('line 50');
+    expect(t.rowAt(50)).toBeNull();
     t.free();
   });
 
-  test('keeps active-screen coordinates while the view is scrolled up', () => {
+  test('rows keep their numbers while output comes', () => {
     const t = term(20, 5, { scrollbackLines: 0 });
     t.write(lines(50));
-    t.setViewportOffset(7);
     expect(t.isRowDirty(0)).toBe(true);
     expect(rowText(t, 0)).toBe('line 46');
     expect(rowText(t, 4)).toBe('line 50');
     expect(scrollbackText(t, 38)).toBe('line 39');
     expect(scrollbackText(t, 44)).toBe('line 45');
-    const viewport = t.getViewport();
+    const viewport = viewportCells(t);
     expect(viewport.length).toBe(100);
     expect(String.fromCodePoint(viewport[80 + 5].codepoint)).toBe('5');
     expect(t.getCursor()).toMatchObject({ x: 7, y: 4 });
-    // Output snaps the view back to the bottom.
     t.write('\r\nline 51');
     expect(rowText(t, 4)).toBe('line 51');
     expect(t.needsFullRedraw()).toBe(true);

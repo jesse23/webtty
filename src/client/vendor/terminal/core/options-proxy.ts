@@ -168,18 +168,16 @@ export function unfilledBackground(
   return options.colorScheme === 'light' ? parseThemeColor(options.theme.background) : undefined;
 }
 
-/** The renderer's options at open(): the font, the cursor and the theme. */
+/** The renderer's options at open(): the font and the theme. */
 export function rendererOptions(
   options: Pick<
     TerminalOptionValues,
-    'fontSize' | 'fontFamily' | 'cursorStyle' | 'cursorBlink' | 'theme' | 'colorScheme'
+    'fontSize' | 'fontFamily' | 'theme' | 'colorScheme'
   >
 ): RendererOptions {
   return {
     fontSize: options.fontSize,
     fontFamily: options.fontFamily,
-    cursorStyle: options.cursorStyle,
-    cursorBlink: options.cursorBlink,
     theme: options.theme,
     unfilledBackground: unfilledBackground(options),
   };

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { DirtyState } from '../../engine/cell-types';
 import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
+import { screenCells, screenText } from '../support/engine-rows';
 import { loadEngine } from '../support/wasm';
 
 const PLACEHOLDER = '\u{10eeee}';
@@ -11,13 +12,10 @@ function allCells(term: EngineTerminal) {
   const history = term.getScrollbackLength();
   const rows: unknown[] = [];
   for (let y = 0; y < history + term.rows; y++) {
-    const line = y < history ? term.getScrollbackLine(y) : term.getLine(y - history);
+    const line = y < history ? term.rowAt(y)?.cells : screenCells(term, y - history);
     rows.push(
       line?.map((cell, x) => {
-        const text =
-          y < history
-            ? term.getScrollbackGraphemeString(y, x)
-            : term.getGraphemeString(y - history, x);
+        const text = y < history ? term.rowAt(y)?.grapheme(x) : screenText(term, y - history, x);
         const { hyperlink_id, ...rest } = cell;
         return { ...rest, linked: hyperlink_id !== 0, text };
       }),
@@ -66,7 +64,7 @@ describe('the Blood screen', () => {
   test('marks only the rows that changed', async () => {
     const term = await terminal();
     expect(term.update()).toBe(DirtyState.FULL);
-    term.markClean();
+    term.clearDirty();
     expect(term.update()).toBe(DirtyState.NONE);
     term.write('\x1b[2;1Hx');
     expect(term.update()).toBe(DirtyState.PARTIAL);
@@ -84,10 +82,35 @@ describe('the Blood screen', () => {
       () => term.resize(12, 4),
     ]) {
       term.update();
-      term.markClean();
+      term.clearDirty();
       change();
       expect(term.update()).toBe(DirtyState.FULL);
     }
+  });
+
+  // The renderer keeps the rows it drew while there is no full redraw (ADR 043)
+  test('is all dirty after the lines moved into or out of the scrollback', async () => {
+    const term = await terminal();
+    for (const change of ['\x1b[3H\n', '\x1b[1;2r\x1b[2H\n\x1b[r', '\x1b[2S', '\x1b[3J']) {
+      term.write('\r\n\n\n');
+      term.update();
+      term.clearDirty();
+      const history = term.getScrollbackLength();
+      term.write(change);
+      expect(term.getScrollbackLength()).not.toBe(history);
+      expect(term.needsFullRedraw()).toBe(true);
+    }
+  });
+
+  test('a change of the first row can reach the end of the row above', async () => {
+    const term = await terminal();
+    // The wide character does not fit the first row, and wraps
+    term.write('\x1b[41m123456789中\x1b[0m\r\n\n');
+    const end = () => ({ ...term.rowAt(0)?.cells[9] });
+    expect([term.getScrollbackLength(), end().width]).toEqual([1, 0]);
+    term.clearDirty();
+    term.write('\x1b[Hx');
+    expect([term.needsFullRedraw(), term.isRowDirty(0), end().width]).toEqual([false, true, 1]);
   });
 
   test('tells a colour a program set from a configured one, and keeps the object', async () => {
@@ -104,9 +127,10 @@ describe('the Blood screen', () => {
     const term = await terminal();
     term.write(Array.from({ length: 5000 }, (_, i) => `n${i}`).join('\r\n'));
     for (const row of [0, 4990, 2500, 0]) {
-      expect(term.getScrollbackGraphemeString(row, 1)).toBe(String(row)[0]);
+      expect(term.rowAt(row)?.grapheme(1)).toBe(String(row)[0]);
     }
-    expect(term.getScrollbackLine(4997)).toBeNull();
-    expect(term.getLine(3)).toBeNull();
+    expect(term.rowAt(-1)).toBeNull();
+    expect(screenCells(term, 2)).not.toBeNull();
+    expect(screenCells(term, 3)).toBeNull();
   });
 });

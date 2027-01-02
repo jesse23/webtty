@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
+import { screenCells } from '../support/engine-rows';
 import { bgRgb, FG, RED, rgb, THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
@@ -64,7 +65,7 @@ describe('engine: theme colours', () => {
       const t = term(10, 3, config);
       t.write('\x1b[30mA\x1b[31mB');
       t.update();
-      const line = t.getLine(0) ?? [];
+      const line = screenCells(t, 0) ?? [];
       t.free();
       return [rgb(line[0]), rgb(line[1])];
     };
@@ -79,7 +80,7 @@ describe('engine: theme colours', () => {
   const defaults = (t: EngineTerminal) => {
     t.write('\x1b[1;1HA');
     t.update();
-    const cell = (t.getLine(0) ?? [])[0];
+    const cell = (screenCells(t, 0) ?? [])[0];
     t.readResponse();
     t.write('\x1b]10;?\x07');
     const osc10 = t.readResponse();
@@ -128,11 +129,11 @@ describe('engine: theme colours', () => {
       });
       t.write('\x1b]11;rgb:20/40/60\x1b\\');
       t.update();
-      expect(bgRgb((t.getLine(0) ?? [])[0])).toBe(0x204060);
+      expect(bgRgb((screenCells(t, 0) ?? [])[0])).toBe(0x204060);
       t.write('\x1b]111\x1b\\\x1b[?5h');
       t.update();
-      expect(bgRgb((t.getLine(0) ?? [])[0])).toBe(0xcccccc);
-      expect(rgb((t.getLine(0) ?? [])[0])).toBe(0);
+      expect(bgRgb((screenCells(t, 0) ?? [])[0])).toBe(0xcccccc);
+      expect(rgb((screenCells(t, 0) ?? [])[0])).toBe(0);
       t.free();
     }
   });

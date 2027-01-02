@@ -67,7 +67,6 @@ export const PURE_MODULES: readonly string[] = [
   'src/client/vendor/terminal/input/key-encoding.ts',
   'src/client/vendor/terminal/render/app-colors.ts',
   'src/client/vendor/terminal/render/cell-range.ts',
-  'src/client/vendor/terminal/render/frame-lines.ts',
   'src/client/vendor/terminal/render/row-band.ts',
   'src/client/vendor/terminal/render/scrollbar-geometry.ts',
   'src/client/vendor/terminal/selection/selection-coords.ts',

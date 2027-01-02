@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { screenText } from '../../src/client/vendor/tests/support/engine-rows';
 import { enginePair } from './engines';
 import { madeInputs, recordedInputs, seeded } from './inputs';
 import { compare, feed, median, STREAM_BYTES } from './speed-run';
@@ -42,7 +43,7 @@ describe('the speed run', () => {
     let time = 0;
     const ms = feed(term, new TextEncoder().encode('ab\r\ncd'), 3, () => time++);
     expect(ms).toBe(1);
-    expect(term.getGraphemeString(1, 1)).toBe('d');
+    expect(screenText(term, 1, 1)).toBe('d');
     expect(term.update()).toBe(0);
   });
 

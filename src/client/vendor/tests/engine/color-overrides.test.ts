@@ -4,6 +4,7 @@ import type {
   EngineTerminalConfig,
   TerminalEngine,
 } from '../../engine/engine-types';
+import { screenCells } from '../support/engine-rows';
 import { loadEngine } from '../support/wasm';
 
 // The default colours an app changes (ADR 073), read from the real wasm's render state:
@@ -85,7 +86,7 @@ describe('getColorOverrides', () => {
   test('a RIS keeps the text around it as the output says', () => {
     const term = engine.createTerminal(10, 3, CONFIG);
     term.write('gone\x1bckept');
-    const text = term.getLine(0)?.map((c) => String.fromCodePoint(c.codepoint || 32));
+    const text = screenCells(term, 0)?.map((c) => String.fromCodePoint(c.codepoint || 32));
     expect(text?.join('').trim()).toBe('kept');
     expect(term.readResponse()).toBeNull();
     term.free();
@@ -164,7 +165,7 @@ describe('setColors (ADR 078)', () => {
     const builtIn = engine.createTerminal(10, 3, CONFIG);
     for (const t of [term, builtIn]) t.write('\x1b[31mA\x1b[32mB\r\n\n\n\n\x1b[31mA\x1b[32mB');
     const cells = (t: EngineTerminal) =>
-      [t.getScrollbackLine(0), t.getLine(2)].map((line) =>
+      [t.rowAt(0)?.cells, screenCells(t, 2)].map((line) =>
         (line ?? []).slice(0, 2).map((c) => (c.fg_r << 16) | (c.fg_g << 8) | c.fg_b),
       );
     expect(cells(term)).toEqual([

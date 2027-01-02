@@ -4,6 +4,7 @@
 
 import type { EngineCell } from '../../engine/cell-types';
 import type { EngineTerminal } from '../../engine/engine-types';
+import { screenCells, screenText } from './engine-rows';
 
 /** The theme's default foreground. */
 export const FG = 0xd4d4d4;
@@ -33,14 +34,14 @@ function cellsText(cells: EngineCell[], grapheme: (x: number) => string): string
 
 /** The text of a row as an app would see it: graphemes joined, spacer cells skipped. */
 export function rowText(t: EngineTerminal, y: number): string {
-  const line = t.getLine(y);
-  return line ? cellsText(line, (x) => t.getGraphemeString(y, x)) : '';
+  const line = screenCells(t, y);
+  return line ? cellsText(line, (x) => screenText(t, y, x)) : '';
 }
 
 /** The text of scrollback row `offset` (0 is the oldest), as `rowText` reads it. */
 export function scrollbackText(t: EngineTerminal, offset: number): string {
-  const line = t.getScrollbackLine(offset);
-  return line ? cellsText(line, (x) => t.getScrollbackGraphemeString(offset, x)) : '';
+  const line = t.rowAt(offset)?.cells;
+  return line ? cellsText(line, (x) => t.rowAt(offset)?.grapheme(x) ?? ' ') : '';
 }
 
 /** A cell's foreground as 0xRRGGBB. */

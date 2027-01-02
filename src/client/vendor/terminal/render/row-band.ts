@@ -55,15 +55,6 @@ export function shiftedRowStates(state: Uint8Array, shift: number): Uint8Array {
   return shifted;
 }
 
-/** Per-row keys (`total` of them) after the same move; rows that came in get ''. */
-export function shiftedRowKeys(keys: string[], shift: number, total: number): string[] {
-  const shifted = new Array<string>(total).fill('');
-  for (let k = Math.max(0, -shift); k < Math.min(total, total - shift); k++) {
-    shifted[k + shift] = keys[k] ?? '';
-  }
-  return shifted;
-}
-
 /** Marks row `k` invalid: its own pixels changed (an overlay over it). Out of range is ignored. */
 export function invalidateRow(state: Uint8Array, k: number): void {
   if (k >= 0 && k < state.length) state[k] = ROW_INVALID;
@@ -76,13 +67,6 @@ export function invalidateRow(state: Uint8Array, k: number): void {
 export function changeRow(state: Uint8Array, k: number): void {
   invalidateRow(state, k);
   if (k > 0 && k <= state.length && state[k - 1] === ROW_JOINED) state[k - 1] = ROW_INVALID;
-}
-
-/** Marks every row outside the `rows` rows from `top` invalid: the lines moved under them. */
-export function invalidateOutOfView(state: Uint8Array, top: number, rows: number): void {
-  for (let k = 0; k < state.length; k++) {
-    if (k < top || k >= top + rows) state[k] = ROW_INVALID;
-  }
 }
 
 /**

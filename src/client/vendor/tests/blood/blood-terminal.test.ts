@@ -11,17 +11,24 @@ describe('the Blood terminal', () => {
     expect(term.getScrollbackLength()).toBeWithin(300, 300 + 129);
   });
 
+  test('reads any row by its number, from the oldest in the scrollback to the last on screen', async () => {
+    const term = (await loadEngine()).createTerminal(20, 3);
+    term.write(`${lines(4)}\x1b[31mred\x1b[0m e\u0301\r\n中文 ✓\r\n\x1b[7mlast\x1b[0m`);
+    const scrollback = term.getScrollbackLength();
+    expect(scrollback).toBe(4);
+    expect(term.rowAt(scrollback)?.grapheme(4)).toBe('e\u0301');
+    expect([term.rowAt(-1), term.rowAt(scrollback + 3)]).toEqual([null, null]);
+  });
+
   test('follows a row through output and a reflow, and knows when it has gone', async () => {
     const term = (await loadEngine()).createTerminal(20, 5, { scrollbackLines: 300 });
     term.write(`${'wide text that wraps over\r\n'.repeat(20)}HERE\r\n${lines(10)}`);
     const row = term.getScrollbackLength() - 7 + 1;
-    const start = [...Array(row + 5).keys()].find(
-      (y) => term.getScrollbackGraphemeString(y, 0) === 'H',
-    );
+    const start = [...Array(row + 5).keys()].find((y) => term.rowAt(y)?.grapheme(0) === 'H');
     const ref = term.trackRow(start ?? -1);
     term.resize(60, 5);
     const now = term.untrackRow(ref) ?? -1;
-    expect(term.getScrollbackGraphemeString(now, 0)).toBe('H');
+    expect(term.rowAt(now)?.grapheme(0)).toBe('H');
     const gone = term.trackRow(0);
     term.write(lines(2000));
     expect(term.untrackRow(gone)).toBeNull();

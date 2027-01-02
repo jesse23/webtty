@@ -5,7 +5,7 @@
 
 import {
   DirtyState,
-  type EngineCell,
+  type EngineRow,
   type PlaceholderCell,
   type RenderStateCursor,
 } from '../engine/cell-types';
@@ -26,7 +26,6 @@ import type {
   SearchState,
   TerminalEffects,
 } from '../engine/engine-types';
-import { copyRow, graphemeOf } from '../engine/row-ref';
 import { BloodContext, type BloodExports, NONE } from './blood-context';
 import { BloodEffects } from './blood-effects';
 import { BloodMarks } from './blood-marks';
@@ -140,9 +139,6 @@ export class BloodTerminal implements EngineTerminal {
     this.effects.drain();
   }
 
-  /** The view is the renderer's: every row is read by its number, so there is nothing to move. */
-  setViewportOffset(): void {}
-
   free(): void {
     this.screen.free();
     this.ctx.free();
@@ -162,21 +158,11 @@ export class BloodTerminal implements EngineTerminal {
   isRowDirty(y: number): boolean {
     return this.screen.isRowDirty(y);
   }
-  markClean(): void {
-    this.screen.markClean();
-  }
-  getViewport(): EngineCell[] {
-    return this.screen.getViewport();
-  }
-  getLine(y: number): EngineCell[] | null {
-    if (y < 0 || y >= this.rows) return null;
-    return copyRow(this.screen.rowAt(this.screen.scrollback + y), this.cols);
-  }
   needsFullRedraw(): boolean {
     return this.update() === DirtyState.FULL;
   }
   clearDirty(): void {
-    this.markClean();
+    this.screen.clearDirty();
   }
   getDimensions(): { cols: number; rows: number } {
     return { cols: this.cols, rows: this.rows };
@@ -225,38 +211,22 @@ export class BloodTerminal implements EngineTerminal {
     return row === NONE ? null : row;
   }
 
-  // Scrollback, graphemes, hyperlinks
+  // Rows and hyperlinks
 
   getScrollbackLength(): number {
     return this.screen.scrollback;
   }
-  getScrollbackLine(offset: number): EngineCell[] | null {
-    if (offset < 0 || offset >= this.screen.scrollback) return null;
-    return this.screen.rowAt(offset).cells.slice();
+  rowAt(row: number): EngineRow | null {
+    return this.screen.rowAt(row);
   }
   /** Whether a row of the screen continues the one above it. */
   isRowWrapped(row: number): boolean {
     const above = this.screen.scrollback + row - 1;
     return row >= 0 && row < this.rows && above >= 0 && this.ctx.call('vtw_wrapped', above) === 1;
   }
-  getHyperlinkUri(row: number, col: number): string | null {
-    return row < 0 || row >= this.rows ? null : this.linkAt(this.screen.scrollback + row, col);
-  }
-  getScrollbackHyperlinkUri(offset: number, col: number): string | null {
-    return offset < 0 || offset >= this.screen.scrollback ? null : this.linkAt(offset, col);
-  }
-  private linkAt(row: number, col: number): string | null {
-    if (col < 0 || col >= this.cols) return null;
+  linkAt(row: number, col: number): string | null {
+    if (!this.screen.rowAt(row)?.cells[col]) return null;
     return this.ctx.takeText(this.ctx.call('vtw_link', row, col)) || null;
-  }
-  getGraphemeString(row: number, col: number): string {
-    return row < 0 || row >= this.rows ? ' ' : this.graphemeAt(this.screen.scrollback + row, col);
-  }
-  getScrollbackGraphemeString(offset: number, col: number): string {
-    return offset < 0 || offset >= this.screen.scrollback ? ' ' : this.graphemeAt(offset, col);
-  }
-  private graphemeAt(row: number, col: number): string {
-    return col < 0 || col >= this.cols ? ' ' : graphemeOf(this.screen.rowAt(row), col);
   }
 
   // Kitty graphics placeholders
@@ -265,8 +235,7 @@ export class BloodTerminal implements EngineTerminal {
     return this.ctx.generation;
   }
   placeholderCells(row: number): readonly PlaceholderCell[] | null {
-    if (row < 0 || row >= this.screen.scrollback + this.rows) return null;
-    return this.screen.rowAt(row).placeholders;
+    return this.screen.rowAt(row)?.placeholders ?? null;
   }
 
   // Selection

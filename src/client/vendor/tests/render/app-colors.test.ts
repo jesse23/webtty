@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { TerminalEngine } from '../../engine/engine-types';
 import { AppColors } from '../../terminal/render/app-colors';
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
-import type { IRenderable, PaintSettings } from '../../terminal/render/renderable';
-import type { CanvasRenderer, RendererOptions } from '../../terminal/renderer';
-import { COLS, ROWS, rasterRenderer, scrollbackOf } from '../support/renderer-harness';
+import type { IRenderable, PaintSettings, RendererOptions } from '../../terminal/render/renderable';
+import type { CanvasRenderer } from '../../terminal/renderer';
+import { COLS, ROWS, rasterRenderer } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';
 
 // The default colours an app changes (ADR 073), in the theme the painters share and in the
@@ -30,13 +30,16 @@ describe('AppColors', () => {
     expect(colors.follow({ foreground: 0x010203, background: 0x0a, cursor: 0xffffff })).toBe(true);
     expect(s.theme).toEqual({
       ...configured,
-      foreground: '#010203',
       background: '#00000a',
       cursor: '#ffffff',
       cursorAccent: '#00000a',
     });
     expect(s.unfilledBackground).toBe(0x0a);
-    expect(colors.current.background).toBe('#00000a');
+    expect(colors.current).toEqual({
+      foreground: '#010203',
+      background: '#00000a',
+      cursor: '#ffffff',
+    });
     expect(colors.follow({ ...NONE })).toBe(true);
     expect(s.theme).toEqual(configured);
     expect(s.unfilledBackground).toBeUndefined();
@@ -95,18 +98,17 @@ describe('the canvas follows the app colours', () => {
   function live(options: RendererOptions = { theme: THEME }) {
     const term = loaded.createTerminal(COLS, ROWS, CONFIG);
     for (let i = 0; i < 20; i++) term.write(`line ${i} \x1b[41mred\x1b[0m g\r\n`);
-    const provider = scrollbackOf(term);
     const t = rasterRenderer(1, options);
     const frame = (view = 0) => {
       t.drawn.length = 0;
-      t.r.render(term, false, view, provider, 0);
+      t.r.render(term, false, view, 0);
       return t.shown();
     };
     /** What a new renderer paints of the same terminal, its theme made of `theme`. */
     const fresh = (theme: Record<string, string>, view = 0) => {
       const other = rasterRenderer(1, { theme: { ...THEME, ...theme } });
-      const plain: IRenderable = Object.create(term, { getColorOverrides: { value: undefined } });
-      other.r.render(plain, true, view, provider, 0);
+      const plain: IRenderable = Object.create(term, { getColorOverrides: { value: () => NONE } });
+      other.r.render(plain, true, view, 0);
       return other.shown();
     };
     return { ...t, term, frame, fresh };
@@ -190,7 +192,7 @@ describe('the canvas follows the app colours', () => {
     t.r.resize(COLS, ROWS);
     expect(new Set(t.shown())).toEqual(new Set(['#112233']));
     const next = loaded.createTerminal(COLS, ROWS, CONFIG);
-    t.r.render(next, false, 0, scrollbackOf(next), 0);
+    t.r.render(next, false, 0, 0);
     expect(t.shown()).not.toContain('#112233');
     expect(t.r.appColors.current.background).toBeUndefined();
   });

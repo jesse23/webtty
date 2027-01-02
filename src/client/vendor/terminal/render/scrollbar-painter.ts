@@ -16,8 +16,9 @@ import {
 
 /** Paints the scrollbar on the canvas and remembers which canvas rows it is over. */
 export class ScrollbarPainter {
-  // The first canvas row the last frame painted the scrollbar over (null: none)
-  private drawnRow: number | null = null;
+  // The viewport's whole line the last frame painted the scrollbar at (null: not painted).
+  // Over the same rows of the screen it is over the same pixels, also after a copied scroll
+  private drawnView: number | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -25,22 +26,18 @@ export class ScrollbarPainter {
     private readonly counter: DrawCounter
   ) {}
 
-  /** Follows the canvas content moved by `rows` rows on a copied scroll. */
-  shift(rows: number): void {
-    if (this.drawnRow !== null) this.drawnRow += rows;
-  }
-
   /**
    * Invalidates the `rows` rows the last frame's scrollbar covered that this frame's,
-   * painted from canvas row `row` (null: not painted), does not, and records `row`.
+   * painted with the viewport at `view` (null: not painted), does not. `origin` is the
+   * canvas row of screen row 0.
    */
-  moveTo(state: Uint8Array, row: number | null, rows: number): void {
-    if (this.drawnRow !== null && this.drawnRow !== row) {
-      for (let k = this.drawnRow; k < this.drawnRow + rows; k++) {
-        if (row === null || k < row || k >= row + rows) invalidateRow(state, k);
-      }
+  moveTo(state: Uint8Array, origin: number, view: number | null, rows: number): void {
+    const last = this.drawnView;
+    this.drawnView = view;
+    if (last === null || last === view) return;
+    for (let y = -last; y < rows - last; y++) {
+      if (view === null || y < -view || y >= rows - view) invalidateRow(state, origin + y);
     }
-    this.drawnRow = row;
   }
 
   /**

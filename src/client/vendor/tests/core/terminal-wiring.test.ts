@@ -268,7 +268,7 @@ describe('Terminal draws its frames', () => {
     harness.term.scrollLines(-2);
     const drawn = frames(harness);
     harness.term.resize(30, 8);
-    expect(drawn[0]?.[4]).toBe(1);
+    expect(drawn[0]?.[3]).toBe(1);
   });
 
   test('on and on after a resize', async () => {

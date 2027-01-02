@@ -3,20 +3,12 @@
 // decorations, on the context it is given, with the colour precedence in two pure
 // functions. The per-cell hot path: no allocation per cell beyond the colour string (ADR 061).
 
-import { CellFlags, type EngineCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
-import type { ITheme } from '../interfaces';
+import { CellFlags, type EngineCell, type EngineRow, KITTY_PLACEHOLDER } from '../../engine/cell-types';
 import { highlightAt } from '../search';
 import { cellInRange } from './cell-range';
 import { drawCellShape, isCellShape } from './cell-shapes';
-import type {
-  CellTextPainter,
-  DrawCounter,
-  FrameDecorations,
-  GraphemeLookup,
-  PaintSettings,
-  RowContent,
-  RowPainter,
-} from './renderable';
+import type { PaintTheme } from './default-theme';
+import type { FrameDecorations, PaintSettings } from './renderable';
 
 // The last colour `rgbToCSS` wrote: neighbouring cells mostly share theirs
 let lastRgb = -1;
@@ -43,7 +35,7 @@ export function cellBackground(
   cell: EngineCell,
   selected: boolean,
   match: 0 | 1 | 2,
-  theme: Required<ITheme>,
+  theme: PaintTheme,
   unfilled = 0,
   filled = unfilled
 ): string | null {
@@ -72,7 +64,7 @@ export function cellForeground(
   cell: EngineCell,
   selected: boolean,
   match: 0 | 1 | 2,
-  theme: Required<ITheme>
+  theme: PaintTheme
 ): string {
   if (selected) return theme.selectionForeground;
   if (match) return match === 2 ? theme.searchSelectedForeground : theme.searchForeground;
@@ -94,7 +86,7 @@ export const LINK_UNDERLINE_COLOR = '#4A90E2';
  * takes the context to draw on, so a partial repaint passes the scratch canvas' context
  * instead of swapping the renderer's. (webtty, ADR 043, ADR 061)
  */
-export class CellPainter implements RowPainter, CellTextPainter {
+export class CellPainter {
   /**
    * The font and colour the line being drawn last set, so a run of cells in the same style
    * sets neither again: setting either makes the canvas parse it. Null outside a line's text
@@ -113,32 +105,12 @@ export class CellPainter implements RowPainter, CellTextPainter {
 
   constructor(
     private readonly settings: PaintSettings,
-    private readonly frame: FrameDecorations,
-    private readonly counter: DrawCounter
+    private readonly frame: FrameDecorations
   ) {}
 
-  /** Draws canvas row `k`; a row with no line (past the buffer's ends) is left blank. */
-  paintRow(
-    ctx: CanvasRenderingContext2D,
-    k: number,
-    cols: number,
-    { line, grapheme }: RowContent
-  ): void {
-    this.counter.draws++;
-    if (line) {
-      this.paintLine(ctx, line, k, cols, grapheme ?? blankGrapheme);
-      return;
-    }
-    const { metrics, theme } = this.settings;
-    const y = k * metrics.height;
-    const width = cols * metrics.width;
-    ctx.clearRect(0, y, width, metrics.height);
-    ctx.fillStyle = theme.background;
-    ctx.fillRect(0, y, width, metrics.height);
-  }
-
   /**
-   * Render a single line using two-pass approach:
+   * Draws canvas row `y`, blank when there is no `row` (past the buffer's ends), using
+   * two-pass approach:
    * 1. First pass: Draw all cell backgrounds
    * 2. Second pass: Draw all cell text and decorations
    *
@@ -148,14 +120,7 @@ export class CellPainter implements RowPainter, CellTextPainter {
    * and text in a single pass (cell by cell), the background of cell N would
    * cover any left-extending portions of graphemes from cell N-1.
    */
-  paintLine(
-    ctx: CanvasRenderingContext2D,
-    line: EngineCell[],
-    y: number,
-    cols: number,
-    grapheme: GraphemeLookup
-  ): void {
-    this.counter.draws++;
+  paintRow(ctx: CanvasRenderingContext2D, y: number, cols: number, row: EngineRow | null): void {
     const { metrics, theme } = this.settings;
     const lineY = y * metrics.height;
     const lineWidth = cols * metrics.width;
@@ -168,13 +133,15 @@ export class CellPainter implements RowPainter, CellTextPainter {
     ctx.clearRect(0, lineY, lineWidth, metrics.height);
     ctx.fillStyle = theme.background;
     ctx.fillRect(0, lineY, lineWidth, metrics.height);
+    if (!row) return;
     this.followLineBackground(ctx.fillStyle);
+    const { cells } = row;
 
     // PASS 1: Draw all cell backgrounds first
     // This ensures all backgrounds are painted before any text, allowing text
     // to "bleed" across cell boundaries without being covered by adjacent backgrounds
-    for (let x = 0; x < line.length; x++) {
-      const cell = line[x];
+    for (let x = 0; x < cols; x++) {
+      const cell = cells[x];
       if (cell.width === 0) continue; // Skip spacer cells for wide characters
       this.paintCellBackground(ctx, cell, x, y);
     }
@@ -183,10 +150,10 @@ export class CellPainter implements RowPainter, CellTextPainter {
     // Now text can safely extend beyond cell boundaries (for complex scripts)
     this.lineFont = '';
     this.lineFill = '';
-    for (let x = 0; x < line.length; x++) {
-      const cell = line[x];
+    for (let x = 0; x < cols; x++) {
+      const cell = cells[x];
       if (cell.width === 0) continue; // Skip spacer cells for wide characters
-      this.paintCellText(ctx, cell, x, y, undefined, grapheme);
+      this.paintCellText(ctx, row, cell, x, y);
     }
     this.lineFont = null;
     this.lineFill = null;
@@ -219,16 +186,16 @@ export class CellPainter implements RowPainter, CellTextPainter {
   }
 
   /**
-   * Render a cell's text and decorations (Pass 2 of two-pass rendering)
+   * Render the text and decorations of `row`'s cell `x` (Pass 2 of two-pass rendering)
    * Selection foreground color is applied here to match the selection background.
    */
   paintCellText(
     ctx: CanvasRenderingContext2D,
+    row: EngineRow,
     cell: EngineCell,
     x: number,
     y: number,
-    colorOverride: string | undefined,
-    grapheme: GraphemeLookup
+    colorOverride?: string
   ): void {
     // Skip rendering if invisible
     if (cell.flags & CellFlags.INVISIBLE) return;
@@ -277,7 +244,7 @@ export class CellPainter implements RowPainter, CellTextPainter {
       const { devicePixelRatio } = this.settings;
       drawCellShape(ctx, cell.codepoint, cellX, cellY, cellWidth, metrics.height, devicePixelRatio);
     } else if (!blank) {
-      const char = cell.grapheme_len > 0 ? grapheme(x) : String.fromCodePoint(cell.codepoint);
+      const char = cell.grapheme_len > 0 ? row.grapheme(x) : String.fromCodePoint(cell.codepoint);
       ctx.fillText(char, cellX, cellY + metrics.baseline);
     }
 
@@ -308,9 +275,6 @@ export class CellPainter implements RowPainter, CellTextPainter {
     return list;
   }
 }
-
-/** The lookup for a row that came without one: every cluster a space. */
-const blankGrapheme: GraphemeLookup = () => ' ';
 
 /** A 1 px horizontal line in `style` from `x0` to `x1` at `y`. */
 function drawLine(

@@ -2,6 +2,7 @@
 // writes as a full-screen program makes them, and the wasm memory (util, ADR 079).
 
 import type { EngineTerminal } from '../../src/client/vendor/terminal';
+import { viewportCells } from '../../src/client/vendor/tests/support/engine-rows';
 
 /** From this size an input is output that streams; below it, a full-screen program. */
 export const STREAM_BYTES = 1_000_000;
@@ -30,8 +31,8 @@ export function feed(
   for (let at = 0; at < data.length; at += step) {
     term.write(data.subarray(at, at + step));
     term.update();
-    term.getViewport();
-    term.markClean();
+    viewportCells(term);
+    term.clearDirty();
   }
   return now() - start;
 }

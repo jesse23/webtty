@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { fontMetricsFrom, measureFont } from '../../terminal/render/font-metrics';
+import { measureFont } from '../../terminal/render/font-metrics';
 
 // The cell size from a measure of 'M': rounded up, with 2px of overflow padding.
 
-describe('fontMetricsFrom', () => {
+describe('measureFont', () => {
   test.each([
     [
       'whole bounds',
@@ -30,30 +30,19 @@ describe('fontMetricsFrom', () => {
       { width: 7, height: 14, baseline: 11 },
     ],
   ])('%s', (_name, m, fontSize, metrics) => {
-    const measure = {
-      width: m.width,
-      actualBoundingBoxAscent: m.ascent,
-      actualBoundingBoxDescent: m.descent,
-    };
-    expect(fontMetricsFrom(measure, fontSize)).toEqual(metrics);
-  });
-});
-
-describe('measureFont', () => {
-  test("sets the font and measures 'M'", () => {
     const measured: string[] = [];
     const ctx = {
       font: '',
       measureText(text: string) {
         measured.push(`${ctx.font}|${text}`);
         return {
-          width: 9,
-          actualBoundingBoxAscent: 11,
-          actualBoundingBoxDescent: 3,
+          width: m.width,
+          actualBoundingBoxAscent: m.ascent,
+          actualBoundingBoxDescent: m.descent,
         } as TextMetrics;
       },
     };
-    expect(measureFont(ctx, 15, 'monospace')).toEqual({ width: 9, height: 16, baseline: 12 });
-    expect(measured).toEqual(['15px monospace|M']);
+    expect(measureFont(ctx, fontSize, 'monospace')).toEqual(metrics);
+    expect(measured).toEqual([`${fontSize}px monospace|M`]);
   });
 });

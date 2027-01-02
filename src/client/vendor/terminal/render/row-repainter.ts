@@ -1,9 +1,11 @@
 // webtty (ADR 043, ADR 061), not from upstream.
 // The row repainter (object): repaints runs of canvas rows exactly as a full redraw leaves
 // them, through a small scratch canvas it owns, and moves the canvas content on a copied
-// scroll. It draws rows through a RowPainter, on the context it passes in.
+// scroll. It draws rows through the cell painter, on the context it passes in.
 
-import type { DrawCounter, PaintSettings, RowContent, RowPainter } from './renderable';
+import type { EngineRow } from '../../engine/cell-types';
+import type { CellPainter } from './cell-painter';
+import type { DrawCounter, PaintSettings } from './renderable';
 import { ROW_CUT, ROW_INVALID, ROW_JOINED, repaintRunEnd, wantedRowState } from './row-band';
 
 /**
@@ -16,8 +18,8 @@ export const REPAINT_CHUNK_ROWS = 8;
 /** The share of the view to repaint from which all of it is. */
 const WIDEN_SHARE = 0.75;
 
-/** Reads what canvas row `k` shows, for the frame being drawn. */
-export type RowAt = (k: number) => RowContent;
+/** Reads what canvas row `k` shows in the frame being drawn: null past the buffer's ends. */
+export type RowAt = (k: number) => EngineRow | null;
 
 /**
  * Repaints canvas rows and copies scrolled ones, on `canvas` through `ctx`; partial
@@ -29,7 +31,7 @@ export class RowRepainter {
     private readonly canvas: HTMLCanvasElement,
     private readonly ctx: CanvasRenderingContext2D,
     private readonly scratch: HTMLCanvasElement,
-    private readonly rows: RowPainter,
+    private readonly rows: Pick<CellPainter, 'paintRow'>,
     private readonly settings: PaintSettings,
     private readonly counter: DrawCounter
   ) {

@@ -1,156 +1,86 @@
 // Derived from coder/ghostty-web lib/renderer.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The cursor (objects): CursorBlink toggles its visibility on an injected interval, and
+// The cursor (objects): CursorBlink tells whether it is on, from an injected clock, and
 // CursorPainter draws its shape over its cell and tracks where the last frame drew it, so
 // a frame repaints the old cell and never blends a translucent cursor over itself (ADR 061).
 
-import type { Disposable } from '../lifecycle/disposable-store';
-import { type RowSource, screenGraphemes } from './frame-lines';
-import type {
-  CellTextPainter,
-  CursorStyle,
-  DrawCounter,
-  IntervalTimers,
-  PaintSettings,
-} from './renderable';
+import type { EngineRow, RenderStateCursor } from '../../engine/cell-types';
+import type { CellPainter } from './cell-painter';
+import type { DrawCounter, PaintSettings } from './renderable';
 import { invalidateRow } from './row-band';
 
 /** The blink half-period, as xterm.js uses. */
 export const CURSOR_BLINK_INTERVAL_MS = 530;
 
-/** The window's interval timer, read when the blink starts; cleared on the window that set it. */
-export const windowIntervals: IntervalTimers = {
-  setInterval: (run, ms) => window.setInterval(run, ms),
-  clearInterval: (id) => window.clearInterval(id),
-};
+/** Tells on each frame whether the cursor is on: always, or every other interval of a blink. */
+export class CursorBlink {
+  // When the cursor began to blink (undefined: it is steady)
+  private since?: number;
 
-/**
- * Whether the cursor shows while it blinks: toggled every CURSOR_BLINK_INTERVAL_MS while
- * enabled, always shown otherwise. The render loop draws the change on its next frame.
- */
-export class CursorBlink implements Disposable {
-  private shown = true;
-  private on = false;
-  private timer?: number;
+  constructor(private readonly now: () => number = () => performance.now()) {}
 
-  constructor(private readonly timers: IntervalTimers = windowIntervals) {}
-
-  /** Whether the blink is on now. */
-  get visible(): boolean {
-    return this.shown;
-  }
-
-  /** Whether the cursor blinks. */
-  get enabled(): boolean {
-    return this.on;
-  }
-
-  /** Starts or stops blinking; does nothing when it already is as asked. */
-  setEnabled(enabled: boolean): void {
-    if (enabled === this.on) return;
-    this.on = enabled;
-    if (enabled) {
-      this.timer = this.timers.setInterval(() => {
-        this.shown = !this.shown;
-      }, CURSOR_BLINK_INTERVAL_MS);
-    } else {
-      this.stop();
+  /** Whether a cursor that is `blinking`, or steady, is on now. */
+  isOn(blinking: boolean): boolean {
+    if (!blinking) {
+      this.since = undefined;
+      return true;
     }
-  }
-
-  /** Stops the timer and shows the cursor. */
-  dispose(): void {
-    this.stop();
-  }
-
-  private stop(): void {
-    if (this.timer !== undefined) {
-      this.timers.clearInterval(this.timer);
-      this.timer = undefined;
-    }
-    this.shown = true;
+    const now = this.now();
+    this.since ??= now;
+    return Math.floor((now - this.since) / CURSOR_BLINK_INTERVAL_MS) % 2 === 0;
   }
 }
 
-/** Draws the cursor shape and remembers where it drew it, in canvas rows. */
+/** Draws the engine's cursor and remembers the one it drew (webtty, ADR 049). */
 export class CursorPainter {
-  // Where the last frame drew the cursor: its canvas row (null: not drawn) and column (webtty)
-  private drawnRow: number | null = null;
-  private drawnCol = 0;
-  // Cursor style or blink changed since the last frame: repaint the cursor cell so
-  // the old shape does not stay under the new one (webtty)
-  private shapeChanged = false;
+  // The cursor the last frame drew (null: none), its row a screen row, which a scroll does
+  // not change
+  private drawn: RenderStateCursor | null = null;
 
   constructor(
-    private style: CursorStyle,
-    private readonly cells: CellTextPainter,
+    private readonly cells: Pick<CellPainter, 'paintCellText'>,
     private readonly settings: PaintSettings,
     private readonly counter: DrawCounter
   ) {}
 
-  /** Sets the shape; a change repaints the cursor cell on the next frame. */
-  setStyle(style: CursorStyle): void {
-    if (style !== this.style) this.shapeChanged = true;
-    this.style = style;
-  }
-
-  /** Repaints the cursor cell on the next frame (the blink was turned on or off). */
-  markShapeChanged(): void {
-    this.shapeChanged = true;
-  }
-
-  /** Follows the canvas content moved by `rows` rows on a copied scroll. */
-  shift(rows: number): void {
-    if (this.drawnRow !== null) this.drawnRow += rows;
-  }
-
   /**
-   * Invalidates the row the last frame's cursor is in unless the same cursor is drawn
-   * there again (`draws` at canvas row `row`, column `col`), and returns whether it is.
+   * Invalidates the row the last frame's cursor is in unless the same one is drawn there
+   * again, and returns whether it is. `next` is this frame's (null: not drawn), and `origin`
+   * the canvas row of screen row 0.
    */
-  invalidateDrawn(state: Uint8Array, draws: boolean, row: number, col: number): boolean {
-    let same = false;
-    if (this.drawnRow !== null) {
-      same = draws && this.drawnRow === row && col === this.drawnCol && !this.shapeChanged;
-      if (!same) invalidateRow(state, this.drawnRow);
-    }
-    this.shapeChanged = false;
+  moveTo(state: Uint8Array, origin: number, next: RenderStateCursor | null): boolean {
+    const last = this.drawn;
+    this.drawn = next;
+    if (!last) return false;
+    const same = next?.x === last.x && next.y === last.y && next.style === last.style;
+    if (!same) invalidateRow(state, origin + last.y);
     return same;
   }
 
-  /** Records where this frame drew the cursor: canvas row `row` (null: not drawn), column `col`. */
-  drawnAt(row: number | null, col: number): void {
-    this.drawnRow = row;
-    this.drawnCol = col;
-  }
-
   /**
-   * Render cursor at canvas row `y`, which shows screen row `screenRow`; the block cursor
-   * draws the cell's character again in the accent colour. (webtty: the screen row)
+   * Render `cursor` at canvas row `y`, which shows `row`; the block cursor draws the cell's
+   * character again in the accent colour.
    */
   paint(
     ctx: CanvasRenderingContext2D,
-    x: number,
+    cursor: RenderStateCursor,
     y: number,
-    screenRow: number,
-    rows: RowSource
+    row: EngineRow | null
   ): void {
     this.counter.draws++;
+    const { x, style } = cursor;
     const { metrics, theme } = this.settings;
     const cursorX = x * metrics.width;
     const cursorY = y * metrics.height;
     ctx.fillStyle = theme.cursor;
-    switch (this.style) {
+    switch (style) {
       case 'block': {
         ctx.fillRect(cursorX, cursorY, metrics.width, metrics.height);
-        const line = rows.getLine(screenRow);
-        if (line?.[x]) {
+        if (row) {
           ctx.save();
           ctx.beginPath();
           ctx.rect(cursorX, cursorY, metrics.width, metrics.height);
           ctx.clip();
-          // The grapheme of the screen row, not of the canvas row (webtty, ADR 043)
-          const grapheme = screenGraphemes(rows.buffer, screenRow);
-          this.cells.paintCellText(ctx, line[x], x, y, theme.cursorAccent, grapheme);
+          this.cells.paintCellText(ctx, row, row.cells[x], x, y, theme.cursorAccent);
           ctx.restore();
         }
         break;

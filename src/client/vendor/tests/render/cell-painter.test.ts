@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { CellFlags, type EngineCell, KITTY_PLACEHOLDER } from '../../engine/cell-types';
+import {
+  CellFlags,
+  type EngineCell,
+  type EngineRow,
+  KITTY_PLACEHOLDER,
+} from '../../engine/cell-types';
 import {
   CellPainter,
   cellBackground,
@@ -10,6 +15,7 @@ import {
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
 import type { FrameDecorations, PaintSettings } from '../../terminal/render/renderable';
 import { CanvasRenderer } from '../../terminal/renderer';
+import { screenCells } from '../support/engine-rows';
 import { recordingCanvas } from '../support/raster-canvas';
 import { recordingContext } from '../support/recording-context';
 import {
@@ -17,6 +23,7 @@ import {
   ROWS,
   rasterRenderer,
   selectionOf,
+  windowAt,
   writtenTerminal,
 } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';
@@ -40,6 +47,12 @@ function cell(flags = 0, overrides: Partial<EngineCell> = {}): EngineCell {
     ...overrides,
   };
 }
+
+/** A row of `cells`. */
+const row = (cells: EngineCell[]): EngineRow => ({
+  cells,
+  grapheme: (col) => String.fromCodePoint(cells[col].codepoint || 32),
+});
 
 describe('cell colours', () => {
   test('rgbToCSS writes the canvas colour', () => {
@@ -98,21 +111,23 @@ describe('CellPainter', () => {
   };
 
   function painter(frame: Partial<FrameDecorations> = {}) {
-    const counter = { draws: 0 };
     const decorations = { selection: null, searchSpans: [], link: null, ...frame };
     const { ctx, calls } = recordingContext();
-    return { p: new CellPainter(settings, decorations, counter), ctx, calls, counter };
+    const p = new CellPainter(settings, decorations);
+    /** Paints the text of a cell in column `x` of row 0. */
+    const text = (c: EngineCell, x: number, color?: string) =>
+      p.paintCellText(ctx, row(Array(x + 1).fill(c)), c, x, 0, color);
+    return { p, ctx, calls, text };
   }
 
   test('a row without a line is cleared to the background', () => {
     const t = painter();
-    t.p.paintRow(t.ctx, 2, 3, { line: null });
+    t.p.paintRow(t.ctx, 2, 3, null);
     expect(t.calls).toEqual([
       'clearRect(0,30,24,15)',
       `fillStyle=${theme.background}`,
       'fillRect(0,30,24,15)',
     ]);
-    expect(t.counter.draws).toBe(1);
   });
 
   test.each([
@@ -126,9 +141,9 @@ describe('CellPainter', () => {
     const { ctx, calls } = recordingContext();
     const decorations = { selection: null, searchSpans: [], link: null };
     const themed = { ...settings, theme: { ...theme, background } };
-    const p = new CellPainter(themed, decorations, { draws: 0 });
+    const p = new CellPainter(themed, decorations);
     const line = [cell(), cell(0, { bg_r: 90 }), cell()];
-    p.paintRow(ctx, 0, 3, { line, grapheme: () => '?' });
+    p.paintRow(ctx, 0, 3, row(line));
     expect(calls.filter((c) => c.startsWith('fillRect'))).toEqual(expected);
   });
 
@@ -136,10 +151,10 @@ describe('CellPainter', () => {
     const { ctx, calls } = recordingContext();
     const decorations = { selection: null, searchSpans: [], link: null };
     const themed = { ...settings, theme: { ...theme, background: '#00005a' } };
-    const p = new CellPainter(themed, decorations, { draws: 0 });
-    p.paintRow(ctx, 0, 1, { line: [cell()], grapheme: () => '?' });
+    const p = new CellPainter(themed, decorations);
+    p.paintRow(ctx, 0, 1, row([cell()]));
     themed.theme = { ...theme, background: '#ffffff' };
-    p.paintRow(ctx, 0, 1, { line: [cell()], grapheme: () => '?' });
+    p.paintRow(ctx, 0, 1, row([cell()]));
     expect(calls.filter((c) => c.startsWith('fillRect'))).toEqual([
       'fillRect(0,0,8,15)',
       'fillRect(0,0,8,15)',
@@ -151,7 +166,7 @@ describe('CellPainter', () => {
     const t = painter();
     const wide = cell(0, { codepoint: 0x4e2d, width: 2 });
     const spacer = cell(0, { codepoint: 0, width: 0 });
-    t.p.paintRow(t.ctx, 0, 3, { line: [wide, spacer, cell()], grapheme: () => '?' });
+    t.p.paintRow(t.ctx, 0, 3, row([wide, spacer, cell()]));
     const kinds = t.calls.filter((c) => /^(fillRect|fillText)/.test(c));
     expect(kinds).toEqual([
       'fillRect(0,0,24,15)',
@@ -160,20 +175,12 @@ describe('CellPainter', () => {
       'fillText(中,0,11)',
       'fillText(A,16,11)',
     ]);
-    // The row and the line: two draws
-    expect(t.counter.draws).toBe(2);
-  });
-
-  test('a row with no grapheme lookup draws its clusters as spaces', () => {
-    const t = painter();
-    t.p.paintRow(t.ctx, 0, 1, { line: [cell(0, { grapheme_len: 1 })] });
-    expect(t.calls).toContain('fillText( ,0,11)');
   });
 
   test('text styles: bold italic font, faint alpha, underline, strike, invisible', () => {
     const t = painter();
     const flags = CellFlags.BOLD | CellFlags.ITALIC | CellFlags.FAINT;
-    t.p.paintCellText(t.ctx, cell(flags), 0, 0, undefined, () => '');
+    t.text(cell(flags), 0);
     expect(t.calls).toEqual([
       'font=italic bold 15px mono',
       'fillStyle=rgb(200, 0, 0)',
@@ -182,14 +189,7 @@ describe('CellPainter', () => {
       'globalAlpha=1',
     ]);
     t.calls.length = 0;
-    t.p.paintCellText(
-      t.ctx,
-      cell(CellFlags.UNDERLINE | CellFlags.STRIKETHROUGH),
-      1,
-      0,
-      '#abc',
-      () => '',
-    );
+    t.text(cell(CellFlags.UNDERLINE | CellFlags.STRIKETHROUGH), 1, '#abc');
     expect(t.calls.filter((c) => c.startsWith('strokeStyle') || c.startsWith('moveTo'))).toEqual([
       'strokeStyle=#abc',
       'moveTo(8,13)',
@@ -197,15 +197,15 @@ describe('CellPainter', () => {
       'moveTo(8,7.5)',
     ]);
     t.calls.length = 0;
-    t.p.paintCellText(t.ctx, cell(CellFlags.INVISIBLE), 0, 0, undefined, () => '');
+    t.text(cell(CellFlags.INVISIBLE), 0);
     expect(t.calls).toEqual([]);
   });
 
   test('the hovered link is underlined in the link colour', () => {
     const link = { startCol: 0, startRow: 0, endCol: 1, endRow: 0 };
     const t = painter({ link });
-    t.p.paintCellText(t.ctx, cell(), 1, 0, undefined, () => '');
-    t.p.paintCellText(t.ctx, cell(), 2, 0, undefined, () => '');
+    t.text(cell(), 1);
+    t.text(cell(), 2);
     expect(t.calls.filter((c) => c.startsWith('strokeStyle'))).toEqual([
       `strokeStyle=${LINK_UNDERLINE_COLOR}`,
     ]);
@@ -215,15 +215,23 @@ describe('CellPainter', () => {
     const link = { startCol: 2, startRow: 0, endCol: 2, endRow: 0 };
     const t = painter({ link });
     const space = (flags = 0) => cell(flags, { codepoint: 32 });
-    t.p.paintRow(t.ctx, 0, 4, {
-      line: [space(), cell(0, { codepoint: 0 }), space(), space(CellFlags.UNDERLINE)],
-      grapheme: () => '?',
-    });
+    const line = [space(), cell(0, { codepoint: 0 }), space(), space(CellFlags.UNDERLINE)];
+    t.p.paintRow(t.ctx, 0, 4, row(line));
     expect(t.calls.filter((c) => c.startsWith('fillText'))).toEqual([]);
     expect(t.calls.filter((c) => c.startsWith('moveTo'))).toEqual([
       'moveTo(16,13)',
       'moveTo(24,13)',
     ]);
+  });
+
+  test('a space with an accent is drawn', () => {
+    const t = painter();
+    const line = {
+      ...row([cell(0, { codepoint: 32, grapheme_len: 1 })]),
+      grapheme: () => ' \u0301',
+    };
+    t.p.paintRow(t.ctx, 0, 1, line);
+    expect(t.calls.filter((c) => c.startsWith('fillText'))).toEqual(['fillText( \u0301,0,11)']);
   });
 
   test('a kitty placeholder draws its background only, never a glyph or a line', () => {
@@ -233,7 +241,7 @@ describe('CellPainter', () => {
       cell(flags, { codepoint: KITTY_PLACEHOLDER }),
       cell(0, { codepoint: KITTY_PLACEHOLDER, grapheme_len: 2 }),
     ];
-    t.p.paintRow(t.ctx, 0, 2, { line, grapheme: () => '?' });
+    t.p.paintRow(t.ctx, 0, 2, row(line));
     expect(t.calls.filter((c) => /^(fillRect|fillText|stroke|moveTo)/.test(c))).toEqual([
       'fillRect(0,0,16,15)',
       'fillRect(0,0,8,15)',
@@ -244,7 +252,7 @@ describe('CellPainter', () => {
   test('a run of cells in one style sets the font and colour once, and a lone cell each time', () => {
     const t = painter();
     const bold = cell(CellFlags.BOLD);
-    t.p.paintRow(t.ctx, 0, 5, { line: [cell(), cell(), bold, bold, cell()], grapheme: () => '?' });
+    t.p.paintRow(t.ctx, 0, 5, row([cell(), cell(), bold, bold, cell()]));
     const text = t.calls.slice(t.calls.indexOf('fillText(A,0,11)') - 2);
     expect(text.filter((c) => !c.startsWith('fillText'))).toEqual([
       'font=15px mono',
@@ -254,8 +262,8 @@ describe('CellPainter', () => {
     ]);
     // Outside a line, as for the cursor's cell, nothing is assumed of the context
     t.calls.length = 0;
-    t.p.paintCellText(t.ctx, cell(), 0, 0, undefined, () => '');
-    t.p.paintCellText(t.ctx, cell(), 1, 0, undefined, () => '');
+    t.text(cell(), 0);
+    t.text(cell(), 1);
     expect(t.calls.filter((c) => c.startsWith('font='))).toHaveLength(2);
   });
 });
@@ -271,14 +279,10 @@ describe('cells drawn through the renderer', () => {
     for (let i = 0; i < 20; i++) term.write(`${'x'.repeat(i % 7)}é ${i}\r\n`);
     term.write('$ abcdefghijklmnop');
     const sb = term.getScrollbackLength();
-    const provider = {
-      getScrollbackLine: (o: number) => term.getScrollbackLine(o),
-      getScrollbackLength: () => sb,
-      getScrollbackGraphemeString: (o: number, c: number) => term.getScrollbackGraphemeString(o, c),
-    };
-    const renderer = new CanvasRenderer(canvas, { devicePixelRatio: 1, overscan: 1 }, { document });
+    const deps = { document, window: windowAt(1) };
+    const renderer = new CanvasRenderer(canvas, { overscan: 1 }, deps);
     renderer.resize(30, 6);
-    renderer.render(term, true, 3, provider);
+    renderer.render(term, true, 3);
     // Below the overscan row, canvas rows 1-3 show the last three scrollback lines
     // (line i is the i-th written); rows 4-6 the top of the screen.
     // Blank cells draw no text, so a row's text is its glyphs run together.
@@ -296,12 +300,12 @@ describe('cells drawn through the renderer', () => {
     // Two links, on rows 1 and 4: the engine gives every link cell the same hyperlink_id
     term.write('a\r\n\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\nb\r\nc\r\n');
     term.write('\x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\');
-    expect(term.getLine(1)?.[0].hyperlink_id).toBe(term.getLine(4)?.[0].hyperlink_id);
+    expect(screenCells(term, 1)?.[0].hyperlink_id).toBe(screenCells(term, 4)?.[0].hyperlink_id);
     const live = rasterRenderer(1, { overscan: 2 });
-    live.r.render(term, true, 0, undefined, 0);
+    live.r.render(term, true, 0, 0);
     live.drawn.length = 0;
     live.r.setHoveredLinkRange({ startX: 0, startY: 4, endX: 5, endY: 4 });
-    live.r.render(term, false, 0, undefined, 0);
+    live.r.render(term, false, 0, 0);
     // The hovered row, the row above it, which may hold its overflow, and the row below,
     // which overflows into it (overscan rows first)
     expect([...new Set(live.drawn)].sort()).toEqual([3, 4, 5].map((y) => y + 2));
@@ -316,8 +320,8 @@ describe('cells drawn through the renderer', () => {
   });
 
   test(`selection, link underline and cursor follow a scroll`, async () => {
-    const { term, provider } = await writtenTerminal();
-    const sb = provider.getScrollbackLength();
+    const term = await writtenTerminal();
+    const sb = term.getScrollbackLength();
     let view = 0;
     // A selection anchored to buffer lines, as SelectionManager keeps it, reaching past
     // the viewport.
@@ -335,7 +339,7 @@ describe('cells drawn through the renderer', () => {
       const live = rasterRenderer(2, options);
       live.r.setSelectionManager(manager);
       live.r.setHoveredLinkRange(range);
-      live.r.render(term, true, 0, provider, 1);
+      live.r.render(term, true, 0, 1);
       selection = first;
       for (const [y, offset, changed] of [
         [1, 0],
@@ -360,12 +364,12 @@ describe('cells drawn through the renderer', () => {
         if (changed) selection = changed;
         view = y;
         live.r.setScrollOffset(offset);
-        live.r.render(term, false, view, provider, 1);
+        live.r.render(term, false, view, 1);
         const full = rasterRenderer(2, options);
         full.r.setSelectionManager(manager);
         full.r.setHoveredLinkRange(range);
         full.r.setScrollOffset(offset);
-        full.r.render(term, true, view, provider, 1);
+        full.r.render(term, true, view, 1);
         expect(live.shown()).toEqual(full.shown());
       }
     }
@@ -373,10 +377,7 @@ describe('cells drawn through the renderer', () => {
   });
 
   test(`search highlights follow scrolls, output and selection changes (ADR 055)`, async () => {
-    const { term, provider } = await writtenTerminal();
-    const live = {
-      provider: { ...provider, getScrollbackLength: () => term.getScrollbackLength() },
-    };
+    const term = await writtenTerminal();
     term.setSearch('g');
     while (term.searchStep(50)) {}
     const read = () => ({ matches: term.searchMatches(), selected: term.searchSelectedMatch() });
@@ -385,7 +386,7 @@ describe('cells drawn through the renderer', () => {
     for (const overscan of [1, 4]) {
       const r = rasterRenderer(2, { overscan });
       r.r.setSearchHighlights(highlights);
-      r.r.render(term, true, 0, live.provider, 0);
+      r.r.render(term, true, 0, 0);
       const steps: [number, number, (() => void)?][] = [
         [0, 0],
         [3, 0, () => term.searchSelect('next')],
@@ -406,11 +407,11 @@ describe('cells drawn through the renderer', () => {
           r.r.setSearchHighlights(highlights.matches.length ? highlights : null);
         }
         r.r.setScrollOffset(offset);
-        r.r.render(term, false, view, live.provider, 0);
+        r.r.render(term, false, view, 0);
         const full = rasterRenderer(2, { overscan });
         full.r.setSearchHighlights(highlights.matches.length ? highlights : null);
         full.r.setScrollOffset(offset);
-        full.r.render(term, true, view, live.provider, 0);
+        full.r.render(term, true, view, 0);
         expect(r.shown()).toEqual(full.shown());
       }
       term.setSearch('g');
@@ -423,7 +424,7 @@ describe('cells drawn through the renderer', () => {
     });
     term.searchSelect('next');
     r.r.setSearchHighlights(read());
-    r.r.render(term, true, 0, live.provider, 0);
+    r.r.render(term, true, 0, 0);
     const glyphs = (color: string) => r.shown().filter((v) => v.startsWith(`${color} `));
     expect(glyphs('#111111').length).toBeGreaterThan(0);
     expect(glyphs('#222222').length).toBeGreaterThan(0);

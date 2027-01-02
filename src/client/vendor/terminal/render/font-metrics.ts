@@ -9,17 +9,19 @@ export interface FontMetrics {
   baseline: number; // Distance from top to text baseline
 }
 
-/** What `measureText` reports that the cell size is built from. */
-export type TextMeasure = Pick<
-  TextMetrics,
-  'width' | 'actualBoundingBoxAscent' | 'actualBoundingBoxDescent'
->;
-
 /**
- * The cell for a font of `fontSize` pixels from the measure of 'M' (typically the widest
- * character). A context that reports no bounding box gets 80% ascent and 20% descent.
+ * Measures the cell of `fontSize`px `fontFamily` on `ctx` (use an offscreen canvas's), from
+ * 'M' (typically the widest character). A context that reports no bounding box gets 80%
+ * ascent and 20% descent.
  */
-export function fontMetricsFrom(measure: TextMeasure, fontSize: number): FontMetrics {
+export function measureFont(
+  ctx: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
+  fontSize: number,
+  fontFamily: string
+): FontMetrics {
+  // Set font (use actual pixel size for accurate measurement)
+  ctx.font = `${fontSize}px ${fontFamily}`;
+  const measure = ctx.measureText('M');
   const width = Math.ceil(measure.width);
 
   // Measure height using ascent + descent with padding for glyph overflow
@@ -32,15 +34,4 @@ export function fontMetricsFrom(measure: TextMeasure, fontSize: number): FontMet
   const baseline = Math.ceil(ascent) + 1; // Offset baseline by half the padding
 
   return { width, height, baseline };
-}
-
-/** Measures the cell of `fontSize`px `fontFamily` on `ctx` (use an offscreen canvas's). */
-export function measureFont(
-  ctx: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
-  fontSize: number,
-  fontFamily: string
-): FontMetrics {
-  // Set font (use actual pixel size for accurate measurement)
-  ctx.font = `${fontSize}px ${fontFamily}`;
-  return fontMetricsFrom(ctx.measureText('M'), fontSize);
 }

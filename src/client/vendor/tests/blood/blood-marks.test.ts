@@ -44,9 +44,7 @@ describe('a clear of the screen', () => {
     const { blood, ghostty } = await askBoth((term) => {
       term.write(output);
       const rows = Array.from({ length: term.getScrollbackLength() }, (_, row) =>
-        Array.from({ length: term.cols }, (_, x) => term.getScrollbackGraphemeString(row, x)).join(
-          '',
-        ),
+        Array.from({ length: term.cols }, (_, x) => term.rowAt(row)?.grapheme(x)).join(''),
       );
       const { x, y } = term.getCursor();
       return { rows, x, y, prompt: term.cursorAtPrompt() };
@@ -74,9 +72,7 @@ describe('a jump to a prompt lands on the same text as in Ghostty', () => {
         const top = term.getScrollbackLength();
         return [-1, -2, -3, -4].map((delta) => {
           const row = term.promptJumpRow(top, delta);
-          return Array.from({ length: term.cols }, (_, x) =>
-            term.getScrollbackGraphemeString(row, x),
-          ).join('');
+          return Array.from({ length: term.cols }, (_, x) => term.rowAt(row)?.grapheme(x)).join('');
         });
       },
       { rows: 8 },

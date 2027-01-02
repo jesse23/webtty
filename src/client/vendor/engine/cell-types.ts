@@ -38,6 +38,13 @@ export interface EngineCell {
   grapheme_len: number; // u8 (number of extra codepoints beyond first)
 }
 
+/** A row of the engine. It is read where it is: the next write may change it. */
+export interface EngineRow {
+  readonly cells: EngineCell[];
+  /** The whole text of a cell, which may be more than one codepoint; a space when empty. */
+  grapheme(col: number): string;
+}
+
 /**
  * U+10EEEE, the private-use character kitty graphics shows images through (webtty, ADR 075).
  * It has no glyph: the renderer draws only its background.

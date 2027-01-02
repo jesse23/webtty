@@ -5,13 +5,12 @@
 
 import {
   DirtyState,
-  type EngineCell,
   KITTY_PLACEHOLDER,
   type PlaceholderCell,
   type RenderStateCursor,
 } from '../engine/cell-types';
 import type { ColorOverrides } from '../engine/engine-types';
-import { blankCell, blankCells, type RowRef, setRgb } from '../engine/row-ref';
+import { RowRef, setRgb } from '../engine/row-ref';
 import { BloodBuffer, type BloodContext, NONE } from './blood-context';
 
 /** The words before the dirty flags in what `vtw_info` writes, and their places. */
@@ -47,8 +46,7 @@ export class BloodScreen {
   private readonly info = new Uint32Array(INFO_WORDS);
   private infoGen = 0;
 
-  private readonly view: EngineCell[] = [];
-  private viewRows: Pick<RowRef, 'graphemes' | 'placeholders'>[] = [];
+  private view: RowRef[] = [];
   private decodeAll = true;
   private readonly dirtyRows = new Set<number>();
   private dirty: DirtyState = DirtyState.NONE;
@@ -68,10 +66,7 @@ export class BloodScreen {
   /** Makes room for the context's size; every row is read again. */
   resized(): void {
     const { cols, rows } = this.ctx;
-    const total = cols * rows;
-    while (this.view.length < total) this.view.push(blankCell());
-    this.view.length = total;
-    this.viewRows = Array.from({ length: rows }, () => ({ graphemes: null, placeholders: null }));
+    this.view = Array.from({ length: rows }, () => new RowRef(cols));
     this.infoBuf.resize(INFO_WORDS * 4 + rows);
     this.rowBuf.resize(cols * CELL_BYTES);
     this.dirtyRows.clear();
@@ -135,28 +130,27 @@ export class BloodScreen {
     return this.update() === DirtyState.FULL || this.dirtyRows.has(y);
   }
 
-  markClean(): void {
+  clearDirty(): void {
     this.dirtyRows.clear();
     this.dirty = DirtyState.NONE;
   }
 
-  getViewport(): EngineCell[] {
-    this.refresh();
-    return this.view;
-  }
-
-  /** A screen row; one of the scrollback is decoded on its first read after a change. */
-  rowAt(row: number): RowRef {
+  /**
+   * A screen row, null outside the scrollback and the screen; one of the scrollback is
+   * decoded on its first read after a change.
+   */
+  rowAt(row: number): RowRef | null {
     const y = row - this.scrollback;
-    if (y >= 0) return { cells: this.view, base: y * this.ctx.cols, ...this.viewRows[y] };
+    if (y >= 0) return this.view[y] ?? null;
+    if (row < 0) return null;
     if (this.historyGen !== this.ctx.generation || this.history.size > HISTORY_ROWS) {
       this.history.clear();
       this.historyGen = this.ctx.generation;
     }
     let ref = this.history.get(row);
     if (!ref) {
-      const cells = blankCells(this.ctx.cols);
-      ref = { cells, base: 0, ...this.decode(row, cells, 0) };
+      ref = new RowRef(this.ctx.cols);
+      this.decode(row, ref);
       this.history.set(row, ref);
     }
     return ref;
@@ -188,7 +182,7 @@ export class BloodScreen {
     const flags = this.infoBuf.bytes().slice(INFO_WORDS * 4);
     for (let y = 0; y < ctx.rows; y++) {
       if (!all && !flags[y]) continue;
-      this.viewRows[y] = this.decode(info[INFO.scrollback] + y, this.view, y * ctx.cols);
+      this.decode(info[INFO.scrollback] + y, this.view[y]);
       this.dirtyRows.add(y);
     }
     this.dirty = Math.max(this.dirty, all ? DirtyState.FULL : info[INFO.dirty]);
@@ -215,20 +209,17 @@ export class BloodScreen {
     }
   }
 
-  /** Reads a screen row into `out` from `base`. */
-  private decode(
-    row: number,
-    out: EngineCell[],
-    base: number,
-  ): Pick<RowRef, 'graphemes' | 'placeholders'> {
+  /** Reads a screen row into `ref`. */
+  private decode(row: number, ref: RowRef): void {
     const { ctx, info, rowBuf } = this;
     const fg0 = info[INFO.foreground];
     const bg0 = info[INFO.background];
     const holds = ctx.call('vtw_row', row, fg0, bg0, rowBuf.ptr, rowBuf.size);
-    if (holds === NONE) return { graphemes: null, placeholders: null };
+    ref.graphemes = ref.placeholders = null;
+    if (holds === NONE) return;
     const words = rowBuf.words();
     for (let x = 0, i = 0; x < ctx.cols; x++, i += 4) {
-      const cell = out[base + x];
+      const cell = ref.cells[x];
       const style = words[i + 3];
       cell.codepoint = words[i] & 0xffffff;
       cell.grapheme_len = words[i] >>> 24;
@@ -237,22 +228,21 @@ export class BloodScreen {
       cell.width = (style >>> 8) & 0xff;
       cell.hyperlink_id = style >>> 16;
     }
-    const graphemes = holds & ROW_GRAPHEMES ? this.readGraphemes(row, out, base) : null;
-    const placeholders = holds & ROW_PLACEHOLDERS ? this.readPlaceholders(row, graphemes) : null;
-    return { graphemes, placeholders };
+    if (holds & ROW_GRAPHEMES) ref.graphemes = this.readGraphemes(row, ref);
+    if (holds & ROW_PLACEHOLDERS) ref.placeholders = this.readPlaceholders(row, ref);
   }
 
-  private readGraphemes(row: number, cells: EngineCell[], base: number): RowRef['graphemes'] {
+  private readGraphemes(row: number, { cells }: RowRef): RowRef['graphemes'] {
     const { ctx } = this;
     const graphemes = new Map<number, string>();
     const texts = ctx.takeText(ctx.call('vtw_graphemes', row)).split('\0');
     for (let x = 0, i = 0; x < ctx.cols; x++) {
-      if (cells[base + x].grapheme_len > 0) graphemes.set(x, texts[i++]);
+      if (cells[x].grapheme_len > 0) graphemes.set(x, texts[i++]);
     }
     return graphemes;
   }
 
-  private readPlaceholders(row: number, graphemes: RowRef['graphemes']): PlaceholderCell[] {
+  private readPlaceholders(row: number, { graphemes }: RowRef): PlaceholderCell[] {
     const words = this.ctx.takeWords(this.ctx.call('vtw_placeholders', row));
     const cells: PlaceholderCell[] = [];
     for (let i = 0; i < words.length; i += 3) {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import type { CellPainter } from '../../terminal/render/cell-painter';
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
-import type { PaintSettings, RowContent, RowPainter } from '../../terminal/render/renderable';
+import type { PaintSettings } from '../../terminal/render/renderable';
 import { ROW_CUT, ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
 import { REPAINT_CHUNK_ROWS, RowRepainter } from '../../terminal/render/row-repainter';
 import { recordingContext } from '../support/recording-context';
@@ -10,7 +11,6 @@ import {
   previousFrame,
   ROWS,
   rasterRenderer,
-  scrollbackOf,
   selectionOf,
   splitPosition,
   writtenTerminal,
@@ -39,12 +39,12 @@ function repainter(dpr = 2) {
     getContext: () => scratchContext.ctx,
   } as unknown as HTMLCanvasElement;
   const painted: string[] = [];
-  const rows: RowPainter = {
+  const rows: Pick<CellPainter, 'paintRow'> = {
     paintRow: (ctx, k) => painted.push(`${ctx === own.ctx ? 'canvas' : 'scratch'} ${k}`),
   };
   const counter = { draws: 0 };
   const r = new RowRepainter(canvas, own.ctx, scratch, rows, settingsAt(dpr), counter);
-  const rowAt = (): RowContent => ({ line: null });
+  const rowAt = () => null;
   return { r, own, scratchContext, scratch, painted, counter, rowAt };
 }
 
@@ -159,8 +159,8 @@ describe('RowRepainter', () => {
 
 describe('partial repaints equal a full redraw (ADR 043)', () => {
   test(`the rows in view equal the previous renderer at every position`, async () => {
-    const t = await writtenTerminal();
-    const sb = t.provider.getScrollbackLength();
+    const term = await writtenTerminal();
+    const sb = term.getScrollbackLength();
     for (const [dpr, overscan] of [
       [1, 3],
       [2, 1],
@@ -169,7 +169,7 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
     ] as const) {
       const live = rasterRenderer(dpr, { overscan });
       const h = live.r.getMetrics().height;
-      live.r.render(t.term, true, 0, t.provider, 0);
+      live.r.render(term, true, 0, 0);
       // Trackpad steps up and down, a jump past the overscan, line steps, the top
       const positions = [
         ...Array.from({ length: 24 }, (_, i) => i * 0.35),
@@ -182,23 +182,22 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
       for (const p of positions) {
         const { line, offset } = splitPosition(p, h, dpr);
         live.r.setScrollOffset(offset);
-        live.r.render(t.term, false, line, t.provider, 0);
+        live.r.render(term, false, line, 0);
         expect(live.r.scrollOffset).toBe(offset);
-        expect(live.shown()).toEqual(previousFrame(t, line, offset, dpr));
+        expect(live.shown()).toEqual(previousFrame(term, line, offset, dpr));
         // The bottom strip's line is the last row's own, at any fraction: not the
         // glyphs the part in view ends on, offset above it.
         const area = live.r.visibleArea;
         expect(area.lastLine).toBe(area.y + area.height - 1 + offset * dpr);
-        const whole = previousFrame(t, line, 0, dpr);
+        const whole = previousFrame(term, line, 0, dpr);
         expect(live.lastLine()).toEqual(whole.slice(whole.length - COLS * 8 * dpr));
       }
     }
-    t.term.free();
+    term.free();
   });
 
   test(`random scrolls, output, selection, hover and scrollbar equal a full redraw`, async () => {
-    const { term } = await writtenTerminal();
-    const provider = scrollbackOf(term);
+    const term = await writtenTerminal();
     // A fixed pseudo-random sequence
     let seed = 7;
     const random = () => {
@@ -251,12 +250,12 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
         view = line;
         live.r.setHoveredLinkRange(range);
         live.r.setScrollOffset(offset);
-        live.r.render(term, false, view, provider, opacity);
+        live.r.render(term, false, view, opacity);
         const full = rasterRenderer(2, options);
         full.r.setSelectionManager(manager);
         full.r.setHoveredLinkRange(range);
         full.r.setScrollOffset(offset);
-        full.r.render(term, true, view, provider, opacity);
+        full.r.render(term, true, view, opacity);
         expect(live.shown()).toEqual(full.shown());
       }
     }
@@ -267,7 +266,6 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
     const tall = 3 * REPAINT_CHUNK_ROWS + 5;
     const engine = await loadEngine();
     const term = engine.createTerminal(COLS, tall, { scrollbackLines: 10000 });
-    const provider = scrollbackOf(term);
     // Every line overflows into the rows above and below, so each chunk's edges matter
     const lines = (from: number, count: number) =>
       Array.from({ length: count }, (_, i) => `\x1b[4${(from + i) % 8}m${from + i} é g\x1b[0m`);
@@ -275,7 +273,7 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
     for (const overscan of [1, 4]) {
       const live = rasterRenderer(2, { overscan }, tall);
       const rowHeight = live.r.getMetrics().height * 2;
-      live.r.render(term, true, 0, provider, 1);
+      live.r.render(term, true, 0, 1);
       // New output moves every row, a clear blanks them, and scrolls copy and draw rows
       for (const [output, y] of [
         [`\r\n${lines(100, 3).join('\r\n')}`, 0],
@@ -286,9 +284,9 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
         [lines(200, tall - 1).join('\r\n'), 0],
       ] as const) {
         term.write(output);
-        live.r.render(term, false, y, provider, 1);
+        live.r.render(term, false, y, 1);
         const full = rasterRenderer(2, { overscan }, tall);
-        full.r.render(term, true, y, provider, 1);
+        full.r.render(term, true, y, 1);
         expect(live.shown()).toEqual(full.shown());
         expect(live.scratch.height).toBeLessThanOrEqual((REPAINT_CHUNK_ROWS + 1) * rowHeight);
       }
@@ -297,10 +295,9 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
   });
 
   test(`rows out of view follow output at the bottom`, async () => {
-    const { term } = await writtenTerminal();
-    const provider = scrollbackOf(term);
+    const term = await writtenTerminal();
     const live = rasterRenderer(2, { overscan: 4 });
-    live.r.render(term, true, 0, provider, 0);
+    live.r.render(term, true, 0, 0);
     // Draw the rows above the viewport, return, and let output (a new line, then a line
     // changed in place) move the lines they show
     for (const output of [
@@ -308,17 +305,17 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
       '\rsame line g\x1b[K',
       '\r\n\x1b[41m中中\x1b[0m',
     ]) {
-      for (const y of [3, 2, 1, 0]) live.r.render(term, false, y, provider, 0);
+      for (const y of [3, 2, 1, 0]) live.r.render(term, false, y, 0);
       term.write(output);
-      live.r.render(term, false, 0, provider, 0);
+      live.r.render(term, false, 0, 0);
       for (const [y, offset] of [
         [0, 7.5],
         [2, 0],
         [3, 0.5],
       ]) {
         live.r.setScrollOffset(offset);
-        live.r.render(term, false, y, provider, 0);
-        expect(live.shown()).toEqual(previousFrame({ term, provider }, y, offset, 2));
+        live.r.render(term, false, y, 0);
+        expect(live.shown()).toEqual(previousFrame(term, y, offset, 2));
       }
       live.r.setScrollOffset(0);
     }
@@ -326,14 +323,14 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
   });
 
   test(`a scroll draws only the rows that came into view and the edges`, async () => {
-    const t = await writtenTerminal();
+    const term = await writtenTerminal();
     const live = rasterRenderer(2, { overscan: 6 });
     const h = live.r.getMetrics().height;
-    live.r.render(t.term, true, 0, t.provider, 1);
+    live.r.render(term, true, 0, 1);
     let view = 0;
     for (const y of [1, 2, 5, 4, 0, 3, 10, 9, 17, 16, 0, 1]) {
       const before = live.drawn.length;
-      live.r.render(t.term, false, y, t.provider, 1);
+      live.r.render(term, false, y, 1);
       // The rows that came into view and the one their glyphs overflow into, the new
       // last row, and the row the old cursor moved to with the row below it.
       expect(live.drawn.length - before).toBeLessThanOrEqual(Math.abs(y - view) + 4);
@@ -344,14 +341,14 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
     for (let p = 1; p <= 4; p += 0.25) {
       const { line, offset } = splitPosition(p, h, 2);
       live.r.setScrollOffset(offset);
-      live.r.render(t.term, false, line, t.provider, 1);
+      live.r.render(term, false, line, 1);
     }
     const copies = live.copies();
     const before = live.drawn.length;
     for (let p = 4; p >= 1; p -= 0.25) {
       const { line, offset } = splitPosition(p, h, 2);
       live.r.setScrollOffset(offset);
-      live.r.render(t.term, false, line, t.provider, 1);
+      live.r.render(term, false, line, 1);
     }
     expect(live.copies()).toBe(copies);
     expect(live.drawn.length - before).toBeLessThanOrEqual(3 * 4 + 2);
@@ -359,35 +356,35 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
     const still = live.drawn.length;
     for (const offset of [0.5, 3, 7.5, 3]) {
       live.r.setScrollOffset(offset);
-      live.r.render(t.term, false, 1, t.provider, 1);
+      live.r.render(term, false, 1, 1);
     }
     expect(live.drawn.length).toBe(still);
-    t.term.free();
+    term.free();
   });
 
   test(`a scroll past the overscan copies the rows still in view`, async () => {
-    const t = await writtenTerminal();
+    const term = await writtenTerminal();
     const live = rasterRenderer(2, { overscan: 2 });
-    live.r.render(t.term, true, 0, t.provider, 0);
-    live.r.render(t.term, false, 3, t.provider, 0);
+    live.r.render(term, true, 0, 0);
+    live.r.render(term, false, 3, 0);
     expect(live.copies()).toBe(1);
-    expect(live.shown()).toEqual(previousFrame(t, 3, 0, 2));
-    t.term.free();
+    expect(live.shown()).toEqual(previousFrame(term, 3, 0, 2));
+    term.free();
   });
 
   test(`a scrolled frame with nothing changed draws no row`, async () => {
-    const { term, provider } = await writtenTerminal();
+    const term = await writtenTerminal();
     const live = rasterRenderer(2);
-    live.r.render(term, true, 0, provider, 1);
-    live.r.render(term, false, 6, provider, 1);
+    live.r.render(term, true, 0, 1);
+    live.r.render(term, false, 6, 1);
     const before = live.drawn.length;
-    for (let i = 0; i < 3; i++) live.r.render(term, false, 6, provider, 1);
+    for (let i = 0; i < 3; i++) live.r.render(term, false, 6, 1);
     expect(live.drawn.length).toBe(before);
     // Dropping the scrollbar repaints the rows in view, so none keeps the thumb.
-    live.r.render(term, false, 6, provider, 0);
+    live.r.render(term, false, 6, 0);
     expect(live.drawn.length - before).toBe(ROWS);
     const full = rasterRenderer(2);
-    full.r.render(term, true, 6, provider, 0);
+    full.r.render(term, true, 6, 0);
     expect(live.shown()).toEqual(full.shown());
     term.free();
   });

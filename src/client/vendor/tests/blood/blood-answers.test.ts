@@ -61,7 +61,7 @@ describe('what the output can make the terminal keep', () => {
   test.each(LENGTHS)('a link of %d bytes', async (length) => {
     const { blood, ghostty } = await askBoth((term) => {
       term.write(`\x1b]8;;${'a'.repeat(length - 1)}\x07x`);
-      return term.getHyperlinkUri(0, 0);
+      return term.linkAt(term.getScrollbackLength() + 0, 0);
     });
     expect(blood).toBe(ghostty);
   });
