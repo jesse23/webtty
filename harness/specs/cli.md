@@ -29,7 +29,7 @@ A second line names the way out, `webtty stop` and then `webtty start`, and that
 
 | Command | Description |
 |---------|-------------|
-| `webtty go [id]` | Start server if not running; attach to session (creates if new, reuses if exists); open in browser. Aliases: `a`, `attach`, `open` |
+| `webtty go [id]` | Start server if not running; attach to session (creates if new, reuses if exists); open in browser. `--dir <path>` is the folder a new session starts in. Aliases: `a`, `attach`, `open` |
 | `webtty ls [id]` | `GET /api/sessions` — list sessions; if `[id]` given, filter by substring match. Alias: `list` |
 | `webtty rm <id>` | `DELETE /api/sessions/:id` — destroy session and its PTY; stops server if last session. Alias: `remove` |
 | `webtty mv <id> <new-id>` | `PATCH /api/sessions/:id` — rename a session. Aliases: `move`, `rename` |

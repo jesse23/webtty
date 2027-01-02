@@ -6,7 +6,7 @@ The two engines were compared with the same output: over a thousand written case
 
 ## When you update
 
-Version 3 runs on macOS 15 or later and on Linux, on arm64 and x64. Elsewhere, on Windows too, npm and Bun refuse it and leave version 2 in place; `npx webtty@2` starts that one.
+Version 3 runs on macOS 15 or later and on Linux, on arm64 and x64. On Windows npm and Bun refuse it and leave version 2 in place. On an older macOS they install it, and it says that it needs macOS 15. `npx webtty@2` starts version 2 on both.
 
 Run `webtty stop` before or after the update, then `webtty start`. This closes all open sessions. If you forget it, the old server keeps running without its page, and `webtty` tells you so instead of opening a page that is not found.
 
