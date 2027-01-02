@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { checkSizes, limitFor, SOURCE_LIMIT, TEST_LIMIT, VENDOR_LIMIT } from './size-limits';
+import { checkSizes, limitFor, SOURCE_LIMIT, TEST_LIMIT } from './size-limits';
 
 const lines = (count: number) => 'x\n'.repeat(count);
-const V = 'src/client/terminal/';
 
 describe('limitFor', () => {
   const cases: [string, number][] = [
@@ -12,14 +11,14 @@ describe('limitFor', () => {
     ['scripts/build.ts', SOURCE_LIMIT],
     ['src/client/test-support/fake-socket.ts', SOURCE_LIMIT],
     ['src/client/output-ack.test.ts', TEST_LIMIT],
-    [`${V}terminal.test.ts`, TEST_LIMIT],
-    [`${V}glide.ts`, VENDOR_LIMIT],
-    ['src/client/engine/blood/blood-terminal.ts', VENDOR_LIMIT],
-    [`${V}render/cell-painter.ts`, VENDOR_LIMIT],
-    [`${V}terminal.ts`, 600],
-    [`${V}render/renderer.ts`, 500],
-    [`${V}input/input-handler.ts`, 300],
-    [`${V}selection/selection-manager.ts`, 300],
+    ['src/client/terminal/terminal.test.ts', TEST_LIMIT],
+    ['src/client/terminal/glide.ts', SOURCE_LIMIT],
+    ['src/client/terminal/terminal.ts', 600],
+    ['src/client/engine/engine-types.ts', 400],
+    ['src/client/engine/blood/blood.ts', SOURCE_LIMIT],
+    ['src/client/terminal/render/renderer.ts', 400],
+    ['src/client/terminal/render/cell-painter.ts', 310],
+    ['src/client/engine/blood/blood-terminal.ts', 310],
   ];
   for (const [file, max] of cases) {
     test(`${file} → ${max}`, () => expect(limitFor(file).max).toBe(max));

@@ -13,13 +13,12 @@ import {
   ENGINE_ROOT,
   isTestCode,
   isTestFile,
-  type Layer,
   LIFECYCLE_ROOT,
   layerOf,
+  PUBLIC_ENTRIES,
   type RuleId,
   type SourceFile,
-  VENDOR_ENTRIES,
-  VENDOR_ROOT,
+  TERMINAL_ROOT,
   type Violation,
 } from './source-file';
 
@@ -43,34 +42,31 @@ interface ImportRule {
  * The facades a part of the terminal must not import, even as a type: a part sees the narrow
  * interfaces, so it never depends on a facade class and no runtime cycle can form (ADR 061).
  */
-export const VENDOR_FACADES = new Set(
+export const FACADES = new Set(
   [
     'terminal.ts',
     'render/renderer.ts',
     'input/input-handler.ts',
     'selection/selection-manager.ts',
-  ].map((name) => `${VENDOR_ROOT}${name}`),
+  ].map((name) => `${TERMINAL_ROOT}${name}`),
 );
 
 /** Who may import a facade: `Terminal`, which makes them, and the barrel. */
-const FACADE_USERS = new Set(['terminal.ts', 'index.ts'].map((name) => `${VENDOR_ROOT}${name}`));
-/** What each tree below the app may import; a file is in the first whose root fits. */
-const VENDOR_MAY_IMPORT: readonly (readonly [root: string, allowed: readonly string[]])[] = [
-  [VENDOR_ROOT, [VENDOR_ROOT, ENGINE_ROOT, LIFECYCLE_ROOT]],
+const FACADE_USERS = new Set(['terminal.ts', 'index.ts'].map((name) => `${TERMINAL_ROOT}${name}`));
+/** What each folder below the app may import; a file is in the first whose root fits. */
+const MAY_IMPORT: readonly (readonly [root: string, allowed: readonly string[]])[] = [
+  [TERMINAL_ROOT, [TERMINAL_ROOT, ENGINE_ROOT, LIFECYCLE_ROOT]],
   [BLOOD_ROOT, [BLOOD_ROOT, ENGINE_ROOT]],
   [ENGINE_ROOT, [ENGINE_ROOT]],
   [LIFECYCLE_ROOT, [LIFECYCLE_ROOT]],
 ];
-const treeOf = (file: string) => VENDOR_MAY_IMPORT.find(([root]) => file.startsWith(root));
+const folderOf = (file: string) => MAY_IMPORT.find(([root]) => file.startsWith(root));
 const FEATURE_RE = /^src\/client\/features\/([^/]+)\//;
 // The client layers features build on; only the composition root sits above features.
 const BELOW_FEATURES_RE = /^src\/client\/(app|connection|layout)\//;
 const COMPOSITION_ROOT = 'src/client/app/start-client.ts';
-const BROWSER_SIDE: Layer[] = ['client', 'vendor'];
 
-function isBrowserSide(file: string): boolean {
-  return BROWSER_SIDE.includes(layerOf(file));
-}
+const isPage = (file: string) => layerOf(file) === 'client';
 
 /** The import rules, in the order the SPEC lists them. */
 export const IMPORT_RULES: ImportRule[] = [
@@ -78,7 +74,7 @@ export const IMPORT_RULES: ImportRule[] = [
     id: 'client-node',
     appliesToTests: false,
     broken: ({ from, ref }) =>
-      isBrowserSide(from) && isNodeBuiltin(ref.specifier)
+      isPage(from) && isNodeBuiltin(ref.specifier)
         ? `imports the Node module '${ref.specifier}'`
         : null,
   },
@@ -86,30 +82,31 @@ export const IMPORT_RULES: ImportRule[] = [
     id: 'client-outside',
     appliesToTests: false,
     broken: ({ from, ref, target }) =>
-      isBrowserSide(from) && isRelative(ref.specifier) && !target.startsWith('src/client/')
+      isPage(from) && isRelative(ref.specifier) && !target.startsWith('src/client/')
         ? `imports ${target}; the page is built from src/client alone`
         : null,
   },
   {
-    id: 'vendor-outside',
+    id: 'folder-outside',
     appliesToTests: false,
     broken: ({ from, ref, target }) => {
-      const tree = treeOf(from);
-      if (!tree || isNodeBuiltin(ref.specifier)) return null;
-      const [root, allowed] = tree;
-      if (isRelative(ref.specifier) && allowed.includes(treeOf(target)?.[0] ?? '')) return null;
+      const folder = folderOf(from);
+      if (!folder || isNodeBuiltin(ref.specifier)) return null;
+      const [root, allowed] = folder;
+      if (isRelative(ref.specifier) && allowed.includes(folderOf(target)?.[0] ?? '')) return null;
       return `imports ${target}; ${root} imports only from ${allowed.join(' and ')}`;
     },
   },
   {
-    id: 'vendor-deep',
+    id: 'deep-import',
     appliesToTests: false,
     broken: ({ from, ref, target }) =>
-      layerOf(from) === 'client' &&
+      isPage(from) &&
+      !folderOf(from) &&
       isRelative(ref.specifier) &&
-      (target.startsWith(VENDOR_ROOT) || target.startsWith(ENGINE_ROOT)) &&
-      !VENDOR_ENTRIES.includes(target)
-        ? `imports ${target}; app code imports it through ${VENDOR_ENTRIES.join(' and ')} only`
+      (target.startsWith(TERMINAL_ROOT) || target.startsWith(ENGINE_ROOT)) &&
+      !PUBLIC_ENTRIES.includes(target)
+        ? `imports ${target}; app code imports it through ${PUBLIC_ENTRIES.join(' and ')} only`
         : null,
   },
   {
@@ -133,7 +130,7 @@ export const IMPORT_RULES: ImportRule[] = [
     id: 'facade-import',
     appliesToTests: false,
     broken: ({ from, target }) =>
-      from.startsWith(VENDOR_ROOT) && !FACADE_USERS.has(from) && VENDOR_FACADES.has(target)
+      from.startsWith(TERMINAL_ROOT) && !FACADE_USERS.has(from) && FACADES.has(target)
         ? `imports the facade ${target}; parts import the narrow interfaces`
         : null,
   },

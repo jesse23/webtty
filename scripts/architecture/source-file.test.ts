@@ -11,7 +11,7 @@ import {
 
 describe('layerOf', () => {
   const cases: [string, Layer][] = [
-    ['src/client/terminal/terminal.ts', 'vendor'],
+    ['src/client/terminal/terminal.ts', 'client'],
     ['src/client/test-support/wasm.ts', 'client'],
     ['src/client/output-ack.ts', 'client'],
     ['src/client', 'client'],

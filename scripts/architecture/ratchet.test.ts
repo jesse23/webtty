@@ -11,7 +11,7 @@ const sized = (file: string, lines: number): Violation => ({
   lines,
 });
 const broken = (key: string): Violation => ({
-  rule: 'vendor-deep',
+  rule: 'deep-import',
   file: key.split(' ')[1],
   key,
   message: key,
@@ -27,7 +27,7 @@ const allow = (overrides: Partial<Allowlist>): Allowlist => ({
 
 describe('applyAllowlist', () => {
   test('an empty allowlist keeps every violation', () => {
-    const found = [sized('src/a.ts', 400), broken('vendor-deep src/b.ts -> x')];
+    const found = [sized('src/a.ts', 400), broken('deep-import src/b.ts -> x')];
     expect(applyAllowlist(found, [], EMPTY_ALLOWLIST)).toEqual(found);
   });
 
@@ -47,14 +47,14 @@ describe('applyAllowlist', () => {
   });
 
   test('a listed rule break passes', () => {
-    const list = allow({ rules: { 'vendor-deep src/b.ts -> x': 'S' } });
-    expect(applyAllowlist([broken('vendor-deep src/b.ts -> x')], [], list)).toEqual([]);
+    const list = allow({ rules: { 'deep-import src/b.ts -> x': 'S' } });
+    expect(applyAllowlist([broken('deep-import src/b.ts -> x')], [], list)).toEqual([]);
   });
 
   test('a missing or fixed entry is tolerated while the branches are apart', () => {
     const list = allow({
       sizes: { 'src/gone.ts': { lines: 400, step: 'S' } },
-      rules: { 'vendor-deep src/c.ts -> x': 'S' },
+      rules: { 'deep-import src/c.ts -> x': 'S' },
     });
     expect(applyAllowlist([], files(), list)).toEqual([]);
   });
@@ -93,13 +93,13 @@ describe('applyAllowlist', () => {
     });
 
     test('a rule entry matching nothing is stale', () => {
-      const list = strict({ rules: { 'vendor-deep src/b.ts -> x': 'S' } });
+      const list = strict({ rules: { 'deep-import src/b.ts -> x': 'S' } });
       const [violation] = applyAllowlist([], [], list);
       expect(violation).toEqual({
         rule: 'stale-allowlist',
         file: 'src/b.ts',
-        key: 'stale-allowlist vendor-deep src/b.ts -> x',
-        message: "allowlist entry 'vendor-deep src/b.ts -> x' matches no violation",
+        key: 'stale-allowlist deep-import src/b.ts -> x',
+        message: "allowlist entry 'deep-import src/b.ts -> x' matches no violation",
       });
     });
   });
