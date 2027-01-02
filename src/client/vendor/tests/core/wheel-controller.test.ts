@@ -16,6 +16,7 @@ interface Options {
   engine?: Partial<EngineTerminal>;
   /** What the mouse encoder returns, `<button>` by default. */
   encoded?: string;
+  mouseScrollSpeed?: number;
 }
 
 /** A controller on a recording container; `pushed` logs the pacer's queue. */
@@ -25,6 +26,7 @@ function wheelOn(options: Options = {}) {
   const container = new RecordingTarget('container');
   const terminal = terminalContext({
     element: container,
+    options: { mouseScrollSpeed: options.mouseScrollSpeed ?? 1 },
     engine: options.engine ?? engineIn({}),
     renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
     rows: 10,
@@ -141,6 +143,16 @@ describe('WheelController routing', () => {
     expect(t.pushed).toEqual([
       ['<four>', -1, 2, pace],
       ['<five>', 1, 3, pace],
+    ]);
+  });
+
+  test('mouseScrollSpeed multiplies the ticks of a wheel that counts lines', () => {
+    const t = wheelOn({ engine: engineIn({ tracking: true }), mouseScrollSpeed: 3 });
+    t.controller.handle(wheelEvent(2).event);
+    t.controller.handle(wheelEvent(-1).event);
+    expect(t.pushed.map(([, dir, count]) => [dir, count])).toEqual([
+      [1, 3],
+      [-1, 3],
     ]);
   });
 
