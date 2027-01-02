@@ -3,7 +3,7 @@
 // and stopPropagation keeps the key from reaching the terminal as input.
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore, listen } from '../../terminal';
+import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import { clampFontSize, zoomedFontSize, zoomStepFor } from './font-zoom';
 
 /** What font zoom needs besides the context. */

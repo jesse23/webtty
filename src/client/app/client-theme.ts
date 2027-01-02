@@ -2,10 +2,11 @@
 // configured scheme or the browser's, and says when that changes. With neither of them set
 // it is `theme`, for good, and no scheme is known.
 
-import { type Disposable, DisposableStore, EventEmitter, type IEvent, listen } from '../terminal';
+import { type Disposable, DisposableStore, listen } from '../lifecycle/disposable-store';
+import { EventEmitter, type IEvent } from '../lifecycle/event-emitter';
 import type { ClientWindow } from './browser-env';
 import type { ClientConfig, Theme } from './client-config';
-import { toTerminalTheme } from './terminal-theme';
+import { toTerminalTheme } from './terminal-config';
 
 /** The browser's setting, which follows the system's where the system has one. */
 export const DARK_QUERY = '(prefers-color-scheme: dark)';

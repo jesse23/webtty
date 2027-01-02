@@ -5,7 +5,7 @@
 
 import type { ClientContext, Feature } from '../../app/client-context';
 import { isTerminalFocused } from '../../app/platform';
-import { DisposableStore, listen } from '../../terminal';
+import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import { activates } from './browser-notifications';
 import { DesktopNotifier, type NotificationApi } from './desktop-notifier';
 

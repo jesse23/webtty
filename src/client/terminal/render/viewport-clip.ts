@@ -36,8 +36,6 @@ export function createDrawingCanvas(
   canvas.style.position = 'absolute';
   canvas.style.pointerEvents = 'none';
   canvas.style.display = 'block';
-  // Excluded from the lookups of the terminal canvas, like the edge strips
-  canvas.dataset.edge = 'true';
   element.parentNode?.insertBefore(canvas, element);
   return canvas;
 }

@@ -2,8 +2,6 @@
 // terminal, which encodes it as Ghostty does, a non-text paste as Ctrl+V, and a clipboard
 // read for the keys and the right click that paste without a browser `paste` event.
 
-import { nonTextPaste } from './non-text-paste';
-
 /** The terminal as a paste reaches it. */
 export interface PasteTerminal {
   /** Encodes and sends text: bracketed under mode 2004, control bytes stripped (ADR 049). */
@@ -36,15 +34,11 @@ export class PasteService {
   /**
    * Pastes `text`. Empty text is a non-text paste (an image): the receiving TUI may read
    * the native clipboard on Ctrl+V. Ctrl+V is never a text fallback, since remote TUIs
-   * can read it as an image-paste shortcut (ADR 037).
+   * can read it as an image-paste shortcut (ADR 037). Text is encoded by the terminal (ADR 049).
    */
   paste(text: string): void {
-    if (!this.connection.isOpen()) return;
-    const ctrlV = nonTextPaste(text);
-    if (ctrlV) {
-      this.term.scrollToBottom();
-      this.connection.send(ctrlV);
-    } else this.term.paste(text);
+    if (!text) this.sendCtrlV();
+    else if (this.connection.isOpen()) this.term.paste(text);
   }
 
   /**

@@ -18,7 +18,7 @@ function canvas() {
 describe('createDrawingCanvas', () => {
   test('inserts a positioned canvas the mouse passes through before the element', () => {
     const inserted: unknown[] = [];
-    const made = { style: {}, dataset: {} } as HTMLCanvasElement;
+    const made = { style: {} } as HTMLCanvasElement;
     const element = {
       parentNode: { insertBefore: (node: unknown, before: unknown) => inserted.push(node, before) },
     } as unknown as HTMLCanvasElement;
@@ -29,12 +29,11 @@ describe('createDrawingCanvas', () => {
       pointerEvents: 'none',
       display: 'block',
     } as CSSStyleDeclaration);
-    expect(made.dataset.edge).toBe('true');
     expect(inserted).toEqual([made, element]);
   });
 
   test('an element outside the document is left alone', () => {
-    const made = { style: {}, dataset: {} } as HTMLCanvasElement;
+    const made = { style: {} } as HTMLCanvasElement;
     const element = { parentNode: null } as unknown as HTMLCanvasElement;
     expect(createDrawingCanvas({ createElement: () => made } as never, element)).toBe(made);
   });

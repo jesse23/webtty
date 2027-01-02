@@ -1,5 +1,5 @@
-// The part of the terminal kitty graphics reads and writes (types + util, ADR 032): the
-// cursor, the cell size, the scrollback and the smooth-scroll offset, and the
+// The part of the terminal kitty graphics reads and writes (types + util, ADR 032): its
+// canvas, the cursor, the cell size, the scrollback and the smooth-scroll offset, and the
 // CSS-to-device scale images are sized with.
 
 import { axisScale } from '../protocol/cell-geometry';
@@ -7,6 +7,8 @@ import type { PlaceholderInput } from '../protocol/placeholder-runs';
 
 /** What kitty graphics needs from the terminal; the `Terminal` satisfies it. */
 export interface KittyTerminal {
+  /** The terminal's element, which the images are laid over. */
+  readonly canvas: HTMLElement;
   write(data: string): void;
   /** Rows scrolled back from the bottom. */
   readonly viewportY: number;

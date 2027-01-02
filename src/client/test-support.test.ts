@@ -263,13 +263,12 @@ describe('FakeTerminal', () => {
     expect(term.asTerminal() as object).toBe(term);
   });
 
-  test('syncs cell pixels and records what its renderer does', () => {
+  test('records the cell pixels, the font measured again and the repaint', () => {
     const term = new FakeTerminal();
     term.syncCellPixelSize();
-    const { renderer } = term;
-    renderer.render({}, false, 2);
-    renderer.remeasureFont();
-    expect(term.calls).toEqual(['syncCellPixelSize', 'render:dirty@2', 'remeasureFont']);
+    term.renderer.remeasureFont();
+    term.repaint();
+    expect(term.calls).toEqual(['syncCellPixelSize', 'remeasureFont', 'repaint']);
   });
 
   test('records clear, focus resync and dispose, and keeps the attached hooks', () => {

@@ -4,7 +4,7 @@
 // canvas could stay blank until the content changed.
 
 import type { ClientContext, Feature } from '../app/client-context';
-import { listen } from '../terminal';
+import { listen } from '../lifecycle/disposable-store';
 
 /** The installed repaint; nothing to call, only to dispose. */
 export type RepaintOnVisibleFeature = Feature;
@@ -13,8 +13,6 @@ export type RepaintOnVisibleFeature = Feature;
 export function installRepaintOnVisible(ctx: ClientContext): RepaintOnVisibleFeature {
   const { term, doc } = ctx;
   return listen(doc, 'visibilitychange', () => {
-    if (doc.visibilityState !== 'visible') return;
-    // Without the scrollbar: the render loop's next frame paints it at its opacity
-    term.renderer.render(term.engine, true, term.viewportY, 0);
+    if (doc.visibilityState === 'visible') term.repaint();
   });
 }

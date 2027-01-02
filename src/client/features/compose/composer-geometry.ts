@@ -12,19 +12,18 @@ export interface OverlayBox {
 
 /**
  * The overlay's box for the cursor cell at `spot`, cells `cell` in size, with the canvas'
- * right edge at `canvasRight` (null without a canvas: the overlay is at least a cell wide).
+ * right edge at `canvasRight`.
  */
 export function overlayBox(
   spot: { left: number; top: number },
   cell: { width: number; height: number },
-  canvasRight: number | null,
+  canvasRight: number,
 ): OverlayBox {
-  const right = canvasRight ?? spot.left;
   return {
     left: spot.left,
     top: spot.top,
     height: cell.height,
     lineHeight: cell.height,
-    maxWidth: Math.max(cell.width, right - spot.left),
+    maxWidth: Math.max(cell.width, canvasRight - spot.left),
   };
 }

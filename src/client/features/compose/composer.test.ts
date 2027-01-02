@@ -21,6 +21,7 @@ function setup(theme: { foreground?: string; background?: string } = {}) {
   container.append(canvas);
   const cursor = { spot: { left: 94, top: 40 } };
   const term: ComposerTerminal = {
+    canvas,
     getCursorCellOffset: () => cursor.spot,
     options: { fontFamily: 'Menlo', fontSize: 14 },
     renderer: { getMetrics: () => ({ width: 9, height: 20 }), appColors: { current: {} } },
@@ -116,23 +117,6 @@ describe('Composer', () => {
     fire('compositionupdate', 'abc');
     fire('focusout');
     expect([overlay.style.display, overlay.textContent]).toEqual(['none', '']);
-  });
-
-  test('without a canvas the overlay is one cell', () => {
-    dom = createDomWindow();
-    const container = dom.document.createElement('div');
-    const term: ComposerTerminal = {
-      getCursorCellOffset: () => ({ left: 10, top: 0 }),
-      options: { fontFamily: 'Menlo', fontSize: 14 },
-      renderer: { getMetrics: () => ({ width: 9, height: 20 }), appColors: { current: {} } },
-    };
-    const composer = new Composer(term, container, () => ({}), {
-      document: dom.document,
-      window: { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} },
-    });
-    composer.update();
-    const overlay = container.querySelector('[data-compose]') as HTMLElement;
-    expect([overlay.style.height, overlay.style.maxWidth]).toEqual(['20px', '9px']);
   });
 
   test('dispose removes the overlay and its listeners and cancels the frame; twice is a no-op', () => {

@@ -3,7 +3,7 @@
 // fed the terminal's match count. Closing it ends the search and refocuses the terminal.
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore } from '../../terminal';
+import { DisposableStore } from '../../lifecycle/disposable-store';
 import { FindBar } from './find-bar';
 import type { ShortcutActionOf } from './find-keys';
 

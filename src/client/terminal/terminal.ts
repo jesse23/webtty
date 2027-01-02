@@ -382,6 +382,14 @@ export class Terminal implements TerminalContext {
   }
 
   /**
+   * Paints every row now, for a canvas the browser has emptied. Without the scrollbar: the
+   * next frame paints it at its opacity. (webtty, ADR 031)
+   */
+  repaint(): void {
+    this.renderFrame(true, 0);
+  }
+
+  /**
    * Sends the current device-pixel cell size to the engine for its size reports.
    * Called at the end of every fit: if the grid changed, resize() has already sent
    * it and this does nothing; if only the pixels changed (font zoom or load, DPR),

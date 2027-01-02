@@ -8,8 +8,7 @@
  * the terminal's own compositionend handling.
  */
 
-import { terminalCanvas } from '../../layout/terminal-canvas';
-import { DisposableStore, listen } from '../../terminal';
+import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import { type OverlayBox, overlayBox } from './composer-geometry';
 
 // The terminal's defaults for a theme without foreground/background.
@@ -19,8 +18,9 @@ const DEFAULT_BACKGROUND = '#1e1e1e';
 /** The box's properties, in the order they are written. */
 const BOX_PROPS = ['left', 'top', 'height', 'lineHeight', 'maxWidth'] as const;
 
-/** The part of the terminal the overlay reads: the cursor cell, the font and the cell size. */
+/** The part of the terminal the overlay reads: the canvas, the cursor cell, the font and the cell size. */
 export interface ComposerTerminal {
+  readonly canvas: HTMLElement;
   getCursorCellOffset(): { left: number; top: number };
   readonly options: { fontFamily: string; fontSize: number };
   readonly renderer: {
@@ -45,7 +45,7 @@ export class Composer {
 
   constructor(
     private readonly term: ComposerTerminal,
-    private readonly container: HTMLElement,
+    container: HTMLElement,
     private readonly theme: () => { foreground?: string; background?: string },
     private readonly deps: ComposerDeps = { document: container.ownerDocument, window },
   ) {
@@ -120,23 +120,16 @@ export class Composer {
 
   private placeOverlay(spot: { left: number; top: number }): void {
     const o = this.overlay;
-    const canvas = terminalCanvas(this.container);
-    const box = overlayBox(
-      spot,
-      this.cell(),
-      canvas ? canvas.offsetLeft + canvas.offsetWidth : null,
-    );
+    const { canvas, options, renderer } = this.term;
+    const canvasRight = canvas.offsetLeft + canvas.offsetWidth;
+    const box = overlayBox(spot, renderer.getMetrics(), canvasRight);
     for (const prop of BOX_PROPS) setPx(o, prop, box[prop]);
-    o.style.fontFamily = this.term.options.fontFamily;
-    o.style.fontSize = `${this.term.options.fontSize}px`;
-    const app = this.term.renderer.appColors.current;
+    o.style.fontFamily = options.fontFamily;
+    o.style.fontSize = `${options.fontSize}px`;
+    const app = renderer.appColors.current;
     const theme = this.theme();
     o.style.color = app.foreground ?? theme.foreground ?? DEFAULT_FOREGROUND;
     o.style.background = app.background ?? theme.background ?? DEFAULT_BACKGROUND;
-  }
-
-  private cell(): { width: number; height: number } {
-    return this.term.renderer.getMetrics();
   }
 }
 

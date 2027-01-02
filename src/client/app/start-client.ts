@@ -27,7 +27,7 @@ import { ConptyResize } from '../layout/conpty-resize';
 import { EdgeExtender } from '../layout/edge-extender';
 import { applyPaddingColor, installLayout, type LayoutFeature } from '../layout/layout-feature';
 import { installRepaintOnVisible } from '../layout/repaint-on-visible';
-import { type Disposable, DisposableStore } from '../terminal';
+import { type Disposable, DisposableStore } from '../lifecycle/disposable-store';
 import { type ClientEnv, frameWindow } from './browser-env';
 import { loadClientConfig } from './client-config';
 import type { ClientContext } from './client-context';
@@ -161,10 +161,7 @@ function installSurface(
   const frames = frameWindow(env);
   // The strips copy the edges of the part of the canvas in view (ADR 043)
   const edges = store.add(
-    new EdgeExtender(container, config.padding, () => term.renderer.visibleArea, {
-      document: doc,
-      window: frames,
-    }),
+    new EdgeExtender(term, container, config.padding, { document: doc, window: frames }),
   );
   // IME and dictation composition shows at the cursor in the theme's colours (ADR 038)
   store.add(new Composer(term, container, () => theme.terminal, { document: doc, window: frames }));

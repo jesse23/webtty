@@ -10,6 +10,7 @@ import {
 const getCursor = () => ({ x: 0, y: 0 });
 
 const open: KittyTerminal = {
+  canvas: {} as HTMLElement,
   write: () => {},
   viewportY: 0,
   renderer: { getMetrics: () => ({ width: 9, height: 18 }), scrollOffset: 7 },

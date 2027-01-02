@@ -47,16 +47,13 @@ function setup(options: { area?: () => Partial<VisibleArea>; noContext?: boolean
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
   };
-  const visibleArea = (): VisibleArea => ({
-    canvas,
-    y: 0,
-    height: 800,
-    lastLine: 799,
-    endsInRow: false,
-    version: 1,
-    ...options.area?.(),
-  });
-  const edges = new EdgeExtender(container, 0, visibleArea, { document, window: win });
+  const renderer = {
+    get visibleArea(): VisibleArea {
+      const all = { canvas, y: 0, height: 800, lastLine: 799, endsInRow: false, version: 1 };
+      return { ...all, ...options.area?.() };
+    },
+  };
+  const edges = new EdgeExtender({ canvas, renderer }, container, 0, { document, window: win });
   const strips = [...container.querySelectorAll<HTMLCanvasElement>('canvas[data-edge]')];
   if (strips.length === 2) {
     strips[0].dataset.which = 'bottom';
@@ -66,15 +63,14 @@ function setup(options: { area?: () => Partial<VisibleArea>; noContext?: boolean
 }
 
 describe('EdgeExtender', () => {
-  test('adds two hidden, marked strips that the canvas lookups skip', () => {
-    const { container, canvas, strips } = setup();
+  test('adds two hidden, marked strips that take no clicks', () => {
+    const { strips } = setup();
     expect(strips).toHaveLength(2);
     for (const strip of strips) {
       expect(strip.style.display).toBe('none');
       expect(strip.style.position).toBe('absolute');
       expect(strip.style.pointerEvents).toBe('none');
     }
-    expect(container.querySelector('canvas:not([data-edge])')).toBe(canvas);
   });
 
   test('update places each strip in the leftover, sized in device pixels', () => {
@@ -151,14 +147,6 @@ describe('EdgeExtender', () => {
     canvas.width = 0;
     clock.frame();
     expect(copies).toEqual([]);
-    expect(clock.pending.frames).toBe(0);
-  });
-
-  test('update without a terminal canvas does nothing', () => {
-    const { edges, canvas, clock, strips } = setup();
-    canvas.remove();
-    edges.update();
-    expect(strips.map((s) => s.style.display)).toEqual(['none', 'none']);
     expect(clock.pending.frames).toBe(0);
   });
 

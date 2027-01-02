@@ -1,5 +1,7 @@
-// The grid that fits the terminal's container (util, pure, ADR 033), after the fit addon of
-// Coder's ghostty-web (`lib/addons/fit.ts`, MIT, see terminal/LICENSE).
+// The grid that fits the terminal's container and the padding around it (util, pure,
+// ADR 033). `fitGrid` is after the fit addon of Coder's ghostty-web (`lib/addons/fit.ts`,
+// MIT, see terminal/LICENSE). It keeps nothing free for a scrollbar, so what `computeInsets`
+// places is less than one cell and the configured padding.
 
 /** A grid size in cells. */
 export interface GridSize {
@@ -26,5 +28,31 @@ export function fitGrid(
   return {
     cols: Math.max(MIN_COLS, Math.floor((clientWidth - sides) / cell.width)),
     rows: Math.max(MIN_ROWS, Math.floor((clientHeight - sides) / cell.height)),
+  };
+}
+
+/** The padding on each side of the canvas, in CSS pixels. */
+export interface Insets {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Padding to apply on each side of the canvas. `hGap` and `vGap` are the total space
+ * left over in the container (container size minus canvas size), including the
+ * configured `padding` on both sides. The top and left edges are exactly `padding`;
+ * the leftover, less than one cell, goes to the right and bottom, like most terminal
+ * emulators. So `padding` alone decides the gap at the top and left, and `0` puts the
+ * terminal flush against whatever is above and to the left of it.
+ */
+export function computeInsets(hGap: number, vGap: number, padding: number): Insets {
+  const p = Math.max(0, padding);
+  return {
+    left: p,
+    right: Math.max(p, hGap - p),
+    top: p,
+    bottom: Math.max(p, vGap - p),
   };
 }

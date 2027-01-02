@@ -10,7 +10,6 @@
  */
 import type { VisibleArea } from '../terminal';
 import { computeEdgeRects, type Rect } from './edge-rects';
-import { terminalCanvas } from './terminal-canvas';
 
 /** The browser objects the strips are built in and painted with. */
 export interface EdgeExtenderDeps {
@@ -52,6 +51,13 @@ function place(strip: Strip, rect: Rect | null, dpr: number): void {
   strip.ctx.imageSmoothingEnabled = false;
 }
 
+/** The terminal as the strips see it: where its canvas is, and what they copy. */
+export interface EdgeTerminal {
+  readonly canvas: HTMLElement;
+  /** The canvas the terminal draws on and the part of it in view (ADR 043). */
+  readonly renderer: { readonly visibleArea: VisibleArea };
+}
+
 /** The two strips, placed after each fit and repainted from the canvas edges each frame. */
 export class EdgeExtender {
   private readonly bottom: Strip | null;
@@ -62,15 +68,13 @@ export class EdgeExtender {
   private disposed = false;
 
   constructor(
+    private readonly term: EdgeTerminal,
     private readonly container: HTMLElement,
     private readonly padding: number,
-    /** The canvas the terminal draws on and the part of it in view (ADR 043). */
-    private readonly visibleArea: () => VisibleArea,
     private readonly deps: EdgeExtenderDeps = { document: container.ownerDocument, window },
   ) {
     this.bottom = createStrip(deps.document);
     this.right = createStrip(deps.document);
-    // Marked so the lookups of the terminal canvas skip them.
     for (const strip of [this.bottom, this.right]) {
       if (strip) container.append(strip.el);
     }
@@ -79,8 +83,7 @@ export class EdgeExtender {
   /** Reposition the strips. Call after every fit, when the canvas or padding may have moved. */
   update(): void {
     if (this.disposed) return;
-    const canvas = terminalCanvas(this.container);
-    if (!canvas) return;
+    const { canvas } = this.term;
     const rects = computeEdgeRects(
       {
         left: canvas.offsetLeft,
@@ -112,7 +115,7 @@ export class EdgeExtender {
 
   private readonly paint = (): void => {
     this.frame = null;
-    const area = this.visibleArea();
+    const area = this.term.renderer.visibleArea;
     const { canvas: src, version, y, height, lastLine, endsInRow } = area;
     if (src.width === 0 || height === 0) return;
     // Copying every frame kept the compositor from ever idling; copy only on a change.
