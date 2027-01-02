@@ -5,7 +5,6 @@
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import type { SelectionEngineSource, SelectionHost } from '../../terminal/core/host-types';
-import type { ClipboardEnv } from '../../terminal/selection/clipboard-copy';
 import type { ClientRect } from '../../terminal/selection/selection-coords';
 import { SelectionManager } from '../../terminal/selection-manager';
 
@@ -44,7 +43,8 @@ export class FakeTextarea extends RecordingTarget {
   readonly style: Record<string, string> = {};
   readonly calls: string[] = [];
 
-  constructor() {
+  /** `ownerDocument` is what execCommand copies with. */
+  constructor(readonly ownerDocument: object = {}) {
     super('textarea');
   }
 
@@ -70,6 +70,10 @@ export interface SelectionFixtureOptions {
   copyOnSelect?: boolean;
   /** Lines scrolled into history; 0 by default. */
   viewportY?: () => number;
+  /** Where the canvas is on the page; its top-left corner by default. */
+  origin?: { left: number; top: number };
+  /** How far row 0 sits below the canvas top while smooth scrolling; 0 by default. */
+  scrollOffset?: number;
 }
 
 /** A manager over `engine`, sized to it, with every collaborator a fake the test reads. */
@@ -77,11 +81,12 @@ export function selectionFixture(
   engine: SelectionEngineSource & { cols: number; rows: number },
   options: SelectionFixtureOptions = {},
 ) {
+  const { left, top } = options.origin ?? { left: 0, top: 0 };
   const canvas = new FakeCanvas({
-    left: 0,
-    top: 0,
-    right: engine.cols * CELL.width,
-    bottom: engine.rows * CELL.height,
+    left,
+    top,
+    right: left + engine.cols * CELL.width,
+    bottom: top + engine.rows * CELL.height,
   });
   const doc = new RecordingTarget('document');
   const clock = new ManualClock();
@@ -95,31 +100,23 @@ export function selectionFixture(
     scrollLines: (amount) => void scrolls.push(amount),
   };
   const textarea = new FakeTextarea();
-  const clipboard: ClipboardEnv = {
-    clipboard: { writeText: async (text: string) => void writes.push(text) },
-    document: { activeElement: null, execCommand: () => true },
-    textarea: textarea.element,
-    warn: () => {},
-  };
   const m = new SelectionManager(
     host,
     {
       getCanvas: () => canvas as unknown as HTMLCanvasElement,
-      getMetrics: () => CELL,
-      scrollOffset: 0,
+      charWidth: CELL.width,
+      charHeight: CELL.height,
+      scrollOffset: options.scrollOffset ?? 0,
     },
     engine,
     textarea.element,
     {
       document: doc as unknown as Document,
       timers: clock,
-      menuTimers: clock,
-      clipboard: () => clipboard,
+      clipboard: { writeText: async (text: string) => void writes.push(text) },
     },
   );
-  let changes = 0;
-  m.onSelectionChange(() => changes++);
-  return { m, canvas, doc, textarea, clock, writes, scrolls, changes: () => changes };
+  return { m, canvas, doc, textarea, clock, writes, scrolls };
 }
 
 /** Dispatches a mouse event of `type` with `init` on a recording target. */

@@ -2,12 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { TerminalEngine } from '../../engine/engine-types';
-import {
-  InputHandler,
-  type InputHandlerOptions,
-  type MouseEventReport,
-  type MouseTrackingConfig,
-} from '../../terminal/input-handler';
+import type { MouseEventReport, MouseTrackingConfig } from '../../terminal/input/mouse-report';
+import { InputHandler, type InputHandlerOptions } from '../../terminal/input-handler';
 import { loadEngine } from '../support/wasm';
 
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,
@@ -49,7 +45,9 @@ function handler(
       reports.push(mouseReport ?? false);
     },
     getMode: (mode) => mode === 1 && !!appCursor,
+    onCopy: () => false,
     inputElement: textarea,
+    mouseConfig: { hasMouseTracking: () => false, encode: () => '' },
     ...rest,
   });
 }
@@ -92,14 +90,10 @@ function composition(type: string, data = ''): void {
 }
 
 describe('InputHandler set-up and teardown', () => {
-  test('makes the container focusable with no outline, keeping its own tabindex', () => {
+  test('leaves the focused container without an outline', () => {
     handler();
-    expect(container.getAttribute('tabindex')).toBe('0');
     // happy-dom reads the shorthand back as 'none none'
     expect(container.style.outline).toStartWith('none');
-    container.setAttribute('tabindex', '-1');
-    handler();
-    expect(container.getAttribute('tabindex')).toBe('-1');
   });
 
   test('dispose() removes every listener, and a second call does nothing', () => {
@@ -128,12 +122,6 @@ describe('InputHandler set-up and teardown', () => {
     // Nothing is sent after dispose
     keydown('KeyA', 'a');
     expect(sent).toEqual([]);
-  });
-
-  test('without an input element there is no beforeinput listener', () => {
-    const spy = spyOn(container, 'addEventListener');
-    new InputHandler({ engine, container, onData: (data) => sent.push(data) }).dispose();
-    expect(spy.mock.calls.map(([type]) => type)).not.toContain('beforeinput');
   });
 });
 
@@ -177,12 +165,6 @@ describe('InputHandler keys', () => {
     expect(sent).toEqual([]);
   });
 
-  test('Cmd+C with no copy callback passes through', () => {
-    handler();
-    expect(keydown('KeyC', 'c', { metaKey: true }).prevented).toBe(false);
-    expect(sent).toEqual([]);
-  });
-
   test('keyCode 229 and composing keydowns are the IME’s', () => {
     handler();
     expect(keydown('KeyA', 'a', { keyCode: 229 }).prevented).toBe(false);
@@ -218,7 +200,7 @@ describe('InputHandler keys', () => {
 });
 
 describe('InputHandler key encoder', () => {
-  test('a key goes to the engine with its event and DECCKM, off without a mode callback', () => {
+  test('a key goes to the engine with its event and DECCKM', () => {
     const asked: [string, string, boolean][] = [];
     const encodeKey: TerminalEngine['encodeKey'] = ({ code, key }, cursorKeys) => {
       asked.push([code, key, cursorKeys]);
@@ -227,7 +209,7 @@ describe('InputHandler key encoder', () => {
     handler({ engine: { encodeKey }, appCursor: true });
     keydown('F1', 'F1');
     expect(sent).toEqual(['<key>']);
-    handler({ engine: { encodeKey }, getMode: undefined });
+    handler({ engine: { encodeKey } });
     keydown('F1', 'F1');
     expect(asked).toEqual([
       ['F1', 'F1', true],
@@ -391,11 +373,12 @@ describe('InputHandler beforeinput', () => {
     expect(sent).toEqual(['a', 'a', 'a']);
   });
 
-  test('a different beforeinput after a keydown is sent', () => {
+  test('a different beforeinput after a keydown is sent, and the keydown forgotten', () => {
     handler();
     keydown('KeyA', 'a');
     beforeinput('insertText', 'á');
-    expect(sent).toEqual(['a', 'á']);
+    beforeinput('insertText', 'a');
+    expect(sent).toEqual(['a', 'á', 'a']);
   });
 
   // Paste is webtty's capture listener's (ADR 037), so the handler's own path never ran.
@@ -455,6 +438,13 @@ describe('InputHandler composition', () => {
     beforeinput('insertText', 'é');
     composition('compositionend', 'é');
     expect(sent).toEqual(['é']);
+  });
+
+  test('a composition end repeating a keydown is sent: only a beforeinput is its echo', () => {
+    handler();
+    keydown('KeyA', 'a');
+    composition('compositionend', 'a');
+    expect(sent).toEqual(['a', 'a']);
   });
 });
 

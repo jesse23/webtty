@@ -7,7 +7,6 @@ import {
   MouseReporter,
   type MouseTrackingConfig,
   motionButton,
-  mouseMods,
   mouseReportText,
 } from '../../terminal/input/mouse-report';
 
@@ -36,16 +35,6 @@ describe('motionButton', () => {
   });
 });
 
-describe('mouseMods', () => {
-  test('passes Shift, Alt, Ctrl and Meta as their own bits', () => {
-    const none = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
-    expect(mouseMods(none)).toBe(Mods.NONE);
-    expect(mouseMods({ ...none, altKey: true })).toBe(Mods.ALT);
-    expect(mouseMods({ ...none, metaKey: true })).toBe(Mods.SUPER);
-    expect(mouseMods({ ...none, shiftKey: true, ctrlKey: true })).toBe(Mods.SHIFT | Mods.CTRL);
-  });
-});
-
 describe('MouseReporter', () => {
   let dom: DomWindow;
   let container: HTMLElement;
@@ -56,9 +45,10 @@ describe('MouseReporter', () => {
   let sent: [string, boolean][];
 
   /** A reporter wired as the InputHandler wires it: presses on the container, the rest on the document. */
-  function reporter(withConfig = true): MouseReporter {
-    const config = withConfig ? trackingConfig() : undefined;
-    const mouse = new MouseReporter(container, config, (data, report) => sent.push([data, report]));
+  function reporter(): MouseReporter {
+    const mouse = new MouseReporter(container, trackingConfig(), (data, report) =>
+      sent.push([data, report]),
+    );
     container.addEventListener('mousedown', (e) => mouse.down(e));
     dom.document.addEventListener('mouseup', (e) => mouse.up(e));
     dom.document.addEventListener('mousemove', (e) => mouse.move(e));
@@ -211,14 +201,6 @@ describe('MouseReporter', () => {
     fire(container, 'mousemove', { buttons: 1 });
     fire(container, 'mouseup', { button: 0 });
     expect(encoded).toEqual([]);
-  });
-
-  test('nothing is reported without a tracking config', () => {
-    reporter(false);
-    fire(container, 'mousedown', { button: 0, buttons: 1 });
-    fire(container, 'mousemove', { buttons: 1 });
-    fire(container, 'mouseup', { button: 0 });
-    expect(sent).toEqual([]);
   });
 });
 

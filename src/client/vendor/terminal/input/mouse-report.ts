@@ -5,7 +5,7 @@
 
 import type { MouseButton, MouseInput } from '../../engine/engine-types';
 import { pressToApp } from '../mouse-route';
-import { Mods } from '../../engine/key-types';
+import { keyMods } from '../../engine/key-types';
 
 /** A mouse event to report, at a client (viewport) position. (webtty, ADR 049) */
 export type MouseEventReport = Omit<MouseInput, 'x' | 'y'> & { clientX: number; clientY: number };
@@ -42,24 +42,6 @@ export function motionButton(pressed: number): MouseButton | null {
 }
 
 /**
- * The modifiers of a mouse event. Ghostty reports Shift (+4), Alt (+8) and Ctrl (+16),
- * not Super. (webtty: upstream sent Meta as +8 and dropped Alt.)
- */
-export function mouseMods(
-  e: Pick<MouseEvent, 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>,
-): number {
-  return (
-    (e.shiftKey ? Mods.SHIFT : 0) |
-    (e.altKey ? Mods.ALT : 0) |
-    (e.ctrlKey ? Mods.CTRL : 0) |
-    (e.metaKey ? Mods.SUPER : 0)
-  );
-}
-
-/** What the reporter needs from the terminal's container. */
-export type MouseContainer = Pick<HTMLElement, 'contains'>;
-
-/**
  * Turns the container's presses and the document's moves and releases into mouse
  * reports while the app tracks the mouse. Ghostty decides what is reported: the
  * tracking mode (presses only in X10 mode 9, no motion in 1000, motion with a button in
@@ -74,14 +56,14 @@ export class MouseReporter {
 
   /** `send` gets each report with mouseReport true, which leaves the selection alone (webtty, ADR 051). */
   constructor(
-    private readonly container: MouseContainer,
-    private readonly config: MouseTrackingConfig | undefined,
+    private readonly container: HTMLElement,
+    private readonly config: MouseTrackingConfig,
     private readonly send: (data: string, mouseReport: true) => void,
   ) {}
 
   /** A press on the terminal. Selection is left to the SelectionManager: nothing is prevented but back and forward. */
   down(event: MouseEvent): void {
-    const tracking = this.config?.hasMouseTracking() ?? false;
+    const tracking = this.config.hasMouseTracking();
     if (!tracking) return;
     const button = MOUSE_BUTTONS[event.button];
     if (!button) return;
@@ -102,7 +84,7 @@ export class MouseReporter {
    * in it (webtty: upstream lost a release outside the container)
    */
   up(event: MouseEvent): void {
-    if (!this.config?.hasMouseTracking()) return;
+    if (!this.config.hasMouseTracking()) return;
     const button = MOUSE_BUTTONS[event.button];
     if (!button) return;
     const bit = 1 << event.button;
@@ -121,7 +103,7 @@ export class MouseReporter {
    * it is held, so a drag past the edge keeps reporting (webtty)
    */
   move(event: MouseEvent): void {
-    if (!this.config?.hasMouseTracking()) return;
+    if (!this.config.hasMouseTracking()) return;
     // No button held: a release outside the document never cleared the bitmask
     if (event.buttons === 0) {
       this.pressed = 0;
@@ -135,15 +117,16 @@ export class MouseReporter {
 
   /** Whether a mouse event is over the terminal (the container or what is in it). */
   private isOverTerminal(event: MouseEvent): boolean {
-    const target = event.target as Node | null;
-    return !!target && (target === this.container || !!this.container.contains?.(target));
+    return this.container.contains(event.target as Node | null);
   }
 
   private report(event: MouseEvent, action: MouseInput['action'], button: MouseButton | null) {
-    const data = this.config?.encode({
+    const data = this.config.encode({
       action,
       button,
-      mods: mouseMods(event),
+      // Ghostty reports Shift (+4), Alt (+8) and Ctrl (+16), not Super. (webtty: upstream
+      // sent Meta as +8 and dropped Alt.)
+      mods: keyMods(event),
       clientX: event.clientX,
       clientY: event.clientY,
       anyButtonPressed: this.pressed !== 0,

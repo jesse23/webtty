@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import {
-  browserMenuTimers,
   CONTEXT_MENU_RESET_DELAY_MS,
   ContextMenuTextarea,
 } from '../../terminal/selection/context-menu-textarea';
@@ -19,17 +18,6 @@ function menu() {
   return { textarea, doc, clock, menu: shown };
 }
 
-const HIDDEN = {
-  position: 'fixed',
-  pointerEvents: 'none',
-  zIndex: '-10',
-  width: '0',
-  height: '0',
-  left: '0',
-  top: '0',
-  opacity: '0',
-};
-
 describe('ContextMenuTextarea', () => {
   test('shows the textarea at the pointer holding the selected text, focused', () => {
     const { textarea, menu: m } = menu();
@@ -41,7 +29,6 @@ describe('ContextMenuTextarea', () => {
       width: '1px',
       height: '1px',
       zIndex: '1000',
-      opacity: '0',
       pointerEvents: 'auto',
     });
     expect(textarea.value).toBe('picked');
@@ -51,9 +38,9 @@ describe('ContextMenuTextarea', () => {
   test('with nothing selected, the textarea is empty and the menu still opens on it', () => {
     const { textarea, menu: m } = menu();
     textarea.value = 'stale';
-    m.show({ clientX: 0, clientY: 0 }, null);
+    m.show({ clientX: 0, clientY: 0 }, '');
     expect(textarea.value).toBe('');
-    expect(textarea.calls).toEqual(['focus']);
+    expect(textarea.calls.at(-1)).toBe('focus');
   });
 
   test.each(['click', 'contextmenu', 'blur'])(
@@ -65,13 +52,11 @@ describe('ContextMenuTextarea', () => {
       clock.advance(CONTEXT_MENU_RESET_DELAY_MS - 1);
       expect(doc.active).toHaveLength(0);
       clock.advance(1);
-      expect(doc.active.map((r) => [r.type, r.once])).toEqual([
-        ['click', true],
-        ['contextmenu', true],
-      ]);
+      expect(doc.active.map((r) => r.type)).toEqual(['click', 'contextmenu']);
       expect(textarea.active.map((r) => r.type)).toEqual(['blur']);
       fire(type === 'blur' ? textarea : doc, type);
-      expect(textarea.style).toEqual(HIDDEN);
+      // No longer a target of the pointer; the next frame moves it (anchorTextarea)
+      expect(textarea.style).toMatchObject({ pointerEvents: 'none', zIndex: '-10' });
       expect(textarea.value).toBe('');
       expect(doc.active).toHaveLength(0);
       expect(textarea.active).toHaveLength(0);
@@ -80,26 +65,38 @@ describe('ContextMenuTextarea', () => {
 
   test('dispose() cancels the wait, then the close listeners; again does nothing (ADR 065)', () => {
     const { textarea, doc, clock, menu: m } = menu();
-    m.show({ clientX: 1, clientY: 1 }, null);
+    m.show({ clientX: 1, clientY: 1 }, '');
     m.dispose();
     clock.advance(CONTEXT_MENU_RESET_DELAY_MS);
     expect([doc.added.length, clock.pending.timers]).toEqual([0, 0]);
-    // Two menus open, both listening for the close
-    m.show({ clientX: 1, clientY: 1 }, null);
-    m.show({ clientX: 2, clientY: 2 }, null);
+    m.show({ clientX: 1, clientY: 1 }, '');
     clock.advance(CONTEXT_MENU_RESET_DELAY_MS);
-    expect(doc.active).toHaveLength(4);
+    expect(doc.active).toHaveLength(2);
     m.dispose();
     m.dispose();
     for (const target of [doc, textarea]) {
       expect(target.active).toEqual([]);
-      expect(target.removed).toEqual(target.added);
+      expect(new Set(target.removed)).toEqual(new Set(target.added));
     }
+  });
+
+  // A menu closed with Escape or by choosing Copy fires none of the three events
+  test('a second right-click keeps its text: the first menu listens no more', () => {
+    const { textarea, doc, clock, menu: m } = menu();
+    m.show({ clientX: 1, clientY: 1 }, 'first');
+    clock.advance(CONTEXT_MENU_RESET_DELAY_MS);
+    m.show({ clientX: 2, clientY: 2 }, 'second');
+    // The contextmenu event that opens the second menu reaches the document after that
+    fire(doc, 'contextmenu');
+    expect(textarea.value).toBe('second');
+    expect(textarea.style.pointerEvents).toBe('auto');
+    clock.advance(CONTEXT_MENU_RESET_DELAY_MS);
+    expect(doc.active).toHaveLength(2);
   });
 
   test('a menu that closed is forgotten: dispose() removes nothing more', () => {
     const { textarea, doc, clock, menu: m } = menu();
-    m.show({ clientX: 1, clientY: 1 }, null);
+    m.show({ clientX: 1, clientY: 1 }, '');
     clock.advance(CONTEXT_MENU_RESET_DELAY_MS);
     fire(doc, 'click');
     const removed = doc.removed.length + textarea.removed.length;
@@ -107,19 +104,12 @@ describe('ContextMenuTextarea', () => {
     expect(doc.removed.length + textarea.removed.length).toBe(removed);
   });
 
-  test('the browser timers are the global setTimeout and clearTimeout', async () => {
-    let ran = false;
-    browserMenuTimers.clearTimeout(browserMenuTimers.setTimeout(() => (ran = true), 0));
-    await Bun.sleep(5);
-    expect(ran).toBe(false);
-  });
-
   test('waits on the global setTimeout by default', async () => {
     const textarea = new FakeTextarea();
     const doc = new RecordingTarget('document');
     new ContextMenuTextarea(textarea.element, doc as unknown as Document).show(
       { clientX: 1, clientY: 1 },
-      null,
+      '',
     );
     await Bun.sleep(CONTEXT_MENU_RESET_DELAY_MS + 10);
     expect(doc.active).toHaveLength(2);

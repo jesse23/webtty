@@ -43,7 +43,6 @@ describe('SelectionManager copy on select', () => {
     drag(f);
     expect(f.writes).toEqual(['hello']);
     expect(f.builds()).toBe(1);
-    expect(f.changes()).toBe(1);
   });
 
   test('a double and a triple click copy once each', () => {
@@ -76,7 +75,6 @@ describe('SelectionManager copy on select', () => {
     expect(f.m.hasSelection()).toBe(false);
     expect(f.m.getSelectionRange()).toBeNull();
     expect(f.writes).toEqual([]);
-    expect(f.changes()).toBe(0);
   });
 
   test('with mouse tracking on, Shift drag, double and triple click select and copy', () => {
@@ -97,7 +95,6 @@ describe('SelectionManager copy on select', () => {
     expect(f.writes).toEqual(['hello']);
     expect(f.m.hasSelection()).toBe(false);
     expect(f.m.getSelectionRange()).toBeNull();
-    expect(f.changes()).toBe(1);
   });
 
   test('a press the app takes leaves the current selection', () => {
@@ -109,14 +106,13 @@ describe('SelectionManager copy on select', () => {
     expect(f.m.getSelection()).toBe('hello');
   });
 
-  test('nothing is copied or built with copyOnSelect off, but the change is reported', () => {
+  test('nothing is copied or built with copyOnSelect off', () => {
     const f = manager(false);
     drag(f);
     fire(f.canvas, 'click', { detail: 2, offsetX: 8 * 7, offsetY: 4 });
     fire(f.canvas, 'click', { detail: 3, offsetX: 8, offsetY: 20 });
     expect(f.writes).toEqual([]);
     expect(f.builds()).toBe(0);
-    expect(f.changes()).toBe(3);
     // The selection stays, to copy with Cmd+C, Ctrl+Shift+C or the menu.
     expect(f.m.hasSelection()).toBe(true);
   });

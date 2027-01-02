@@ -181,7 +181,7 @@ terminal/
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
                         app-colors.ts (the default colours a program changed, ADR 073)
   input/                key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
-  selection/            selection-coords.ts  selection-gestures.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
+  selection/            selection-coords.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
 
 The engine and what the two share are beside it, so that either side can change without the other (ADR 079):

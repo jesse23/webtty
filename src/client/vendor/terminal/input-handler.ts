@@ -1,21 +1,13 @@
 // Derived from coder/ghostty-web lib/input-handler.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // Keyboard, IME and mouse input (facade): `InputHandler` owns the listeners on the
 // container, the input element and the document, and hands each event to the key encoding,
-// the text-input echo guard or the mouse reporter in input/ (ADR 047, ADR 049, ADR 061);
+// the text input or the mouse reporter in input/ (ADR 047, ADR 049, ADR 061);
 // dispose() removes every listener (ADR 065).
 import type { TerminalEngine } from '../engine/engine-types';
 import { isPrintableKey, plainKeySequence } from './input/key-encoding';
 import { type MouseTrackingConfig, MouseReporter } from './input/mouse-report';
-import { beforeInputText, EchoGuard, removeCompositionText } from './input/text-input';
-import { DisposableStore, type ListenerTarget, listen } from './lifecycle/disposable-store';
-
-export {
-  MOUSE_BUTTONS,
-  type MouseEventReport,
-  type MouseTrackingConfig,
-  motionButton,
-  mouseMods,
-} from './input/mouse-report';
+import { beforeInputText, removeCompositionText, SentText } from './input/text-input';
+import { DisposableStore, listen } from './lifecycle/disposable-store';
 
 /** What the terminal sends input through; mouseReport is true for a mouse report (webtty, ADR 051). */
 export type InputSink = (data: string, mouseReport?: boolean) => void;
@@ -29,14 +21,14 @@ export interface InputHandlerOptions {
   /** Receives terminal data (escape sequences to send to the PTY). */
   onData: InputSink;
   /** Reads a terminal mode; mode 1 (DECCKM) picks the cursor key sequences. */
-  getMode?: (mode: number) => boolean;
+  getMode: (mode: number) => boolean;
   /** Copies the selection for Cmd+C; true when there was one. */
-  onCopy?: () => boolean;
+  onCopy: () => boolean;
   /** The element whose beforeinput events carry IME and mobile text (the textarea). */
-  inputElement?: HTMLElement;
-  /** How mouse tracking is read and reports encoded; no reports without it. */
-  mouseConfig?: MouseTrackingConfig;
-  /** The echo guard's clock in ms; `performance.now()` by default. */
+  inputElement: HTMLElement;
+  /** How mouse tracking is read and reports encoded. */
+  mouseConfig: MouseTrackingConfig;
+  /** The clock the echoes are told by, in ms; `performance.now()` by default. */
   now?: () => number;
 }
 
@@ -46,62 +38,53 @@ export interface InputHandlerOptions {
  */
 export class InputHandler {
   private readonly engine: Pick<TerminalEngine, 'encodeKey'>;
-  private readonly container: HTMLElement;
-  private readonly onData: InputSink;
-  private readonly getMode?: (mode: number) => boolean;
-  private readonly onCopy?: () => boolean;
   private readonly mouse: MouseReporter;
-  private readonly echoes: EchoGuard;
+  // What each path last sent: a browser may report the same text on a second one
+  private readonly keyText: SentText;
+  private readonly composedText: SentText;
+  private readonly insertedText: SentText;
   private readonly listeners = new DisposableStore();
   private isComposing = false;
 
-  constructor(options: InputHandlerOptions) {
+  constructor(private readonly options: InputHandlerOptions) {
+    const now = options.now ?? (() => performance.now());
     this.engine = options.engine;
-    this.container = options.container;
-    this.onData = options.onData;
-    this.getMode = options.getMode;
-    this.onCopy = options.onCopy;
-    this.echoes = new EchoGuard(options.now);
+    this.keyText = new SentText(now);
+    this.composedText = new SentText(now);
+    this.insertedText = new SentText(now);
     this.mouse = new MouseReporter(options.container, options.mouseConfig, options.onData);
-    this.attach(options.inputElement);
+    this.attach(options);
   }
 
-  /** Makes the container focusable and adds the listeners, in upstream's order. */
-  private attach(inputElement: HTMLElement | undefined): void {
-    const container = this.container;
-    // Make container focusable so it can receive keyboard events (browser only)
-    if (typeof container.hasAttribute === 'function' && typeof container.setAttribute === 'function') {
-      if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '0');
-      // No default focus outline (only if style exists - for browser environments)
-      if (container.style) container.style.outline = 'none';
-    }
+  /** Adds the listeners, in upstream's order. */
+  private attach({ container, inputElement }: InputHandlerOptions): void {
+    // No default focus outline on the container, which makeContainerEditable made focusable
+    container.style.outline = 'none';
     // Move and release are heard on the document, so a drag keeps reporting past the
     // terminal's edge (webtty, ADR 049)
-    const mouseTarget: ListenerTarget = container.ownerDocument ?? container;
+    const doc = container.ownerDocument;
     const store = this.listeners;
     store.add(listen(container, 'keydown', (e) => this.handleKeyDown(e)));
     // Paste is not handled here: webtty's capture listener on the container takes every
     // paste event first and sends it (ADR 037), and a cancelled paste fires no
     // insertFromPaste beforeinput. (webtty)
-    if (inputElement) {
-      store.add(listen(inputElement, 'beforeinput', (e) => this.handleBeforeInput(e)));
-    }
+    store.add(listen(inputElement, 'beforeinput', (e) => this.handleBeforeInput(e)));
     store.add(listen(container, 'compositionstart', () => this.handleCompositionStart()));
     // No compositionupdate listener: the browser's IME shows the text being composed, and
     // upstream's listened and did nothing (webtty, ADR 065)
     store.add(listen(container, 'compositionend', (e) => this.handleCompositionEnd(e)));
     store.add(listen(container, 'mousedown', (e) => this.mouse.down(e)));
-    store.add(listen(mouseTarget, 'mouseup', (e) => this.mouse.up(e as MouseEvent)));
-    store.add(listen(mouseTarget, 'mousemove', (e) => this.mouse.move(e as MouseEvent)));
+    store.add(listen(doc, 'mouseup', (e) => this.mouse.up(e)));
+    store.add(listen(doc, 'mousemove', (e) => this.mouse.move(e)));
     // Wheel input is the terminal's alone (the WheelController, paced). A listener here
     // also fired for a wheel over the padding, where the container itself is the target,
     // and sent that tick a second time, unpaced. (webtty)
   }
 
-  /** Sends text typed or encoded from a keydown, and remembers it for the echo guard. */
+  /** Sends text typed or encoded from a keydown, and remembers it to know its echo. */
   private sendKey(data: string): void {
-    this.onData(data);
-    this.echoes.recordKeyDown(data);
+    this.options.onData(data);
+    this.keyText.record(data);
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
@@ -116,7 +99,7 @@ export class InputHandler {
     // sends 0x03 on every platform). With no selection it falls through to the browser,
     // which may have other text selected.
     if (event.metaKey && event.code === 'KeyC') {
-      if (this.onCopy?.()) event.preventDefault();
+      if (this.options.onCopy()) event.preventDefault();
       return;
     }
 
@@ -139,7 +122,7 @@ export class InputHandler {
     }
 
     try {
-      const data = this.engine.encodeKey(event, this.getMode?.(1) ?? false);
+      const data = this.engine.encodeKey(event, this.options.getMode(1));
       // A key the engine does not know stays the browser's
       if (data === null) return;
       event.preventDefault();
@@ -160,12 +143,14 @@ export class InputHandler {
 
     event.preventDefault();
     event.stopPropagation();
-    // The same text a keydown or a composition just sent
-    if (this.echoes.isKeyDownEcho(output)) return;
-    if (data && this.echoes.isCompositionEcho(data)) return;
+    // The same text a keydown or a composition just sent; a keydown is matched against the
+    // next beforeinput only, a composition until something repeats it
+    const typed = this.keyText.isRepeatedBy(output);
+    this.keyText.forget();
+    if (typed || this.composedText.isRepeatedBy(data)) return;
 
-    this.onData(output);
-    if (data) this.echoes.recordBeforeInput(data);
+    this.options.onData(output);
+    if (data) this.insertedText.record(data);
   }
 
   private handleCompositionStart(): void {
@@ -175,11 +160,11 @@ export class InputHandler {
   private handleCompositionEnd(event: CompositionEvent): void {
     this.isComposing = false;
     const data = event.data;
-    if (data && data.length > 0 && !this.echoes.isBeforeInputEcho(data)) {
-      this.onData(data);
-      this.echoes.recordComposition(data);
+    if (data && !this.insertedText.isRepeatedBy(data)) {
+      this.options.onData(data);
+      this.composedText.record(data);
     }
-    removeCompositionText(this.container);
+    removeCompositionText(this.options.container);
   }
 
   /** Removes every listener; a second call does nothing. */
