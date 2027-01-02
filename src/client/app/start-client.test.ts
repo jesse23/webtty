@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
+import { measure } from '../test-support/layout-box';
 import type { ListenerRecord } from '../test-support/recording-target';
-import { type Disposable, FitAddon } from '../vendor/terminal';
+import type { Disposable } from '../vendor/terminal';
 import { DARK_QUERY } from './client-theme';
 import { startClient } from './start-client';
 
@@ -83,25 +84,21 @@ describe('startClient', () => {
     );
   });
 
-  test('auto changes the theme, then the scheme, on the terminal it has (ADR 078)', async () => {
+  test('auto changes the theme and its scheme on the terminal it has (ADR 078)', async () => {
     const light = { background: '#fafafa', purple: '#700070', padding: '#eeeeee' };
     await start({ config: { theme: { background: '#101010' }, lightTheme: light } });
     expect(fake.terminalOptions[0]).toMatchObject({
       theme: { background: '#101010' },
       colorScheme: 'dark',
     });
-    fake.term.attachRenderer();
-    const set: unknown[] = [];
-    fake.term.options = new Proxy(fake.term.options, {
-      set: (_target, key, value) => set.push([key, value]) > 0,
-    });
     const query = fake.win.queries.find((q) => q.media === DARK_QUERY);
     if (query) query.matches = false;
     query?.dispatch({ type: 'change' });
-    expect(set).toEqual([
-      ['theme', { background: '#fafafa', magenta: '#700070' }],
-      ['colorScheme', 'light'],
-    ]);
+    expect(fake.term.calls).toContain('setTheme');
+    expect(fake.term.options).toEqual({
+      theme: { background: '#fafafa', magenta: '#700070' },
+      colorScheme: 'light',
+    });
     expect(fake.sockets.sockets).toHaveLength(1);
     expect(fake.terminalOptions).toHaveLength(1);
     client?.dispose();
@@ -145,24 +142,12 @@ describe('startClient', () => {
 
   test('connects with the size that fits, not the default one', async () => {
     fake = fakeClientEnv();
-    const g = globalThis as { window?: unknown };
-    const hadWindow = 'window' in g;
-    const saved = g.window;
-    g.window = fake.dom.window; // FitAddon's getComputedStyle
-    for (const [name, value] of Object.entries({ clientWidth: 930, clientHeight: 1020 })) {
-      Object.defineProperty(fake.container, name, { value, configurable: true });
-    }
-    Object.assign(fake.term, { element: fake.container });
-    Object.assign(fake.term.attachRenderer(), {
+    measure(fake.container, { clientWidth: 930, clientHeight: 1020 });
+    Object.assign(fake.term.renderer, {
       getMetrics: () => ({ width: 10, height: 20, baseline: 15 }),
       setScrollOffset: () => {},
     });
-    try {
-      client = await startClient(fake.env);
-    } finally {
-      if (hadWindow) g.window = saved;
-      else delete g.window;
-    }
+    client = await startClient(fake.env);
     expect(fake.sockets.last().url).toContain('?cols=93&rows=51&');
   });
 
@@ -215,28 +200,26 @@ describe('startClient', () => {
 
   test('behind ConPTY the grid resizes at the repaint in the output, and is placed again', async () => {
     await start({ config: { conpty: true } });
-    const grid = { cols: 100, rows: 30 };
-    const propose = spyOn(FitAddon.prototype, 'proposeDimensions').mockImplementation(() => grid);
-    try {
-      // The first fit does not wait
-      fake.clock.frame();
-      const socket = fake.sockets.last();
-      socket.open();
-      fake.term.calls.length = socket.sent.length = 0;
-      Object.assign(grid, { cols: 90, rows: 40 });
-      fake.observers.observers[0].resize();
-      fake.clock.frame();
-      const size = JSON.stringify({ type: 'resize', cols: 90, rows: 40 });
-      expect(socket.sent).toEqual([size]);
-      expect(fake.term.calls).toEqual(['syncCellPixelSize']);
-      socket.receive('line 1\r\n\x1b[?25l\x1b[Hline 1');
-      expect(fake.term.written.slice(-3)).toEqual(['line 1\r\n', '\x1b[?25l', '\x1b[Hline 1']);
-      fake.clock.frame();
-      expect(fake.term.calls).toEqual(['syncCellPixelSize', 'resize:90x40', 'syncCellPixelSize']);
-      expect(socket.sent).toEqual([size]);
-    } finally {
-      propose.mockRestore();
-    }
+    // In the fake renderer's cells of 8x16
+    const fits = (cols: number, rows: number) =>
+      measure(fake.container, { clientWidth: cols * 8, clientHeight: rows * 16 });
+    fits(100, 30);
+    // The first fit does not wait
+    fake.clock.frame();
+    const socket = fake.sockets.last();
+    socket.open();
+    fake.term.calls.length = socket.sent.length = 0;
+    fits(90, 40);
+    fake.observers.observers[0].resize();
+    fake.clock.frame();
+    const size = JSON.stringify({ type: 'resize', cols: 90, rows: 40 });
+    expect(socket.sent).toEqual([size]);
+    expect(fake.term.calls).toEqual(['syncCellPixelSize']);
+    socket.receive('line 1\r\n\x1b[?25l\x1b[Hline 1');
+    expect(fake.term.written.slice(-3)).toEqual(['line 1\r\n', '\x1b[?25l', '\x1b[Hline 1']);
+    fake.clock.frame();
+    expect(fake.term.calls).toEqual(['syncCellPixelSize', 'resize:90x40', 'syncCellPixelSize']);
+    expect(socket.sent).toEqual([size]);
   });
 
   test('a lost socket reconnects on the env clock', async () => {
@@ -271,7 +254,7 @@ describe('startClient', () => {
     input.dispatchEvent(
       new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }),
     );
-    expect(fake.term.calls).toContain('endFind');
+    expect(fake.term.calls).toContain('find:');
   });
 
   test('bells and notifications in the replay are ignored, later ones mark the title', async () => {
@@ -329,46 +312,28 @@ describe('startClient', () => {
       return el;
     }) as Document['createElement'];
     client = await startClient(fake.env);
-    // An 800x400 terminal canvas, first in a 809x407 box as open() puts it, so both strips
-    // show after a fit.
+    // An 800x400 terminal canvas, first in a 809x407 box as the terminal puts it, so both
+    // strips show after a fit.
     const canvas = create('canvas');
     canvas.width = 800;
     canvas.height = 400;
-    for (const [el, sizes] of [
-      [canvas, { offsetLeft: 0, offsetTop: 0, offsetWidth: 800, offsetHeight: 400 }],
-      [fake.container, { clientWidth: 809, clientHeight: 407 }],
-    ] as const) {
-      for (const [name, value] of Object.entries(sizes)) {
-        Object.defineProperty(el, name, { value, configurable: true });
-      }
-    }
+    measure(canvas, { offsetLeft: 0, offsetTop: 0, offsetWidth: 800, offsetHeight: 400 });
+    measure(fake.container, { clientWidth: 809, clientHeight: 407 });
     fake.container.prepend(canvas);
     const view = create('canvas');
     view.width = 800;
     view.height = 400;
-    const renderer = fake.term.attachRenderer();
+    const { renderer } = fake.term;
     // The fit sizes the grid from the container and the renderer's cell size.
-    Object.assign(fake.term, { element: fake.container });
     Object.assign(renderer, {
       getMetrics: () => ({ width: 10, height: 20, baseline: 15 }),
       setScrollOffset: () => {},
       visibleArea: { canvas: view, y: 0, height: 400, lastLine: 399 },
     });
     // Font zoom fits at once; the strips then paint on the next frame.
-    // FitAddon reads the padding through the global window's getComputedStyle, in the
-    // zoom's fit and in the refit its grid resize schedules for the next frame.
-    const g = globalThis as { window?: unknown };
-    const hadWindow = 'window' in g;
-    const saved = g.window;
-    g.window = fake.dom.window;
-    try {
-      const { KeyboardEvent } = fake.dom.window;
-      fake.win.dispatch(new KeyboardEvent('keydown', { key: '=', code: 'Equal', ctrlKey: true }));
-      fake.clock.frame();
-    } finally {
-      if (hadWindow) g.window = saved;
-      else delete g.window;
-    }
+    const { KeyboardEvent } = fake.dom.window;
+    fake.win.dispatch(new KeyboardEvent('keydown', { key: '=', code: 'Equal', ctrlKey: true }));
+    fake.clock.frame();
     // The bottom and right strips each copy from the renderer's canvas in view.
     expect(copied.length).toBe(2);
     expect(copied.every((src) => src === view)).toBe(true);

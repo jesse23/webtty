@@ -25,7 +25,7 @@ export function installScroll(ctx: ClientContext, deps: ScrollDeps): ScrollFeatu
   const { term } = ctx;
   const { smoothScroll, wheelStream } = deps;
   term.attachCustomWheelEventHandler(
-    (e: WheelEvent): boolean => !term.hasMouseTracking() && smoothScroll.handleWheel(e),
+    (e: WheelEvent): boolean => !term.engine.hasMouseTracking() && smoothScroll.handleWheel(e),
   );
   term.attachWheelPace((e: WheelEvent) => wheelStream.forApp(e));
   term.attachBeforeRender((now: number) => smoothScroll.frame(now));

@@ -1,24 +1,20 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
+import { measure } from '../test-support/layout-box';
 import { ManualClock } from '../test-support/manual-clock';
-import { EdgeExtender, type VisibleArea } from './edge-extender';
+import type { VisibleArea } from '../vendor/terminal';
+import { EdgeExtender } from './edge-extender';
 
 let dom: DomWindow;
 afterEach(() => dom.close());
 
-/** Gives `el` a layout box: happy-dom does no layout, so the test injects the sizes. */
-function measure(el: HTMLElement, sizes: Record<string, number>): void {
-  for (const [name, value] of Object.entries(sizes)) {
-    Object.defineProperty(el, name, { value, configurable: true });
-  }
-}
-
 /**
  * A container with an 800x400 terminal canvas in a 809x407 box, so both strips show, and
  * an extender over it. happy-dom has no 2D context, so this document's canvases get a
- * recording one; `copies` logs each drawImage as `strip:sx,sy,sw,sh`.
+ * recording one; `copies` logs each drawImage as `strip:sx,sy,sw,sh`. All of the canvas is
+ * in view, unless `area` says otherwise.
  */
-function setup(options: { visibleArea?: () => VisibleArea | undefined; noContext?: boolean } = {}) {
+function setup(options: { area?: () => Partial<VisibleArea>; noContext?: boolean } = {}) {
   dom = createDomWindow();
   const { document } = dom;
   const copies: string[] = [];
@@ -51,7 +47,16 @@ function setup(options: { visibleArea?: () => VisibleArea | undefined; noContext
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
   };
-  const edges = new EdgeExtender(container, 0, options.visibleArea, { document, window: win });
+  const visibleArea = (): VisibleArea => ({
+    canvas,
+    y: 0,
+    height: 800,
+    lastLine: 799,
+    endsInRow: false,
+    version: 1,
+    ...options.area?.(),
+  });
+  const edges = new EdgeExtender(container, 0, visibleArea, { document, window: win });
   const strips = [...container.querySelectorAll<HTMLCanvasElement>('canvas[data-edge]')];
   if (strips.length === 2) {
     strips[0].dataset.which = 'bottom';
@@ -101,20 +106,17 @@ describe('EdgeExtender', () => {
     expect(clock.pending.frames).toBe(0);
   });
 
-  test('each frame copies the canvas edge row and column into the strips', () => {
+  test('a frame copies the canvas edge row and column into the strips', () => {
     const { edges, clock, copies } = setup();
     edges.update();
     clock.frame();
     expect(copies).toEqual(['bottom:0,799,1600,1', 'right:1599,0,1,800']);
-    // Without a version the canvas may have changed: copied again every frame.
-    clock.frame();
-    expect(copies).toHaveLength(4);
   });
 
   test('copies the part in view of the canvas the visible area names', () => {
     let version = 1;
-    const { edges, clock, copies, canvas } = setup({
-      visibleArea: () => ({ canvas, y: 40, height: 760, lastLine: 790, version }),
+    const { edges, clock, copies } = setup({
+      area: () => ({ y: 40, height: 760, lastLine: 790, version }),
     });
     edges.update();
     clock.frame();
@@ -134,9 +136,7 @@ describe('EdgeExtender', () => {
 
   test('a last row whose colours end with it leaves the bottom strip empty', () => {
     let endsInRow = true;
-    const { edges, clock, copies, canvas } = setup({
-      visibleArea: () => ({ canvas, y: 0, height: 800, lastLine: 799, endsInRow, version: 1 }),
-    });
+    const { edges, clock, copies } = setup({ area: () => ({ endsInRow }) });
     edges.update();
     clock.frame();
     expect(copies).toEqual(['bottom cleared:1600,14', 'right:1599,0,1,800']);

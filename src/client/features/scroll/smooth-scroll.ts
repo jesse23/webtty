@@ -67,11 +67,9 @@ export class SmoothScroll implements Disposable {
 
   /** Handles a wheel event on the normal screen. Returns false to leave it to the terminal. */
   handleWheel(e: WheelEvent): boolean {
-    if (this.term.wasmTerm?.isAlternateScreen()) return false;
-    const metrics = this.term.renderer?.getMetrics();
-    if (!metrics) return false;
+    if (this.term.engine.isAlternateScreen()) return false;
     this.follow();
-    const lines = wheelLines(e, metrics.height, this.term.rows);
+    const lines = wheelLines(e, this.term.renderer.getMetrics().height, this.term.rows);
     // A delta during a glide adds to where the glide is heading.
     const to = this.clamp(this.glide.target - lines);
     this.glide.retarget(to, this.stream.forScrollback(e), this.deps.performance.now());
@@ -87,7 +85,7 @@ export class SmoothScroll implements Disposable {
     this.follow();
     if (!this.glide.active) return;
     // A spring has arrived once within half a device pixel.
-    const height = this.term.renderer?.getMetrics()?.height ?? 15;
+    const { height } = this.term.renderer.getMetrics();
     this.glide.step(now, 0.5 / (height * (this.deps.window.devicePixelRatio || 1)));
     this.glide.value = this.clamp(this.glide.value);
     this.apply();
@@ -131,7 +129,7 @@ export class SmoothScroll implements Disposable {
         this.glide.value = this.clamp(this.glide.value);
         this.apply();
       }
-    } else if (this.glide.value > this.term.getScrollbackLength()) {
+    } else if (this.glide.value > this.term.engine.getScrollbackLength()) {
       this.jump(this.clamp(this.glide.value));
     }
   }
@@ -142,16 +140,14 @@ export class SmoothScroll implements Disposable {
   }
 
   private clamp(position: number): number {
-    return Math.max(0, Math.min(this.term.getScrollbackLength(), position));
+    return Math.max(0, Math.min(this.term.engine.getScrollbackLength(), position));
   }
 
   private apply(): void {
     const renderer = this.term.renderer;
-    const metrics = renderer?.getMetrics();
-    if (!renderer || !metrics) return;
     const { line, offset } = splitScroll(
       this.glide.value,
-      metrics.height,
+      renderer.getMetrics().height,
       this.deps.window.devicePixelRatio || 1,
     );
     // Changes the terminal's viewportY synchronously. Its render loop draws the rows that

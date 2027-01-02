@@ -1,18 +1,12 @@
 // Keeps the grid fitted to `#terminal` (feature, ADR 031, ADR 033, ADR 039, ADR 060): the
-// fit addon and the Fitter, the first fit, and the signals that refit: ResizeObserver,
+// Fitter, the first fit, and the signals that refit: ResizeObserver,
 // window `resize`, the web font loading and device pixel ratio changes. It also keeps the
 // padding in the background the app set (ADR 073) or the theme now in use has (ADR 078).
 
 import type { Theme } from '../app/client-config';
 import type { ClientContext, Feature } from '../app/client-context';
-import {
-  DisposableStore,
-  FitAddon,
-  listen,
-  toDisposable,
-  watchDevicePixelRatio,
-} from '../vendor/terminal';
-import { Fitter, type FitterHost, type GridSource } from './fitter';
+import { DisposableStore, listen, toDisposable, watchDevicePixelRatio } from '../vendor/terminal';
+import { Fitter, type FitterHost } from './fitter';
 
 /** Anything that re-reads the layout after a fit. */
 export interface FitListener {
@@ -30,8 +24,6 @@ export interface LayoutDeps {
   cancelAnimationFrame(id: number): void;
   /** What the fits resize in place of the terminal, which follows it later: behind ConPTY (ADR 077). */
   host?: FitterHost;
-  /** The grid size source; the vendored FitAddon, loaded into the terminal, by default. */
-  grid?: GridSource;
 }
 
 /** The layout API others use: font zoom fits at once, everything else schedules. */
@@ -59,30 +51,22 @@ export function applyPaddingColor(
   container.style.background = padding ?? appBackground ?? background ?? '';
 }
 
-/** Loads the fit addon, fits on the next frame and refits on every layout signal. */
+/** Fits on the next frame and refits on every layout signal. */
 export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeature {
   const { term, container, config, doc, win } = ctx;
   const store = new DisposableStore();
-  let grid = deps.grid;
-  if (!grid) {
-    const fitAddon = new FitAddon();
-    term.loadAddon(fitAddon);
-    grid = fitAddon;
-  }
-  const fitter = store.add(new Fitter(deps.host ?? term, container, config.padding, grid, deps));
+  const cell = () => term.renderer.getMetrics();
+  const fitter = store.add(new Fitter(deps.host ?? term, container, config.padding, cell, deps));
   store.add(fitter.onFitted(() => deps.edges.update()));
   store.add(fitter.onFitted(() => deps.smoothScroll.update()));
   const schedule = (): void => fitter.schedule();
   // The terminal follows its host later: the padding is then placed again
   if (deps.host) store.add(term.onResize(schedule));
-  const appColors = term.renderer?.appColors;
-  if (appColors) {
-    store.add(
-      appColors.onChange(({ background }) =>
-        applyPaddingColor(container, ctx.theme.config, background),
-      ),
-    );
-  }
+  store.add(
+    term.renderer.appColors.onChange(({ background }) =>
+      applyPaddingColor(container, ctx.theme.config, background),
+    ),
+  );
 
   schedule();
   const observer = new deps.ResizeObserver(() => schedule());
@@ -103,7 +87,7 @@ export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeatu
   // strips go, so fit again once the metrics have changed.
   doc.fonts.ready.then(() => {
     if (store.isDisposed) return;
-    term.renderer?.remeasureFont();
+    term.renderer.remeasureFont();
     schedule();
   });
 

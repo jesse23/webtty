@@ -3,49 +3,20 @@
 // through (ADR 060, ADR 061). It follows xterm.js' naming, and its runtime names are
 // pinned by vendor/tests/barrel.test.ts.
 
-// Main Terminal class
 export { Terminal } from './terminal';
-
-// xterm.js-compatible interfaces
-export type {
-  ITerminalOptions,
-  ITheme,
-  ITerminalAddon,
-  ITerminalCore,
-  IDisposable,
-  IEvent,
-} from './interfaces';
+export type { ITerminalOptions } from './interfaces';
+export { EventEmitter } from './event-emitter';
+export type { IEvent } from './event-emitter';
 
 // The interface to the engine
-export { CellFlags, DirtyState } from '../engine/cell-types';
-export type {
-  DesktopNotification,
-  EngineTerminal,
-  TerminalEffects,
-  TerminalEngine,
-} from '../engine/engine-types';
-export { Mods } from '../engine/key-types';
 export type { EngineCell } from '../engine/cell-types';
+export type { DesktopNotification, EngineTerminal, TerminalEngine } from '../engine/engine-types';
 
-// Low-level components (for custom integrations)
-export { CanvasRenderer } from './renderer';
-export type { FontMetrics } from './render/font-metrics';
-export type { IRenderable, RendererOptions } from './render/renderable';
-export { InputHandler } from './input-handler';
-export { EventEmitter } from './event-emitter';
-export { SelectionManager } from './selection-manager';
-
-// Addons
-export { FitAddon } from './addons/fit';
-export type { ITerminalDimensions } from './addons/fit';
-
-// Links
-export { LinkDetector } from './link-detector';
-export type { ILink, IBufferCellPosition } from './link-types';
-
-// webtty's scrolling motion (ADR 045), DPR tracking (ADR 039) and teardown (ADR 065)
+// webtty's scrolling motion (ADR 045), DPR tracking (ADR 039), the part of the canvas in view
+// (ADR 043) and teardown (ADR 065)
 export { AT_ONCE, easeOutCubic, FRAME_MS, Glide, linear } from './glide';
-export type { Ease, Pace } from './glide';
+export type { Pace } from './glide';
 export { watchDevicePixelRatio } from './render/device-pixel-ratio';
+export type { VisibleArea } from './render/viewport-clip';
 export { DisposableStore, listen, toDisposable } from './lifecycle/disposable-store';
 export type { Disposable, ListenerTarget } from './lifecycle/disposable-store';

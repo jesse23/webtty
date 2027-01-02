@@ -20,7 +20,7 @@ function setup() {
       this.rows = rows;
     },
     syncCellPixelSize: () => log.push('sync'),
-    wasmTerm: {
+    engine: {
       rows: 0,
       isAlternateScreen: () => screen.alternate,
       getCursor: () => ({ y: screen.cursor, visible: screen.visible }),
@@ -28,7 +28,7 @@ function setup() {
       rowAt: (y: number) => ({
         cells: [...(screen.rows[y] ?? '')].map((c) => ({ codepoint: c.codePointAt(0), width: 1 })),
       }),
-    } as unknown as Terminal['wasmTerm'],
+    } as unknown as Terminal['engine'],
   };
   const resize: ConptyResize = new ConptyResize(
     term,
@@ -283,7 +283,7 @@ describe('ConptyResize', () => {
     const term = {
       cols: 20,
       rows: 4,
-      wasmTerm: engine,
+      engine,
       syncCellPixelSize: () => {},
       resize: (cols: number, rows: number) => engine.resize(cols, rows),
     } as unknown as ConstructorParameters<typeof ConptyResize>[0];

@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import type { ITerminalAddon } from '../../terminal/interfaces';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { Terminal } from '../../terminal/terminal';
 import { screenCells } from '../support/engine-rows';
+import { terminalOptions } from '../support/plain-options';
 import {
-  engineOf,
   openTerminal,
-  rendererOf,
   screenText,
   scrollbackLines,
   stubGlobals,
@@ -46,119 +44,78 @@ function keydown(key: string) {
 }
 
 describe('Terminal options', () => {
-  test('fills every option it is not given with its default', () => {
-    const term = new Terminal({ engine: {} as never, fontSize: 20 });
-    expect([term.options.fontSize, term.options.fontFamily, term.cols, term.rows]).toEqual([
-      20,
-      'monospace',
-      80,
-      24,
-    ]);
-    expect(term.options.rightClickBehavior).toBe('contextMenu');
-  });
-
-  test('a change before open() is kept and applied by nothing', () => {
-    const term = new Terminal({ engine: {} as never });
-    term.options.cursorStyle = 'bar';
-    term.options.cols = 100;
-    expect([term.options.cursorStyle, term.cols]).toEqual(['bar', 80]);
-  });
-
-  test('a cursor option change after open() sets the engine default', async () => {
-    // The configured shape is the engine's default, which DECSCUSR 0 and RIS restore (ADR 049)
-    const { term } = await open();
-    const defaults: unknown[] = [];
-    engineOf(term).setDefaultCursor = (style, blink) => void defaults.push([style, blink]);
-    term.options.cursorStyle = 'underline';
-    term.options.cursorBlink = true;
-    term.options.cursorBlink = true;
-    expect(defaults).toEqual([
-      ['underline', false],
-      ['underline', true],
-    ]);
-  });
-
-  test('a size change after open() resizes, a font change re-sizes the canvas element', async () => {
+  test('setFontSize sizes the canvas element to the new cells; the same size does nothing', async () => {
     const { term, canvas } = await open();
-    const width = rendererOf(term).getMetrics().width;
-    term.options.cols = 30;
-    expect([term.cols, canvas.style.width]).toEqual([30, `${width * 30}px`]);
     canvas.style.width = '';
-    term.options.fontFamily = 'serif';
-    expect(canvas.style.width).toBe(`${width * 30}px`);
+    term.setFontSize(20);
+    expect(term.options.fontSize).toBe(20);
+    expect(canvas.style.width).toBe(`${term.renderer.getMetrics().width * 20}px`);
     canvas.style.width = '';
-    term.options.fontSize = 20;
-    expect(canvas.style.width).toBe(`${rendererOf(term).getMetrics().width * 30}px`);
+    term.setFontSize(20);
+    expect(canvas.style.width).toBe('');
+  });
+
+  test('setTheme tells the engine the colours before the scheme, and sends its report (ADR 078)', async () => {
+    const { term, sent } = await open({ colorScheme: 'dark' });
+    // Mode 2031: the program hears of a change of the scheme
+    term.write('\x1b[?2031h');
+    sent.length = 0;
+    const log: string[] = [];
+    const { engine } = term;
+    const { appColors } = term.renderer;
+    const setColors = engine.setColors.bind(engine);
+    const setColorScheme = engine.setColorScheme.bind(engine);
+    const setTheme = appColors.setTheme.bind(appColors);
+    engine.setColors = (config) => {
+      log.push(`colors ${config.bgColor} ${config.palette?.[1]}`);
+      setColors(config);
+    };
+    engine.setColorScheme = (scheme) => {
+      log.push(`scheme ${scheme}`);
+      setColorScheme(scheme);
+    };
+    appColors.setTheme = (theme, unfilled) => {
+      log.push(`theme ${theme.background} ${unfilled}`);
+      setTheme(theme, unfilled);
+    };
+    const theme = { background: '#fafafa', red: '#010203' };
+    term.setTheme(theme, 'light');
+    expect(log).toEqual(['theme #fafafa 16448250', 'colors 16448250 66051', 'scheme light']);
+    expect(sent).toEqual(['\x1b[?997;2n']);
+    expect([term.options.theme, term.options.colorScheme]).toEqual([theme, 'light']);
   });
 });
 
 describe('Terminal lifecycle', () => {
-  test('open() builds the DOM and its parts; dispose() takes them down', async () => {
+  test('the constructor builds the DOM in its container; dispose() takes it down', async () => {
     const { term, container } = await open();
     // The terminal's canvas, the renderer's drawing canvas (ADR 043), the input textarea
     expect(container.children.map((c) => c.tagName)).toEqual(['canvas', 'canvas', 'textarea']);
     expect(container.hasAttribute('role')).toBe(true);
-    expect([term.element, term.textarea, term.wasmTerm, term.renderer].every(Boolean)).toBe(true);
+    expect<unknown>(term.element).toBe(container);
     term.dispose();
     expect(container.children).toEqual([]);
     expect(container.hasAttribute('role')).toBe(false);
     // The tabindex stays, as it always has
     expect(container.hasAttribute('tabindex')).toBe(true);
-    expect([term.element, term.textarea, term.wasmTerm, term.renderer]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
   });
 
-  test('opening twice, or after dispose, throws; so does use before open', async () => {
-    const { term, container } = await open();
-    const parent = container as unknown as HTMLElement;
-    expect(() => term.open(parent)).toThrow('already open');
-    term.dispose();
-    expect(() => term.open(parent)).toThrow('disposed');
-    expect(() => term.write('x')).toThrow('disposed');
-    const closed = new Terminal({ engine: {} as never });
-    expect(() => closed.write('x')).toThrow('must be opened');
-    expect(() => closed.getMode(1)).toThrow('must be opened');
-    expect(() => closed.scrollLines(1)).toThrow('Terminal not open');
-  });
-
-  test('a failed open() takes down what it made and throws', () => {
+  test('a terminal whose engine cannot be made leaves the container as it was', () => {
     const globals = stubGlobals();
     try {
       const container = globals.element();
-      const term = new Terminal({
-        engine: {
-          createTerminal: () => {
-            throw new Error('no engine');
-          },
-        } as never,
-      });
-      expect(() => term.open(container as unknown as HTMLElement)).toThrow(
-        'Failed to open terminal: Error: no engine',
-      );
+      const engine = {
+        createTerminal: () => {
+          throw new Error('no engine');
+        },
+      } as never;
+      const parent = container as unknown as HTMLElement;
+      expect(() => new Terminal(parent, terminalOptions({ engine }))).toThrow('no engine');
       expect(container.children).toEqual([]);
       expect(container.hasAttribute('role')).toBe(false);
-      expect(term.element).toBeUndefined();
-      term.dispose();
     } finally {
       globals.restore();
     }
-  });
-
-  test('addons are activated on load and disposed with the terminal, once', async () => {
-    const { term } = await open();
-    const calls: string[] = [];
-    const addon: ITerminalAddon = {
-      activate: (t) => void calls.push(t === term ? 'activate' : 'other'),
-      dispose: () => void calls.push('dispose'),
-    };
-    term.loadAddon(addon);
-    term.dispose();
-    term.dispose();
-    expect(calls).toEqual(['activate', 'dispose']);
   });
 
   test('focus() focuses the container now and again after a tick', async () => {
@@ -172,6 +129,13 @@ describe('Terminal lifecycle', () => {
     expect(focused()).toBe(container);
   });
 
+  test('dispose() drops the listeners of the events', async () => {
+    const { term, sent } = await open();
+    term.dispose();
+    term.send('x');
+    expect(sent).toEqual([]);
+  });
+
   test('dispose() cancels a refocus still waiting (ADR 065)', async () => {
     const { term, doc, clock } = await open();
     term.focus();
@@ -180,24 +144,13 @@ describe('Terminal lifecycle', () => {
     clock.advance(0);
     expect(doc.activeElement).toBeNull();
   });
-
-  test('before open() the read-only API answers empty', () => {
-    const term = new Terminal({ engine: {} as never });
-    expect(term.getScrollbackLength()).toBe(0);
-    expect(term.getCursorCellOffset()).toBeUndefined();
-    expect(term.getSelection()).toBe('');
-    expect(term.copySelection()).toBe(false);
-    term.syncCellPixelSize();
-    term.jumpToPrompt(-1);
-    term.focus();
-  });
 });
 
 describe('Terminal write, resize and reset', () => {
-  test('write() converts LF to CRLF with convertEol and runs its callback after a frame', async () => {
-    const { term, clock } = await open({ convertEol: true });
+  test('write() runs its callback after a frame', async () => {
+    const { term, clock } = await open();
     let called = 0;
-    term.write('a\nb', () => called++);
+    term.write('a\r\nb', () => called++);
     expect(screenText(term).slice(0, 2)).toEqual(['a', 'b']);
     expect(called).toBe(0);
     clock.frame();
@@ -211,8 +164,8 @@ describe('Terminal write, resize and reset', () => {
     term.resize(20, 5);
     term.resize(30, 8);
     expect(sizes).toEqual([{ cols: 30, rows: 8 }]);
-    expect(engineOf(term).getDimensions()).toEqual({ cols: 30, rows: 8 });
-    expect(canvas.style.width).toBe(`${rendererOf(term).getMetrics().width * 30}px`);
+    expect(term.engine.getDimensions()).toEqual({ cols: 30, rows: 8 });
+    expect(canvas.style.width).toBe(`${term.renderer.getMetrics().width * 30}px`);
   });
 
   test('a resize sends the size report the app asked for (mode 2048)', async () => {
@@ -228,19 +181,25 @@ describe('Terminal write, resize and reset', () => {
     const titles: string[] = [];
     term.onTitleChange((t) => titles.push(t));
     term.write('hello\x1b]2;vim\x07\x1b]2;vim\x07');
-    const before = term.wasmTerm;
+    const before = term.engine;
     term.reset();
-    expect(term.wasmTerm).not.toBe(before);
+    expect(term.engine).not.toBe(before);
     expect(screenText(term)[0]).toBe('');
     term.write('\x1b]2;vim\x07');
     expect(titles).toEqual(['vim', 'vim']);
   });
 
+  test('reset() empties the canvas at once, not with the next frame', async () => {
+    const { term } = await open();
+    term.write('old');
+    const clear = spyOn(term.renderer, 'clear');
+    term.reset();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   test('after reset() a selection is of the new engine', async () => {
-    const { term, container, doc } = await open({ copyOnSelect: false });
-    // The first canvas is the renderer's, which takes no mouse
-    const canvas = container.children.filter(({ tagName }) => tagName === 'canvas')[1];
-    const { width, height } = rendererOf(term).getMetrics();
+    const { term, canvas, doc } = await open({ copyOnSelect: false });
+    const { width, height } = term.renderer.getMetrics();
     const at = (col: number, row: number) => ({
       ...{ offsetX: col * width + 1, offsetY: row * height + 1, button: 0 },
       ...{ target: canvas, preventDefault: () => {} },
@@ -273,19 +232,18 @@ describe('Terminal write, resize and reset', () => {
     expect(term.getSelection()).toBe('');
   });
 
-  test('getMode and hasMouseTracking read the engine', async () => {
-    const { term } = await open();
-    term.write('\x1b[?2004h\x1b[?1000h');
-    expect([term.getMode(2004), term.getMode(4, true), term.hasMouseTracking()]).toEqual([
-      true,
-      false,
-      true,
-    ]);
+  test('after reset() an app that turns mode 1004 on hears the focus again (ADR 053)', async () => {
+    const { term, sent } = await open();
+    term.write('\x1b[?1004h');
+    term.reset();
+    sent.length = 0;
+    term.write('\x1b[?1004h');
+    expect(sent).toHaveLength(1);
   });
 
   test('the cursor cell offset follows the cursor and the view', async () => {
     const { term } = await open();
-    const { width, height } = rendererOf(term).getMetrics();
+    const { width, height } = term.renderer.getMetrics();
     term.write('abc\r\nde');
     expect(term.getCursorCellOffset()).toEqual({ left: 2 * width, top: height });
   });
@@ -310,13 +268,6 @@ describe('Terminal paste', () => {
     term.paste('three');
     expect(sent).toEqual(['one\rtwo ', '\x1b[200~three\x1b[201~']);
   });
-
-  test('sends nothing with stdin disabled', async () => {
-    const { term, sent } = await open({ disableStdin: true });
-    term.paste('hello');
-    expect(sent).toEqual([]);
-    expect(engineOf(term).hasResponse()).toBe(false);
-  });
 });
 
 describe('Terminal clearScreen', () => {
@@ -333,7 +284,7 @@ describe('Terminal clearScreen', () => {
     expect(term.clearScreen()).toBe(true);
     expect(screenText(term)).toEqual(['$ make', '', '', '', '']);
     expect(scrollbackLines(term)).toEqual([]);
-    expect(engineOf(term).getCursor()).toMatchObject({ x: 6, y: 0 });
+    expect(term.engine.getCursor()).toMatchObject({ x: 6, y: 0 });
     // Output in progress carries on below the cursor's row
     term.write('\r\nok');
     expect(screenText(term)).toEqual(['$ make', 'ok', '', '', '']);
@@ -353,18 +304,11 @@ describe('Terminal clearScreen', () => {
     const { term, sent } = await open();
     fill(term);
     term.write('\x1b]133;A\x07~ > \x1b]133;B\x07ls');
-    expect(engineOf(term).cursorAtPrompt()).toBe(true);
+    expect(term.engine.cursorAtPrompt()).toBe(true);
     expect(term.clearScreen()).toBe(true);
     expect(screenText(term)).toEqual(['', '', '', '', '']);
     expect(scrollbackLines(term)).toEqual([]);
     expect(sent).toEqual(['\x0c']);
-  });
-
-  test('sends no FF with stdin disabled', async () => {
-    const { term, sent } = await open({ disableStdin: true });
-    term.write('\x1b]133;A\x07$ \x1b]133;B\x07');
-    expect(term.clearScreen()).toBe(true);
-    expect(sent).toEqual([]);
   });
 
   test('does nothing on the alternate screen, where the key goes to the app', async () => {
@@ -374,7 +318,7 @@ describe('Terminal clearScreen', () => {
     expect(term.clearScreen()).toBe(false);
     expect(screenText(term)[0]).toBe('vim');
     term.write('\x1b[?1049l');
-    expect(term.getScrollbackLength()).toBe(4);
+    expect(term.engine.getScrollbackLength()).toBe(4);
     expect(sent).toEqual([]);
   });
 
@@ -397,7 +341,7 @@ describe('Terminal clearScreen', () => {
     term.write('1mred\r\nnext');
     expect(screenText(term)).toEqual(['build red', 'next', '', '', '']);
     expect(scrollbackLines(term)).toEqual([]);
-    const red = screenCells(engineOf(term), 0)?.[6];
+    const red = screenCells(term.engine, 0)?.[6];
     expect(red && red.fg_r > red.fg_g).toBe(true);
   });
 
@@ -452,7 +396,7 @@ describe('Terminal find', () => {
     const harness = await open({ rows: 4, scrollbackLines: 1000 });
     const { term, clock } = harness;
     const highlights: unknown[] = [];
-    const renderer = rendererOf(term);
+    const renderer = term.renderer;
     const setSearchHighlights = renderer.setSearchHighlights.bind(renderer);
     renderer.setSearchHighlights = (hl) => {
       highlights.push(hl);
@@ -477,7 +421,6 @@ describe('Terminal find', () => {
     needleAbove(term);
     term.find('needle');
     frames(2);
-    expect(term.finding).toBe(true);
     expect(term.findNext()).toBe(true);
     const view = term.viewportY;
     expect(view).toBeGreaterThan(0);
@@ -486,7 +429,7 @@ describe('Terminal find', () => {
     frames();
     expect(term.viewportY).toBe(view + 3);
     // The view still starts at the match
-    expect(term.getScrollbackLength() - term.viewportY).toBe(0);
+    expect(term.engine.getScrollbackLength() - term.viewportY).toBe(0);
     expect(term.findPrevious()).toBe(true);
   });
 
@@ -496,9 +439,9 @@ describe('Terminal find', () => {
     term.find('line');
     frames(2);
     term.scrollToLine(5);
-    const scrollback = term.getScrollbackLength();
+    const scrollback = term.engine.getScrollbackLength();
     term.write('x\r\n');
-    expect(term.viewportY).toBe(5 + term.getScrollbackLength() - scrollback);
+    expect(term.viewportY).toBe(5 + term.engine.getScrollbackLength() - scrollback);
     expect(term.viewportY).toBeGreaterThan(5);
   });
 
@@ -542,8 +485,8 @@ describe('Terminal find', () => {
     frames();
     term.findNext();
     frames();
-    term.endFind();
-    expect(term.finding).toBe(false);
+    term.find('');
+    expect(term.findNext()).toBe(false);
     expect(last()).toBeNull();
     expect(states[states.length - 1]).toEqual({ total: 0, selected: null });
     frames();
@@ -604,6 +547,17 @@ describe('Terminal output effects', () => {
     expect(shown).toHaveLength(2);
   });
 
+  test('the effects of one write go out in a fixed order: bell, title, clipboard, notification', async () => {
+    const { term } = await open({ clipboardWrite: true });
+    const log: string[] = [];
+    term.onDesktopNotification(() => log.push('notification'));
+    term.onClipboardWrite(() => log.push('clipboard'));
+    term.onTitleChange(() => log.push('title'));
+    term.onBell(() => log.push('bell'));
+    term.write('\x1b]9;done\x07\x1b]52;c;aGk=\x07\x1b]2;vim\x07\x07');
+    expect(log).toEqual(['bell', 'title', 'clipboard', 'notification']);
+  });
+
   test('reports when a write sets mode 1004, and on resyncFocus, the focus it has', async () => {
     // The focus tracker's own tests are in core/focus-tracker.test.ts (ADR 053)
     const { term, sent, doc } = await open();
@@ -618,14 +572,33 @@ describe('Terminal output effects', () => {
 });
 
 describe('Terminal input', () => {
-  // The input route's own tests are in core/terminal-controllers.test.ts (ADR 051).
-  test('a key goes to onData and scrolls to the bottom', async () => {
-    const { term, sent, container } = await open();
+  // Keys and text clear the selection and scroll to the bottom; a mouse report leaves both,
+  // so a Shift selection outlives the app's hover and clicks (ADR 051, ADR 055).
+  /** A view scrolled back whose selection clears, scrolls and input are logged. */
+  async function scrolledBack() {
+    const { term, container } = await open();
     term.write('x\r\n'.repeat(10));
     term.scrollToLine(3);
+    const log: string[] = [];
+    term.clearSelection = () => void log.push('clear selection');
+    term.onScroll((y) => log.push(`scroll ${y}`));
+    term.onData((data) => log.push(data));
+    return { term, container, log };
+  }
+
+  test('a key clears the selection, scrolls to the bottom, then goes to onData', async () => {
+    const { container, log } = await scrolledBack();
     container.dispatch(keydown('a'));
-    expect(sent).toContain('a');
-    expect(term.viewportY).toBe(0);
+    expect(log).toEqual(['clear selection', 'scroll 0', 'a']);
+  });
+
+  test('a mouse report only goes to onData', async () => {
+    const { term, container, log } = await scrolledBack();
+    term.write('\x1b[?1000h\x1b[?1006h');
+    const press = { type: 'mousedown', button: 0, buttons: 1, clientX: 1, clientY: 1 };
+    container.dispatch(press);
+    expect(log).toEqual(['\x1b[<0;1;1M']);
+    expect(term.viewportY).toBe(3);
   });
 
   test('Cmd+C copies through the terminal; with nothing selected the browser keeps the key', async () => {
@@ -662,8 +635,8 @@ describe('Terminal scrolling', () => {
     term.scrollLines(-2);
     term.scrollToLine(100);
     term.scrollToBottom();
-    expect(scrolls).toEqual([2, term.getScrollbackLength(), 0]);
-    expect(term.getViewportY()).toBe(0);
+    expect(scrolls).toEqual([2, term.engine.getScrollbackLength(), 0]);
+    expect(term.viewportY).toBe(0);
   });
 
   test('jumpToPrompt scrolls a prompt to the top row, up and down, and back to the bottom', async () => {
@@ -700,7 +673,7 @@ describe('Terminal scrolling', () => {
     const { term, clock } = await open();
     term.write('x\r\n'.repeat(10));
     const opacities: number[] = [];
-    const renderer = rendererOf(term);
+    const renderer = term.renderer;
     const render = renderer.render.bind(renderer);
     renderer.render = (...args) => {
       opacities.push(args[3] ?? 1);

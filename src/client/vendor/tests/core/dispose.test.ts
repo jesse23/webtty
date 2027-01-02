@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { RecordingTarget } from '../../../test-support/recording-target';
 import { Terminal } from '../../terminal/terminal';
+import { terminalOptions } from '../support/plain-options';
 import { fire } from '../support/selection-fixture';
 import {
   openTerminal,
@@ -85,7 +86,76 @@ describe('Terminal.dispose()', () => {
     expect(targets.map((target) => target.removed.length)).toEqual(removed);
   });
 
-  test('an open() that fails part way leaves nothing behind', async () => {
+  test('the engine is freed, also the one that a reset made', async () => {
+    h = await openTerminal();
+    const { term } = h;
+    const freed: string[] = [];
+    const watch = (name: string) => {
+      const { engine } = term;
+      const free = engine.free.bind(engine);
+      engine.free = () => {
+        freed.push(name);
+        free();
+      };
+    };
+    watch('first');
+    term.reset();
+    watch('second');
+    expect(freed).toEqual(['first']);
+    term.dispose();
+    expect(freed).toEqual(['first', 'second']);
+  });
+
+  test.each<[string, (h: TerminalHarness) => void]>([
+    [
+      'in a frame, before it renders',
+      ({ term, clock }) => {
+        term.attachBeforeRender(() => term.dispose());
+        clock.frame();
+      },
+    ],
+    [
+      'when the matches of a search change',
+      ({ term, clock }) => {
+        term.write('needle');
+        term.onFindChange(() => term.dispose());
+        term.find('needle');
+        clock.frame();
+      },
+    ],
+    [
+      'when the size changes',
+      ({ term }) => {
+        term.onResize(() => term.dispose());
+        term.resize(30, 8);
+      },
+    ],
+  ])('a listener may dispose the terminal %s: nothing goes on', async (_when, act) => {
+    h = await openTerminal();
+    const targets = targetsOf(h.container, h);
+    act(h);
+    expect(leftover(targets, h)).toEqual(NOTHING);
+  });
+
+  test.each<[string, (term: Terminal) => void]>([
+    ['write', (term) => term.write('x')],
+    ['paste', (term) => term.paste('x')],
+    ['resize', (term) => term.resize(30, 8)],
+    ['reset', (term) => term.reset()],
+    ['clearScreen', (term) => term.clearScreen()],
+  ])('%s() after it throws, and starts nothing again', async (_name, call) => {
+    h = await openTerminal();
+    const { term } = h;
+    const targets = targetsOf(h.container, h);
+    const { engine } = term;
+    term.dispose();
+    expect(() => call(term)).toThrow('Terminal has been disposed');
+    expect(leftover(targets, h)).toEqual(NOTHING);
+    // Nobody would free an engine made now
+    expect(term.engine).toBe(engine);
+  });
+
+  test('a terminal that fails part way leaves nothing behind', async () => {
     const engine = await loadEngine();
     globals = stubGlobals();
     const container = globals.element();
@@ -95,8 +165,10 @@ describe('Terminal.dispose()', () => {
       if (type === 'keydown') throw new Error('no keys');
       add(type, ...rest);
     };
-    const term = new Terminal({ engine, cols: 20, rows: 5, cursorBlink: true });
-    expect(() => term.open(container as unknown as HTMLElement)).toThrow('no keys');
+    const parent = container as unknown as HTMLElement;
+    const options = terminalOptions({ engine, cols: 20, rows: 5 });
+    expect(() => new Terminal(parent, options)).toThrow('no keys');
+    expect(container.children).toEqual([]);
     const targets = targetsOf(container, globals);
     expect(targets.some((target) => target.added.length > 0)).toBe(true);
     expect(leftover(targets, globals)).toEqual(NOTHING);

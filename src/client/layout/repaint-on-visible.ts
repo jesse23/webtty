@@ -14,9 +14,7 @@ export function installRepaintOnVisible(ctx: ClientContext): RepaintOnVisibleFea
   const { term, doc } = ctx;
   return listen(doc, 'visibilitychange', () => {
     if (doc.visibilityState !== 'visible') return;
-    if (term.renderer && term.wasmTerm) {
-      // Without the scrollbar: the render loop's next frame paints it at its opacity
-      term.renderer.render(term.wasmTerm, true, term.viewportY, 0);
-    }
+    // Without the scrollbar: the render loop's next frame paints it at its opacity
+    term.renderer.render(term.engine, true, term.viewportY, 0);
   });
 }

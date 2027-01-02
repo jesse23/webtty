@@ -26,7 +26,7 @@ export function installFontZoom(ctx: ClientContext, deps: FontZoomDeps): FontZoo
     e.preventDefault();
     e.stopPropagation();
     fontSize = zoomedFontSize(step, fontSize, config.fontSize);
-    term.options.fontSize = fontSize;
+    term.setFontSize(fontSize);
     deps.fit();
   };
   // ClientWindow is a plain listener target, so its events arrive untyped.

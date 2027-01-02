@@ -5,7 +5,8 @@
 // where that repaint starts. Nothing needs to be added to the output.
 
 import type { Terminal } from '../vendor/terminal';
-import type { FitterHost, GridProposal } from './fitter';
+import type { GridSize } from './fit-grid';
+import type { FitterHost } from './fitter';
 import { repaintStart } from './repaint-start';
 
 const HOME = '\x1b[H';
@@ -54,9 +55,9 @@ export interface ResizeTimers {
 /** The fitter's terminal behind ConPTY: one resize at a time is with ConPTY, the last one asked for is next. */
 export class ConptyResize implements FitterHost {
   /** The size ConPTY was sent, until the terminal has it too. */
-  private sent: GridProposal | null = null;
+  private sent: GridSize | null = null;
   /** The size asked for since, to send next. */
-  private next: GridProposal | null = null;
+  private next: GridSize | null = null;
   private timer = 0;
   /** The first fit, right after the page loads, has no lines to lose and is not held up. */
   private started = false;
@@ -68,7 +69,7 @@ export class ConptyResize implements FitterHost {
   applying = false;
 
   constructor(
-    private readonly term: Pick<Terminal, keyof FitterHost | 'wasmTerm'>,
+    private readonly term: Pick<Terminal, keyof FitterHost | 'engine'>,
     private readonly link: ResizeLink,
     private readonly timers: ResizeTimers,
   ) {}
@@ -131,9 +132,9 @@ export class ConptyResize implements FitterHost {
       write(data);
       return;
     }
-    const cursor = this.term.wasmTerm?.getCursor();
+    const cursor = this.term.engine.getCursor();
     const starts =
-      cursor?.y === 0
+      cursor.y === 0
         ? !cursor.visible || data.includes(HIDE_CURSOR) || data.includes(HOME)
         : REPAINT.test(data);
     if (!starts) {
@@ -151,14 +152,9 @@ export class ConptyResize implements FitterHost {
    * not go home first, so the repaint starts where it hides the cursor, or at once if the
    * cursor is hidden already. The replay of earlier output uses this too.
    */
-  follow(
-    data: string,
-    size: GridProposal,
-    resize: () => void,
-    write: (data: string) => void,
-  ): void {
-    const cursor = this.term.wasmTerm?.getCursor();
-    const top = cursor?.y === 0;
+  follow(data: string, size: GridSize, resize: () => void, write: (data: string) => void): void {
+    const cursor = this.term.engine.getCursor();
+    const top = cursor.y === 0;
     if (top && !cursor.visible) {
       resize();
       write(data);
@@ -192,12 +188,12 @@ export class ConptyResize implements FitterHost {
    */
   private keepAbove(
     repaint: string,
-    size: GridProposal,
+    size: GridSize,
     resize: () => void,
     write: (data: string) => void,
   ): boolean {
-    const engine = this.term.wasmTerm;
-    if (!engine || engine.isAlternateScreen()) return false;
+    const { engine } = this.term;
+    if (engine.isAlternateScreen()) return false;
     const top = engine.getScrollbackLength();
     const screen = Array.from({ length: engine.rows }, (_, y) => engine.rowAt(top + y));
     const cells = screen.map((row) => row?.cells ?? null);
@@ -237,10 +233,10 @@ export class ConptyResize implements FitterHost {
    * not printed yet when it got smaller is in the repaint only, and moved its top row on by
    * one: the rows above it go to the scrollback, or the repaint covers them.
    */
-  private rowsAbove(repaint: string, { cols, rows }: GridProposal): number {
+  private rowsAbove(repaint: string, { cols, rows }: GridSize): number {
     const first = FIRST_ROW.exec(repaint)?.[1].replace(ALL_COLORS, '').trimEnd();
-    const engine = this.term.wasmTerm;
-    if (!first || !engine || engine.isAlternateScreen()) return 0;
+    const { engine } = this.term;
+    if (!first || engine.isAlternateScreen()) return 0;
     for (let y = 0; y < rows; y++) {
       const row = (engine.rowAt(engine.getScrollbackLength() + y)?.cells ?? [])
         .map((cell) => (cell.width ? String.fromCodePoint(cell.codepoint || 32) : ''))
@@ -253,7 +249,7 @@ export class ConptyResize implements FitterHost {
   }
 
   /** Waits for the repaint at `size`, longer if ConPTY is behind with a program's output. */
-  private wait(size: GridProposal, waits = 1): void {
+  private wait(size: GridSize, waits = 1): void {
     this.sent = size;
     this.printing = false;
     this.timer = this.timers.setTimeout(() => {

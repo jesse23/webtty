@@ -11,8 +11,9 @@
 // painted at its end, before the next one begins: an app that sends updates back to back
 // would otherwise be caught inside one on every frame.
 
-import type { SyncHoldHost } from './host-types';
+import { browserClock, type Clock } from './clock';
 import { lastSyncEnd, scanSyncBegin, scanSyncBeginBytes } from './sync-scan';
+import type { TerminalContext } from './terminal-context';
 
 /** Synchronized output: the app brackets an update with `CSI ? 2026 h` and `CSI ? 2026 l`. */
 export const SYNCHRONIZED_OUTPUT_MODE = 2026;
@@ -29,10 +30,10 @@ export class SyncHold {
   /** A frame was held since the last paint: the next update to end paints at its end. */
   private waiting = false;
 
-  /** `now` is the clock a write is timed on; a frame passes its own timestamp. */
+  /** `clock` is what a write is timed on; a frame passes its own timestamp. */
   constructor(
-    private readonly host: SyncHoldHost,
-    private readonly now: () => number = () => performance.now(),
+    private readonly terminal: Pick<TerminalContext, 'engine'>,
+    private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
   /**
@@ -44,8 +45,8 @@ export class SyncHold {
     const scan =
       typeof data === 'string' ? scanSyncBegin(data, carry) : scanSyncBeginBytes(data, carry);
     this.carry = scan.carry;
-    if (scan.begun) this.since = this.now();
-    else if (!this.host.active()) this.since = null;
+    if (scan.begun) this.since = this.clock.now();
+    else if (!this.inUpdate()) this.since = null;
   }
 
   /**
@@ -54,14 +55,14 @@ export class SyncHold {
    * asking `held` never changes the engine.
    */
   expire(now: number): void {
-    if (!this.host.active()) {
+    if (!this.inUpdate()) {
       this.since = null;
       return;
     }
     // An update begun in a form the scan does not read (a C1 CSI) is timed from its first frame
     this.since ??= now;
     if (now - this.since < SYNC_HOLD_MAX_MS) return;
-    this.host.end();
+    this.terminal.engine.setMode(SYNCHRONIZED_OUTPUT_MODE, false);
     this.since = null;
   }
 
@@ -70,13 +71,13 @@ export class SyncHold {
    * ago, or one the render loop has not timed yet. A read: an update past its time is
    * ended by the loop's `expire`.
    */
-  held(now: number = this.now()): boolean {
-    return this.host.active() && (this.since === null || now - this.since < SYNC_HOLD_MAX_MS);
+  held(now: number = this.clock.now()): boolean {
+    return this.inUpdate() && (this.since === null || now - this.since < SYNC_HOLD_MAX_MS);
   }
 
   /** The app's synchronized update is still open: the output written so far began one that has not ended. */
   inUpdate(): boolean {
-    return this.host.active();
+    return this.terminal.engine.getMode(SYNCHRONIZED_OUTPUT_MODE);
   }
 
   /** The render loop held a frame's paint. */

@@ -8,24 +8,9 @@
  * cells have: a dark sidebar stays dark, the main area stays light. Under a last row with
  * Powerline symbols it stays empty, as in Ghostty: a bar ends with its round ends.
  */
+import type { VisibleArea } from '../vendor/terminal';
 import { computeEdgeRects, type Rect } from './edge-rects';
 import { terminalCanvas } from './terminal-canvas';
-
-/** A canvas and the rows of it in view, in canvas pixels. */
-export interface VisibleArea {
-  canvas: HTMLCanvasElement;
-  y: number;
-  height: number;
-  /**
-   * The bottom pixel line of the last row in view. At a fraction of a line the part in
-   * view ends inside that row, through its glyphs; its own last line is the background.
-   */
-  lastLine: number;
-  /** The last row's colours end with it: the bottom strip stays the container's background. */
-  endsInRow?: boolean;
-  /** Changes whenever the canvas is drawn on; absent: assume it changed every frame. */
-  version?: number;
-}
 
 /** The browser objects the strips are built in and painted with. */
 export interface EdgeExtenderDeps {
@@ -79,11 +64,8 @@ export class EdgeExtender {
   constructor(
     private readonly container: HTMLElement,
     private readonly padding: number,
-    /**
-     * The canvas the terminal draws on and the part of it in view, in canvas pixels, when
-     * that is not the terminal canvas (ADR 043). Undefined: all of the terminal canvas.
-     */
-    private readonly visibleArea: () => VisibleArea | undefined = () => undefined,
+    /** The canvas the terminal draws on and the part of it in view (ADR 043). */
+    private readonly visibleArea: () => VisibleArea,
     private readonly deps: EdgeExtenderDeps = { document: container.ownerDocument, window },
   ) {
     this.bottom = createStrip(deps.document);
@@ -130,36 +112,35 @@ export class EdgeExtender {
 
   private readonly paint = (): void => {
     this.frame = null;
-    const terminal = terminalCanvas(this.container);
-    const area =
-      this.visibleArea() ??
-      (terminal
-        ? { canvas: terminal, y: 0, height: terminal.height, lastLine: terminal.height - 1 }
-        : null);
-    const src = area?.canvas;
-    if (!area || !src || src.width === 0 || area.height === 0) return;
+    const area = this.visibleArea();
+    const { canvas: src, version, y, height, lastLine, endsInRow } = area;
+    if (src.width === 0 || height === 0) return;
     // Copying every frame kept the compositor from ever idling; copy only on a change.
-    const from =
-      area.version === undefined
-        ? ''
-        : `${area.version} ${area.y} ${area.height} ${area.lastLine} ${area.endsInRow} ${src.width}`;
-    const unchanged = from !== '' && from === this.painted;
-    this.painted = from;
-    if (unchanged) {
-      this.frame = this.deps.window.requestAnimationFrame(this.paint);
-      return;
-    }
-    if (this.bottom?.visible) {
-      const { ctx, el } = this.bottom;
-      if (area.endsInRow) ctx.clearRect(0, 0, el.width, el.height);
-      else ctx.drawImage(src, 0, area.lastLine, src.width, 1, 0, 0, el.width, el.height);
-    }
-    if (this.right?.visible) {
-      const { ctx, el } = this.right;
-      ctx.drawImage(src, src.width - 1, area.y, 1, area.height, 0, 0, el.width, el.height);
+    const from = `${version} ${y} ${height} ${lastLine} ${endsInRow} ${src.width}`;
+    if (from !== this.painted) {
+      this.painted = from;
+      this.copyEdges(area);
     }
     if (this.bottom?.visible || this.right?.visible) {
       this.frame = this.deps.window.requestAnimationFrame(this.paint);
     }
   };
+
+  /**
+   * The last row's bottom pixel line into the bottom strip and the last pixel column into
+   * the right one. At a fraction of a line the part in view ends inside the last row,
+   * through its glyphs; its own last line is the background. Where the row's colours end
+   * with it, the bottom strip stays the container's background.
+   */
+  private copyEdges({ canvas: src, y, height, lastLine, endsInRow }: VisibleArea): void {
+    if (this.bottom?.visible) {
+      const { ctx, el } = this.bottom;
+      if (endsInRow) ctx.clearRect(0, 0, el.width, el.height);
+      else ctx.drawImage(src, 0, lastLine, src.width, 1, 0, 0, el.width, el.height);
+    }
+    if (this.right?.visible) {
+      const { ctx, el } = this.right;
+      ctx.drawImage(src, src.width - 1, y, 1, height, 0, 0, el.width, el.height);
+    }
+  }
 }

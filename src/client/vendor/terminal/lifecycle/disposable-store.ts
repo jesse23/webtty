@@ -3,10 +3,7 @@
 // listeners, timers, animation frames, emitter subscriptions, and releases it once, in
 // reverse order; listen() adds a DOM listener and returns the Disposable that removes it.
 
-/**
- * Anything that releases what it holds. The same shape as xterm's `IDisposable`, so an
- * emitter subscription goes into a store as it is.
- */
+/** Anything that releases what it holds; every event subscription is one. */
 export interface Disposable {
   dispose(): void;
 }

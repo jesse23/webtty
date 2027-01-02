@@ -1,6 +1,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { SYNC_HOLD_MAX_MS, SyncHold } from '../../terminal/core/sync-hold';
-import { engineOf, openTerminal, rendererOf } from '../support/terminal-harness';
+import {
+  SYNC_HOLD_MAX_MS,
+  SYNCHRONIZED_OUTPUT_MODE,
+  SyncHold,
+} from '../../terminal/core/sync-hold';
+import { terminalContext } from '../support/fake-terminal-context';
+import { openTerminal } from '../support/terminal-harness';
 
 // The hold on painting during a synchronized update (DEC mode 2026, ADR 067): its timing
 // on a stand-in mode, and the real engine's mode through Terminal.renderHeld.
@@ -10,14 +15,17 @@ function standIn() {
   const mode = { on: false, ends: 0 };
   let now = 0;
   const hold = new SyncHold(
-    {
-      active: () => mode.on,
-      end: () => {
-        mode.on = false;
-        mode.ends++;
+    terminalContext({
+      engine: {
+        getMode: (id) => id === SYNCHRONIZED_OUTPUT_MODE && mode.on,
+        setMode: (id, on) => {
+          if (id !== SYNCHRONIZED_OUTPUT_MODE || on) return;
+          mode.on = false;
+          mode.ends++;
+        },
       },
-    },
-    () => now,
+    }),
+    { now: () => now },
   );
   /** Writes `data` at `at` ms, the mode following its last 2026 set or reset. */
   const write = (at: number, data: string) => {
@@ -145,7 +153,7 @@ describe('Terminal.renderHeld', () => {
     const h = await openTerminal();
     try {
       const { term, clock } = h;
-      const render = spyOn(rendererOf(term), 'render');
+      const render = spyOn(term.renderer, 'render');
       expect(term.renderHeld(clock.now())).toBe(false);
       term.write(`${BEGIN}half`);
       expect(term.renderHeld(clock.now())).toBe(true);
@@ -168,7 +176,7 @@ describe('Terminal.renderHeld', () => {
     const h = await openTerminal();
     try {
       const { term, clock, sent } = h;
-      const render = spyOn(rendererOf(term), 'render');
+      const render = spyOn(term.renderer, 'render');
       term.write(`${BEGIN}stuck`);
       // Typed input's echo waits while the update holds
       h.container.dispatch(keydown('a'));
@@ -178,7 +186,7 @@ describe('Terminal.renderHeld', () => {
       clock.advance(SYNC_HOLD_MAX_MS);
       clock.frame();
       expect(render).toHaveBeenCalledTimes(1);
-      expect(engineOf(term).getMode(2026)).toBe(false);
+      expect(term.engine.getMode(2026)).toBe(false);
       term.write('\x1b[?2026$p');
       expect(sent.at(-1)).toBe('\x1b[?2026;2$y');
       // The echo renders at once again
@@ -195,7 +203,7 @@ describe('Terminal.renderHeld', () => {
     const h = await openTerminal();
     try {
       const { term, clock } = h;
-      const render = spyOn(rendererOf(term), 'render');
+      const render = spyOn(term.renderer, 'render');
       const painted: number[] = [];
       term.onUpdatePainted(() => painted.push(render.mock.calls.length));
       term.write(`${BEGIN}first`);
@@ -219,7 +227,7 @@ describe('Terminal.renderHeld', () => {
     const h = await openTerminal();
     try {
       const { term, clock } = h;
-      const render = spyOn(rendererOf(term), 'render');
+      const render = spyOn(term.renderer, 'render');
       // Held, then a frame paints outside an update: no update end waits any more
       term.write(`${BEGIN}one`);
       clock.frame();

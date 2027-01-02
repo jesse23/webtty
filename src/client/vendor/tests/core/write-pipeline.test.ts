@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { TerminalEffects } from '../../engine/engine-types';
-import type { WriteEngine, WriteHost } from '../../terminal/core/host-types';
-import { WritePipeline } from '../../terminal/core/write-pipeline';
+import type { EngineTerminal, TerminalEffects } from '../../engine/engine-types';
+import { WritePipeline, type WriteSteps } from '../../terminal/core/write-pipeline';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // The write pipeline: one write's fixed order against a recording engine and host
@@ -24,9 +24,10 @@ interface Options {
   viewportY?: number;
   anchored?: boolean;
   alternate?: boolean;
-  disableStdin?: boolean;
   /** The engine write throws, as on a wasm trap. */
   throws?: boolean;
+  /** The app's synchronized update is still open after the write. */
+  inUpdate?: boolean;
   /** Where SyncHold.paintPoint says to paint; -1 by default. */
   paintAt?: number;
   /** The paint at an update's end throws, as a failing listener would. */
@@ -38,7 +39,7 @@ function recorded(options: Options = {}) {
   const calls: string[] = [];
   const replies = [...(options.replies ?? [])];
   let effects = options.effects ?? NO_EFFECTS;
-  const engine: WriteEngine = {
+  const engine: Partial<EngineTerminal> = {
     write: (data) => {
       if (options.throws) throw new Error('parse');
       calls.push(`engine.write ${JSON.stringify(typeof data === 'string' ? data : [...data])}`);
@@ -67,59 +68,62 @@ function recorded(options: Options = {}) {
       return once;
     },
   };
-  const host = recordingHost(calls, () => engine, options);
   const clock = new ManualClock();
-  return { calls, clock, pipeline: new WritePipeline(host, clock) };
+  return { calls, clock, pipeline: pipelineOn(engine, calls, options, clock) };
 }
 
-/** A host that logs every call into `calls`. */
-function recordingHost(
+/** A pipeline over `engine` whose other steps log every call into `calls`. */
+function pipelineOn(
+  engine: Partial<EngineTerminal>,
   calls: string[],
-  engine: () => WriteEngine | undefined,
-  options: Options,
-): WriteHost {
-  return {
+  options: Options = {},
+  clock = new ManualClock(),
+): WritePipeline {
+  const scrolled = (options.viewportY ?? 0) > 0;
+  const terminal = terminalContext({
     engine,
-    disableStdin: () => options.disableStdin ?? false,
-    send: (data) => calls.push(`send ${JSON.stringify(data)}`),
-    followFocusMode: () => calls.push('followFocusMode'),
-    bell: () => calls.push('bell'),
-    title: (title) => calls.push(`title ${title}`),
-    clipboardWrite: (text) => calls.push(`clipboard ${text}`),
-    notify: (n) => calls.push(`notify ${n.title}/${n.body}`),
-    outputChanged: () => calls.push('outputChanged'),
-    findAnchored: () => options.anchored ?? false,
-    scrollToBottom: () => calls.push('scrollToBottom'),
-    pinView: () => {
-      calls.push('pinView');
-      return (options.viewportY ?? 0) > 0;
+    send: (data) => void calls.push(`send ${JSON.stringify(data)}`),
+    scrollToBottom: () => void calls.push('scrollToBottom'),
+  });
+  const steps: WriteSteps = {
+    viewport: {
+      pin: () => {
+        calls.push('pinView');
+        return scrolled;
+      },
+      unpin: () => calls.push('unpinView'),
+      track: () => {
+        calls.push('trackView');
+        return scrolled ? () => calls.push('untrackView') : null;
+      },
     },
-    unpinView: () => calls.push('unpinView'),
-    trackView: () => {
-      calls.push('trackView');
-      return (options.viewportY ?? 0) > 0 ? () => calls.push('untrackView') : null;
+    finder: { anchored: options.anchored ?? false },
+    sync: {
+      wrote: (data) => calls.push(`wroteOutput ${JSON.stringify(data)}`),
+      inUpdate: () => options.inUpdate ?? false,
+      held: () => options.inUpdate ?? false,
+      paintPoint: () => options.paintAt ?? -1,
     },
-    syncPaintPoint: () => options.paintAt ?? -1,
-    paintUpdate: () => {
-      calls.push('paintUpdate');
+    wheel: { answered: () => calls.push('answered') },
+    focus: { followMode: () => calls.push('followFocusMode') },
+    effects: ({ title }) => {
+      if (title !== null) calls.push(`effects of ${title}`);
+    },
+    paint: () => {
+      calls.push('paint');
       if (options.paintThrows) throw new Error('paint');
     },
-    wroteOutput: (data) => calls.push(`wroteOutput ${JSON.stringify(data)}`),
-    renderEcho: () => calls.push('renderEcho'),
+    updatePainted: () => calls.push('updatePainted'),
   };
+  return new WritePipeline(terminal, steps, clock);
 }
 
 describe('WritePipeline order', () => {
-  test('view pinned, write, sync timing, replies, focus edge, effects, link cache, callback, echo', () => {
+  test('view pinned, write, sync timing, replies, focus edge, effects, callback, echo', () => {
     const { calls, clock, pipeline } = recorded({
       effects: {
-        bell: true,
+        ...NO_EFFECTS,
         title: 'vim',
-        clipboard: 'copied',
-        notifications: [
-          { title: 'a', body: '1' },
-          { title: 'b', body: '2' },
-        ],
       },
       replies: ['\x1b[1;1R', '\x1b[0n'],
       viewportY: 5,
@@ -132,19 +136,15 @@ describe('WritePipeline order', () => {
       'engine.write "x"',
       'unpinView',
       'wroteOutput "x"',
+      'answered',
       'reply \x1b[1;1R',
       'send "\\u001b[1;1R"',
       'reply \x1b[0n',
       'send "\\u001b[0n"',
       'followFocusMode',
       'readEffects',
-      'bell',
-      'title vim',
-      'clipboard copied',
-      'notify a/1',
-      'notify b/2',
-      'outputChanged',
-      'renderEcho',
+      'effects of vim',
+      'paint',
     ]);
     // The callback waits for the next frame
     expect(called).toBe(0);
@@ -159,9 +159,9 @@ describe('WritePipeline order', () => {
       'pinView',
       'engine.write "x"',
       'wroteOutput "x"',
+      'answered',
       'followFocusMode',
       'readEffects',
-      'outputChanged',
     ]);
     expect(clock.pending.frames).toBe(0);
   });
@@ -171,7 +171,7 @@ describe('WritePipeline order', () => {
     pipeline.awaitEcho();
     pipeline.write('a');
     pipeline.write('b');
-    expect(calls.filter((c) => c === 'renderEcho')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'paint')).toHaveLength(1);
   });
 
   test.each([
@@ -195,7 +195,7 @@ describe('WritePipeline order', () => {
   test('the sync hold sees all the output, the part a waiting clear came after too (ADR 067)', async () => {
     const term = (await loadEngine()).createTerminal(20, 5);
     const calls: string[] = [];
-    const pipeline = new WritePipeline(recordingHost(calls, () => term, {}));
+    const pipeline = pipelineOn(term, calls);
     pipeline.write('\x1b[3');
     pipeline.clearAtGround();
     pipeline.write('C\x1b[?2026h');
@@ -206,13 +206,18 @@ describe('WritePipeline order', () => {
   });
 
   test('an update a held frame waits for is painted at its end, before the rest is written (ADR 067)', () => {
-    const writes = (c: string[]) => c.filter((x) => /^(engine\.write|paintUpdate)/.test(x));
+    const writes = (c: string[]) => c.filter((x) => /^(engine\.write|paint|updatePainted)/.test(x));
     const { calls, pipeline } = recorded({ paintAt: 3 });
     pipeline.write('endnext');
-    expect(writes(calls)).toEqual(['engine.write "end"', 'paintUpdate', 'engine.write "next"']);
+    expect(writes(calls)).toEqual([
+      'engine.write "end"',
+      'paint',
+      'updatePainted',
+      'engine.write "next"',
+    ]);
     const atEnd = recorded({ paintAt: 3 });
     atEnd.pipeline.write(new TextEncoder().encode('end'));
-    expect(writes(atEnd.calls)).toEqual(['engine.write [101,110,100]', 'paintUpdate']);
+    expect(writes(atEnd.calls)).toEqual(['engine.write [101,110,100]', 'paint', 'updatePainted']);
     // A pinned write keeps Ghostty's viewport off the view, and a find match moves the view
     // back only in the find step: both paint on a frame
     for (const options of [{ viewportY: 2 }, { anchored: true }]) {
@@ -220,6 +225,16 @@ describe('WritePipeline order', () => {
       whole.pipeline.write('endnext');
       expect(writes(whole.calls)).toEqual(['engine.write "endnext"']);
     }
+  });
+
+  test('inside a synchronized update nothing paints and no scroll tick is answered (ADR 067, ADR 069)', () => {
+    const { calls, pipeline } = recorded({ paintAt: 3, inUpdate: true });
+    pipeline.awaitEcho();
+    pipeline.write('endnext');
+    expect(calls.filter((c) => /^(engine|paint|update|answered)/.test(c))).toEqual([
+      'engine.write "end"',
+      'engine.write "next"',
+    ]);
   });
 
   test('a paint that throws still writes the rest of the output (ADR 067)', () => {
@@ -234,22 +249,19 @@ describe('WritePipeline order', () => {
   test('a waiting clear goes in at ground across the two halves of a painted write', async () => {
     const term = (await loadEngine()).createTerminal(20, 5);
     const calls: string[] = [];
-    const pipeline = new WritePipeline(recordingHost(calls, () => term, { paintAt: 4 }));
+    const pipeline = pipelineOn(term, calls, { paintAt: 4 });
     pipeline.write('top\r\n\x1b[3');
     pipeline.clearAtGround();
     pipeline.write('Cxx\x1b[?2026hbelow');
-    expect(calls).toContain('paintUpdate');
+    expect(calls).toContain('updatePainted');
     expect(term.getScrollbackLength()).toBe(0);
     term.free();
   });
 
-  test('drainReplies sends every queued reply, and nothing without an engine', () => {
+  test('drainReplies sends every queued reply', () => {
     const { calls, pipeline } = recorded({ replies: ['a', 'b'] });
     pipeline.drainReplies();
     expect(calls).toEqual(['reply a', 'send "a"', 'reply b', 'send "b"']);
-    const none: string[] = [];
-    new WritePipeline(recordingHost(none, () => undefined, {})).drainReplies();
-    expect(none).toEqual([]);
   });
 });
 
@@ -275,7 +287,7 @@ describe('WritePipeline clear at ground', () => {
     const loaded = await loadEngine();
     const term = loaded.createTerminal(20, 5);
     const calls: string[] = [];
-    const pipeline = new WritePipeline(recordingHost(calls, () => term, {}));
+    const pipeline = pipelineOn(term, calls);
     const sent = () => calls.filter((c) => c.startsWith('send'));
     return { term, pipeline, sent };
   }

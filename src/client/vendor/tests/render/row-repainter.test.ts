@@ -211,7 +211,7 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
       () => selection,
       () => view,
     );
-    let range: { startX: number; startY: number; endX: number; endY: number } | null = null;
+    let range: { startCol: number; startRow: number; endCol: number; endRow: number } | null = null;
     for (const overscan of [1, 3]) {
       const options = { overscan };
       const live = rasterRenderer(2, options);
@@ -243,7 +243,7 @@ describe('partial repaints equal a full redraw (ADR 043)', () => {
                 };
         } else {
           const y = Math.floor(random() * ROWS);
-          range = random() < 0.3 ? null : { startX: 2, startY: y, endX: 6, endY: y };
+          range = random() < 0.3 ? null : { startCol: 2, startRow: y, endCol: 6, endRow: y };
         }
         position = Math.max(0, Math.min(term.getScrollbackLength(), position));
         const { line, offset } = splitPosition(position, h, 2);

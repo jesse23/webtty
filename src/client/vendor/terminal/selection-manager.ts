@@ -6,11 +6,8 @@
 // (ADR 043, ADR 051, ADR 057, ADR 061); dispose() releases all of it (ADR 065).
 
 import type { ScreenCell, ScreenRange } from '../engine/engine-types';
-import type {
-  SelectionCanvasSource,
-  SelectionEngineSource,
-  SelectionHost,
-} from './core/host-types';
+import type { Clock } from './core/clock';
+import type { TerminalContext } from './core/terminal-context';
 import { pointerCell, viewportRowToBufferRow } from './core/terminal-geometry';
 import { DisposableStore, type ListenerTarget, listen } from './lifecycle/disposable-store';
 import { pressToApp } from './mouse-route';
@@ -18,13 +15,12 @@ import type { CellRange } from './render/cell-range';
 import {
   AUTO_SCROLL_LINES,
   AutoScroll,
-  type AutoScrollTimers,
   edgeDirection,
   extendedEnd,
   type ScrollDirection,
 } from './selection/auto-scroll';
 import { copyText } from './selection/clipboard-copy';
-import { ContextMenuTextarea, type MenuTimers } from './selection/context-menu-textarea';
+import { ContextMenuTextarea } from './selection/context-menu-textarea';
 import {
   outsideRect,
   pastDragThreshold,
@@ -35,7 +31,7 @@ import {
 /** The browser globals the manager uses, injected by tests; production reads the page's. */
 export interface SelectionDeps {
   document?: Document;
-  timers?: AutoScrollTimers & MenuTimers;
+  clock?: Clock;
   /** The clipboard a copy goes to; by default the page's, read at each copy. */
   clipboard?: Pick<Clipboard, 'writeText'>;
 }
@@ -52,22 +48,17 @@ export class SelectionManager {
   // Where the last press was, so a click that began inside the canvas does not clear
   private downTarget: EventTarget | null = null;
 
-  private readonly canvas: HTMLCanvasElement;
   private readonly autoScroll: AutoScroll;
   private readonly contextMenu: ContextMenuTextarea;
   private readonly listeners = new DisposableStore();
 
   constructor(
-    private readonly terminal: SelectionHost,
-    private readonly renderer: SelectionCanvasSource,
-    private wasmTerm: SelectionEngineSource,
-    private readonly textarea: HTMLTextAreaElement,
+    private readonly terminal: TerminalContext,
     private readonly deps: SelectionDeps = {},
   ) {
     const doc = deps.document ?? document;
-    this.canvas = renderer.getCanvas();
-    this.contextMenu = new ContextMenuTextarea(textarea, doc, deps.timers);
-    this.autoScroll = new AutoScroll((direction) => this.autoScrollStep(direction), deps.timers);
+    this.contextMenu = new ContextMenuTextarea(terminal.textarea, doc, deps.clock);
+    this.autoScroll = new AutoScroll((direction) => this.autoScrollStep(direction), deps.clock);
     this.attach(doc);
   }
 
@@ -75,7 +66,7 @@ export class SelectionManager {
   getSelection(): string {
     // Ghostty builds the text as it copies: soft-wrapped rows joined, trailing spaces
     // trimmed, spacer cells skipped. (ADR 050)
-    return this.ends ? this.wasmTerm.selectionText(this.ends.start, this.ends.end) : '';
+    return this.ends ? this.terminal.engine.selectionText(this.ends.start, this.ends.end) : '';
   }
 
   /** Whether there is a selection; a press is none until it is a drag, so a click never flashes. */
@@ -88,7 +79,7 @@ export class SelectionManager {
     if (!this.hasSelection()) return false;
     const text = this.getSelection();
     if (!text) return false;
-    copyText(text, this.textarea, this.deps.clipboard ?? navigator.clipboard);
+    copyText(text, this.terminal.textarea, this.deps.clipboard ?? navigator.clipboard);
     return true;
   }
 
@@ -102,9 +93,8 @@ export class SelectionManager {
     this.endDrag();
   }
 
-  /** Reads the engine that a reset made; what was selected were rows of the old one. (webtty) */
-  engineReplaced(engine: SelectionEngineSource): void {
-    this.wasmTerm = engine;
+  /** A reset made a new engine; what was selected were rows of the old one. (webtty) */
+  engineReplaced(): void {
     this.ends = null;
     this.endDrag();
   }
@@ -138,7 +128,8 @@ export class SelectionManager {
 
   /** Adds the listeners in upstream's order, which the listener snapshot pins (ADR 064). */
   private attach(doc: Document): void {
-    const { canvas, listeners } = this;
+    const { listeners } = this;
+    const { canvas } = this.terminal;
     const on = (target: ListenerTarget, type: string, handle: (e: MouseEvent) => void) =>
       listeners.add(listen(target, type, (e) => handle(e as MouseEvent)));
     on(canvas, 'mousedown', (e) => this.canvasDown(e));
@@ -164,7 +155,7 @@ export class SelectionManager {
   private canvasDown(e: MouseEvent): void {
     if (e.button !== 0) return;
     // The canvas has no tabindex; its parent, the container, takes keyboard focus
-    this.canvas.parentElement?.focus();
+    this.terminal.canvas.parentElement?.focus();
     // A press the app takes starts no selection and leaves the current one; Shift selects
     // here instead. (webtty, ADR 051)
     if (this.appTakesPress(e)) return;
@@ -177,7 +168,7 @@ export class SelectionManager {
   private canvasMove(e: MouseEvent): void {
     if (!this.dragging(e.offsetX, e.offsetY)) return;
     this.extendTo(this.pointAt(e.offsetX, e.offsetY));
-    this.autoScroll.scroll(edgeDirection(e.offsetY, this.canvas.clientHeight));
+    this.autoScroll.scroll(edgeDirection(e.offsetY, this.terminal.canvas.clientHeight));
   }
 
   /**
@@ -187,7 +178,7 @@ export class SelectionManager {
    */
   private documentMove(e: MouseEvent): void {
     if (!this.press) return;
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = this.terminal.canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (!this.dragging(x, y) || !outsideRect(rect, e.clientX, e.clientY)) return;
@@ -200,7 +191,8 @@ export class SelectionManager {
   private dragging(x: number, y: number): boolean {
     const { press } = this;
     if (!press) return false;
-    press.isDrag ||= pastDragThreshold(x - press.x, y - press.y, this.renderer.charWidth);
+    const cellWidth = this.terminal.renderer.getMetrics().width;
+    press.isDrag ||= pastDragThreshold(x - press.x, y - press.y, cellWidth);
     return press.isDrag;
   }
 
@@ -227,10 +219,10 @@ export class SelectionManager {
   }
 
   private clickRange(cell: ScreenCell, e: MouseEvent): ScreenRange | null {
-    if (e.detail === 2) return this.wasmTerm.selectWord(cell);
+    if (e.detail === 2) return this.terminal.engine.selectWord(cell);
     return e.ctrlKey || e.metaKey
-      ? this.wasmTerm.selectOutput(cell)
-      : this.wasmTerm.selectLine(cell);
+      ? this.terminal.engine.selectOutput(cell)
+      : this.terminal.engine.selectLine(cell);
   }
 
   /**
@@ -239,7 +231,7 @@ export class SelectionManager {
    */
   private documentClick(e: MouseEvent): void {
     if (this.press) return;
-    const inside = (target: EventTarget | null) => this.canvas.contains(target as Node | null);
+    const inside = (target: EventTarget | null) => this.terminal.canvas.contains(target as Node | null);
     if (!inside(this.downTarget) && !inside(e.target)) this.clearSelection();
   }
 
@@ -247,7 +239,7 @@ export class SelectionManager {
   private autoScrollStep(direction: ScrollDirection): void {
     this.terminal.scrollLines(AUTO_SCROLL_LINES * direction);
     if (!this.ends) return;
-    const { rows, cols } = this.wasmTerm.getDimensions();
+    const { rows, cols } = this.terminal.engine.getDimensions();
     const top = this.toScreenRow(0);
     const view = { top, bottom: top + rows - 1, lastCol: cols - 1 };
     const end = extendedEnd(this.ends.end, direction, view);
@@ -277,12 +269,14 @@ export class SelectionManager {
 
   /** Whether the app takes a press: it tracks the mouse and Shift is up (webtty, ADR 051). */
   private appTakesPress(e: MouseEvent): boolean {
-    return pressToApp(this.wasmTerm.hasMouseTracking(), e.shiftKey);
+    return pressToApp(this.terminal.engine.hasMouseTracking(), e.shiftKey);
   }
 
   /** The cell under a canvas-relative pixel position, the nearest one for a position outside. */
   private pointAt(x: number, y: number): ScreenCell {
-    const cell = pointerCell(x, y, { left: 0, top: 0 }, this.renderer);
+    const { renderer } = this.terminal;
+    const corner = { left: 0, top: 0 };
+    const cell = pointerCell(x, y, corner, renderer.getMetrics(), renderer.scrollOffset);
     const clamp = (at: number, count: number) => Math.max(0, Math.min(at, count - 1));
     return {
       col: clamp(cell.x, this.terminal.cols),
@@ -292,7 +286,7 @@ export class SelectionManager {
 
   /** The screen row shown on a viewport row. */
   private toScreenRow(viewportRow: number): number {
-    const scrollback = this.wasmTerm.getScrollbackLength();
-    return viewportRowToBufferRow(viewportRow, scrollback, this.terminal.getViewportY());
+    const scrollback = this.terminal.engine.getScrollbackLength();
+    return viewportRowToBufferRow(viewportRow, scrollback, this.terminal.viewportY);
   }
 }

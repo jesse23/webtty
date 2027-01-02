@@ -103,15 +103,4 @@ describe('ContextMenuTextarea', () => {
     m.dispose();
     expect(doc.removed.length + textarea.removed.length).toBe(removed);
   });
-
-  test('waits on the global setTimeout by default', async () => {
-    const textarea = new FakeTextarea();
-    const doc = new RecordingTarget('document');
-    new ContextMenuTextarea(textarea.element, doc as unknown as Document).show(
-      { clientX: 1, clientY: 1 },
-      '',
-    );
-    await Bun.sleep(CONTEXT_MENU_RESET_DELAY_MS + 10);
-    expect(doc.active).toHaveLength(2);
-  });
 });

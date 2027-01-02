@@ -16,6 +16,7 @@ import {
   recordListeners,
 } from './test-support/recording-target';
 import { AT_ONCE } from './vendor/terminal';
+import { terminalOptions } from './vendor/tests/support/plain-options';
 
 describe('ManualClock', () => {
   test('runs timeouts in due order when time advances, with now() at each due time', () => {
@@ -246,7 +247,6 @@ describe('FakeTerminal', () => {
     term.find('needle');
     expect(term.findNext()).toBe(true);
     expect(term.findPrevious()).toBe(true);
-    term.endFind();
     term.focus();
     term.reset();
     term.scrollToBottom();
@@ -256,7 +256,6 @@ describe('FakeTerminal', () => {
       'find:needle',
       'findNext',
       'findPrevious',
-      'endFind',
       'focus',
       'reset',
       'scrollToBottom',
@@ -264,42 +263,23 @@ describe('FakeTerminal', () => {
     expect(term.asTerminal() as object).toBe(term);
   });
 
-  test('loads addons, syncs cell pixels and gets a renderer as open() gives one', () => {
+  test('syncs cell pixels and records what its renderer does', () => {
     const term = new FakeTerminal();
-    let activatedWith: unknown;
-    term.loadAddon({ activate: (t) => (activatedWith = t) });
     term.syncCellPixelSize();
-    expect(activatedWith).toBe(term);
-    expect(term.renderer).toBeUndefined();
-    const renderer = term.attachRenderer();
-    expect(term.wasmTerm).toBeDefined();
+    const { renderer } = term;
     renderer.render({}, false, 2);
     renderer.remeasureFont();
-    expect(term.calls).toEqual([
-      'loadAddon',
-      'syncCellPixelSize',
-      'render:dirty@2',
-      'remeasureFont',
-    ]);
+    expect(term.calls).toEqual(['syncCellPixelSize', 'render:dirty@2', 'remeasureFont']);
   });
 
-  test('records open, clear, focus resync and dispose, and keeps the attached hooks', async () => {
+  test('records clear, focus resync and dispose, and keeps the attached hooks', () => {
     const term = new FakeTerminal();
-    const parent = { id: 'terminal' } as HTMLElement;
-    await term.open(parent);
     expect(term.clearScreen()).toBe(true);
     term.clearable = false;
     expect(term.clearScreen()).toBe(false);
     term.resyncFocus();
     term.dispose();
-    expect(term.calls).toEqual([
-      'open:#terminal',
-      'clearScreen',
-      'clearScreen',
-      'resyncFocus',
-      'dispose',
-    ]);
-    expect(term.hasMouseTracking()).toBe(false);
+    expect(term.calls).toEqual(['clearScreen', 'clearScreen', 'resyncFocus', 'dispose']);
     const handler = () => true;
     const pace = () => AT_ONCE;
     const hook = () => {};
@@ -379,11 +359,12 @@ describe('fakeClientEnv', () => {
     const { env } = fake;
     expect(await (await env.fetch('/api/config')).json()).toMatchObject({ fontSize: 20 });
     const engine = await env.loadEngine('/engine.wasm');
-    expect(env.createTerminal({ engine }) as object).toBe(fake.term);
+    const options = terminalOptions({ engine });
+    expect(env.createTerminal(fake.container, options) as object).toBe(fake.term);
     expect([fake.fetched, fake.engines, fake.terminalOptions]).toEqual([
       ['/api/config'],
       ['/engine.wasm'],
-      [{ engine }],
+      [options],
     ]);
     expect(env.navigator.platform).toBe('MacIntel');
     expect(env.document.getElementById('terminal')).toBe(fake.container);

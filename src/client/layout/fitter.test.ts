@@ -1,21 +1,15 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
+import { measure } from '../test-support/layout-box';
 import { ManualClock } from '../test-support/manual-clock';
-import { Fitter, type FitterHost, type GridProposal } from './fitter';
+import { Fitter, type FitterHost } from './fitter';
 
 let dom: DomWindow;
 afterEach(() => dom.close());
 
-/** Gives `el` a layout box: happy-dom does no layout, so the test injects the sizes. */
-function measure(el: HTMLElement, sizes: Record<string, number>): void {
-  for (const [name, value] of Object.entries(sizes)) {
-    Object.defineProperty(el, name, { value, configurable: true });
-  }
-}
-
 /**
- * An 809x407 container holding an 800x400 terminal canvas, a host that logs its calls and
- * a fitter with `padding` over them; `proposal` is what the grid source answers.
+ * An 809x407 container holding an 800x400 terminal canvas of 80x25 cells of 10x16, a host
+ * that logs its calls and a fitter with `padding` over them.
  */
 function setup(padding = 0) {
   dom = createDomWindow();
@@ -28,7 +22,7 @@ function setup(padding = 0) {
   const calls: string[] = [];
   const host = {
     cols: 80,
-    rows: 24,
+    rows: 25,
     resize(cols: number, rows: number) {
       calls.push(`resize:${cols}x${rows}`);
       this.cols = cols;
@@ -36,28 +30,13 @@ function setup(padding = 0) {
     },
     syncCellPixelSize: () => calls.push('syncCellPixelSize'),
   };
-  let proposal: GridProposal | undefined = { cols: 80, rows: 24 };
+  const cell = { width: 10, height: 16 };
   const clock = new ManualClock();
-  const fitter = new Fitter(
-    host satisfies FitterHost,
-    container,
-    padding,
-    { proposeDimensions: () => proposal },
-    {
-      requestAnimationFrame: clock.requestAnimationFrame,
-      cancelAnimationFrame: clock.cancelAnimationFrame,
-    },
-  );
-  return {
-    container,
-    canvas,
-    calls,
-    clock,
-    fitter,
-    propose: (next: GridProposal | undefined) => {
-      proposal = next;
-    },
-  };
+  const fitter = new Fitter(host satisfies FitterHost, container, padding, () => cell, {
+    requestAnimationFrame: clock.requestAnimationFrame,
+    cancelAnimationFrame: clock.cancelAnimationFrame,
+  });
+  return { container, canvas, calls, cell, clock, fitter };
 }
 
 function padding(el: HTMLElement): string[] {
@@ -66,9 +45,9 @@ function padding(el: HTMLElement): string[] {
 }
 
 describe('Fitter', () => {
-  test('fit() resizes to the proposed grid and syncs the cell pixels, synchronously', () => {
-    const { fitter, calls, propose } = setup();
-    propose({ cols: 100, rows: 30 });
+  test('fit() resizes to the grid that fits and syncs the cell pixels, synchronously', () => {
+    const { container, fitter, calls } = setup();
+    measure(container, { clientWidth: 1009, clientHeight: 487 });
     fitter.fit();
     expect(calls).toEqual(['resize:100x30', 'syncCellPixelSize']);
   });
@@ -79,9 +58,9 @@ describe('Fitter', () => {
     expect(calls).toEqual(['syncCellPixelSize']);
   });
 
-  test('no proposal (the font is not measured yet) only resets the padding', () => {
-    const { fitter, calls, container, propose } = setup(6);
-    propose(undefined);
+  test('with the font not measured yet it only resets the padding', () => {
+    const { cell, fitter, calls, container } = setup(6);
+    cell.width = 0;
     let hooks = 0;
     fitter.onFitted(() => hooks++);
     fitter.fit();

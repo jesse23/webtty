@@ -68,7 +68,7 @@ describe('installFind', () => {
     feature.open();
     feature.close();
     expect(feature.isOpen).toBe(false);
-    expect(fake.term.calls).toEqual(['endFind', 'focus']);
+    expect(fake.term.calls).toEqual(['find:', 'focus']);
   });
 
   test('the field reads the find keys through the lookup it was given', () => {

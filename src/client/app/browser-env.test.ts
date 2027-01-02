@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { Blood } from '../vendor/blood/blood';
 import { Terminal } from '../vendor/terminal';
+import { terminalOptions } from '../vendor/tests/support/plain-options';
+import { stubGlobals } from '../vendor/tests/support/terminal-harness';
 import { WASM_URL } from '../vendor/tests/support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 
@@ -71,10 +73,16 @@ describe('browserEnv', () => {
     const env = browserEnv(dom.window);
     const engine = await env.loadEngine(WASM_URL);
     expect(engine).toBeInstanceOf(Blood);
-    const term = env.createTerminal({ engine, cols: 40, rows: 10 });
-    expect(term).toBeInstanceOf(Terminal);
-    expect([term.cols, term.rows]).toEqual([40, 10]);
-    term.dispose();
+    const globals = stubGlobals();
+    try {
+      const container = globals.element() as unknown as HTMLElement;
+      const term = env.createTerminal(container, terminalOptions({ engine, cols: 40, rows: 10 }));
+      expect(term).toBeInstanceOf(Terminal);
+      expect([term.element, term.cols, term.rows]).toEqual([container, 40, 10]);
+      term.dispose();
+    } finally {
+      globals.restore();
+    }
   });
 
   test("frameWindow reads the window's pixel ratio live and frames through env", () => {

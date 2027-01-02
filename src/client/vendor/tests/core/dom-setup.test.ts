@@ -6,13 +6,10 @@ import {
   createInputTextarea,
   createTerminalCanvas,
   focusTextareaOnPress,
-  labelContainer,
-  makeContainerEditable,
-  sizeCanvasElement,
-  unlabelContainer,
+  prepareContainer,
 } from '../../terminal/core/dom-setup';
 
-// The DOM Terminal.open() builds, on a happy-dom document.
+// The DOM a Terminal builds, on a happy-dom document.
 
 let dom: DomWindow;
 afterEach(async () => {
@@ -27,10 +24,9 @@ function setup() {
 }
 
 describe('the container', () => {
-  test('becomes focusable, contenteditable and labelled; unlabelling keeps the tabindex', () => {
+  test('becomes focusable, contenteditable and labelled; its Disposable keeps the tabindex', () => {
     const { container } = setup();
-    makeContainerEditable(container);
-    labelContainer(container);
+    const prepared = prepareContainer(container);
     const attributes = () =>
       Object.fromEntries([...container.attributes].map((a) => [a.name, a.value]));
     expect(attributes()).toEqual({
@@ -40,14 +36,14 @@ describe('the container', () => {
       'aria-label': 'Terminal input',
       'aria-multiline': 'true',
     });
-    unlabelContainer(container);
+    prepared.dispose();
     expect(attributes()).toEqual({ tabindex: '0' });
   });
 
   test('a tabindex already set is kept', () => {
     const { container } = setup();
     container.setAttribute('tabindex', '-1');
-    makeContainerEditable(container);
+    prepareContainer(container);
     expect(container.getAttribute('tabindex')).toBe('-1');
   });
 
@@ -55,7 +51,7 @@ describe('the container', () => {
     const { container, document, window } = setup();
     const child = document.createElement('span');
     container.appendChild(child);
-    makeContainerEditable(container);
+    prepareContainer(container);
     const own = new window.InputEvent('beforeinput', { cancelable: true, bubbles: true });
     container.dispatchEvent(own);
     const childs = new window.InputEvent('beforeinput', { cancelable: true, bubbles: true });
@@ -66,7 +62,7 @@ describe('the container', () => {
   test('its Disposable removes the cancelling listener (ADR 065)', () => {
     const { container, window } = setup();
     const recorded = recordListeners(container, 'container');
-    makeContainerEditable(container).dispose();
+    prepareContainer(container).dispose();
     expect(recorded.active).toEqual([]);
     const own = new window.InputEvent('beforeinput', { cancelable: true, bubbles: true });
     container.dispatchEvent(own);
@@ -131,13 +127,6 @@ describe('the canvas and textarea', () => {
     listeners.dispose();
     expect(recorded.active).toEqual([]);
     expect(recorded.removed).toHaveLength(2);
-  });
-
-  test('sizeCanvasElement sizes the element to the grid', () => {
-    const { document } = setup();
-    const canvas = createTerminalCanvas(document);
-    sizeCanvasElement(canvas, { width: 8, height: 16 }, 80, 24);
-    expect([canvas.style.width, canvas.style.height]).toEqual(['640px', '384px']);
   });
 });
 

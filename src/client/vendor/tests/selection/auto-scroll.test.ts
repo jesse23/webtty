@@ -74,13 +74,4 @@ describe('AutoScroll', () => {
     expect(steps).toEqual([-1, 1]);
     expect(clock.pending.timers).toBe(1);
   });
-
-  test('runs on the global timers by default', async () => {
-    const steps: ScrollDirection[] = [];
-    const scroll = new AutoScroll((direction) => steps.push(direction));
-    scroll.scroll(-1);
-    await Bun.sleep(AUTO_SCROLL_INTERVAL_MS + 20);
-    scroll.scroll(0);
-    expect(steps[0]).toBe(-1);
-  });
 });

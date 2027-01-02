@@ -1,46 +1,37 @@
 // Derived from coder/ghostty-web lib/interfaces.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The xterm.js-compatible public types (types): the terminal's options and theme, the
-// addon and disposable contracts, and the event signature the emitters implement.
+// The xterm.js-compatible public types (types): the terminal's options and theme.
 
 import type { TerminalEngine } from '../engine/engine-types';
 import type { RightClickBehavior } from './mouse-route';
 
-/** What `new Terminal(options)` takes; unset values get `TERMINAL_DEFAULTS`. */
+/** What `new Terminal(container, options)` takes; the page passes every one, from its config. */
 export interface ITerminalOptions {
-  cols?: number; // Default: 80
-  rows?: number; // Default: 24
-  cursorBlink?: boolean; // Default: false
-  cursorStyle?: 'block' | 'underline' | 'bar';
-  theme?: ITheme;
-  colorScheme?: 'light' | 'dark'; // The theme's scheme, told to programs that ask; unset, none is (webtty, ADR 078)
-  scrollbackLines?: number; // History in lines, 0 = no line limit; default 10000 (webtty, ADR 046)
-  fontSize?: number; // Default: 15
-  fontFamily?: string; // Default: 'monospace'
-  allowTransparency?: boolean;
-
-  // Phase 1 additions
-  convertEol?: boolean; // Convert \n to \r\n (default: false)
-  disableStdin?: boolean; // Disable keyboard input (default: false)
-
-  // Scrolling options
-  mouseScrollSpeed?: number; // Wheel ticks per line/page wheel event when the app tracks the mouse (default: 1)
-
-  // Selection options
-  copyOnSelect?: boolean; // Copy a mouse selection to the clipboard when it is made (default: true) (webtty)
-  rightClickBehavior?: RightClickBehavior; // What a right-click the app does not take does (default: 'contextMenu') (webtty, ADR 051)
-
-  // Clipboard options
-  clipboardWrite?: boolean; // Report program clipboard writes (OSC 52) through onClipboardWrite; read when the terminal is created (default: true) (webtty, ADR 052)
-
-  // Notification options
-  desktopNotifications?: boolean; // Report desktop notifications (OSC 9, OSC 777) through onDesktopNotification; read when the terminal is created (default: true) (webtty, ADR 056)
-
-  // Resize options
-  resizePullScrollback?: boolean; // Whether a resize may bring scrollback rows back onto the screen; read when the terminal is created (default: true) (webtty, ADR 077)
-
-  // The Ghostty WASM instance, from Ghostty.load() (webtty: upstream's init() and its
-  // module-level instance are removed)
+  /** Makes the terminal's engine, and a new one on `reset()`; it also encodes the keys. */
   engine: TerminalEngine;
+  /** The grid until the first `resize()`. */
+  cols: number;
+  rows: number;
+  cursorStyle: 'block' | 'underline' | 'bar';
+  cursorBlink: boolean;
+  theme: ITheme;
+  /** The theme's scheme, told to programs that ask; undefined, none is. (webtty, ADR 078) */
+  colorScheme: 'light' | 'dark' | undefined;
+  /** History in lines, 0 for no line limit. (webtty, ADR 046) */
+  scrollbackLines: number;
+  fontSize: number;
+  fontFamily: string;
+  /** Wheel ticks per line or page wheel event while the app tracks the mouse. */
+  mouseScrollSpeed: number;
+  /** Copy a mouse selection to the clipboard when it is made. (webtty) */
+  copyOnSelect: boolean;
+  /** What a right-click the app does not take does. (webtty, ADR 051) */
+  rightClickBehavior: RightClickBehavior;
+  /** Report program clipboard writes (OSC 52) through onClipboardWrite. (webtty, ADR 052) */
+  clipboardWrite: boolean;
+  /** Report desktop notifications (OSC 9, OSC 777) through onDesktopNotification. (webtty, ADR 056) */
+  desktopNotifications: boolean;
+  /** Whether a resize may bring scrollback rows back onto the screen. (webtty, ADR 077) */
+  resizePullScrollback: boolean;
 }
 
 /** The terminal's colours as CSS colour strings; unset ones keep the default theme's. */
@@ -74,25 +65,4 @@ export interface ITheme {
   brightMagenta?: string;
   brightCyan?: string;
   brightWhite?: string;
-}
-
-/** Anything that releases what it holds; returned by every event subscription. */
-export interface IDisposable {
-  dispose(): void;
-}
-
-/** An xterm-style `onX` event: subscribe a listener, dispose the result to unsubscribe. */
-export type IEvent<T> = (listener: (arg: T) => void) => IDisposable;
-
-/** An addon `loadAddon` activates on the terminal and disposes with it. */
-export interface ITerminalAddon {
-  activate(terminal: ITerminalCore): void;
-  dispose(): void;
-}
-
-/** What an addon sees of the terminal it is activated on. */
-export interface ITerminalCore {
-  element?: HTMLElement;
-  /** The cell size, for FitAddon; set while the terminal is open (webtty, ADR 061) */
-  readonly renderer?: { getMetrics(): { width: number; height: number } };
 }

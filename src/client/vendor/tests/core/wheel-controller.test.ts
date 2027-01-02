@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import type { EngineTerminal } from '../../engine/engine-types';
-import type { WheelEngine, WheelHost } from '../../terminal/core/host-types';
-import { MouseController } from '../../terminal/core/mouse-controller';
+import { MouseController, type MouseTargets } from '../../terminal/core/mouse-controller';
 import { WheelController } from '../../terminal/core/wheel-controller';
 import { AT_ONCE, type Pace } from '../../terminal/glide';
+import type { MouseEventReport } from '../../terminal/input/mouse-report';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that
@@ -12,11 +13,10 @@ import { loadEngine } from '../support/wasm';
 // (ADR 045), with a recording pacer and container.
 
 interface Options {
-  engine?: WheelEngine;
-  cellHeight?: number;
-  hasCanvas?: boolean;
+  engine?: Partial<EngineTerminal>;
   /** What the mouse encoder returns, `<button>` by default. */
   encoded?: string;
+  mouseScrollSpeed?: number;
 }
 
 /** A controller on a recording container; `pushed` logs the pacer's queue. */
@@ -24,23 +24,21 @@ function wheelOn(options: Options = {}) {
   const pushed: [string, number, number, Pace][] = [];
   const log: string[] = [];
   const container = new RecordingTarget('container');
-  const host: WheelHost = {
-    engine: () => options.engine,
-    cellHeight: () => ('cellHeight' in options ? options.cellHeight : 20),
-    hasCanvas: () => options.hasCanvas ?? true,
-    rows: () => 10,
-    mouseScrollSpeed: () => 1,
-    encodeMouse: (event) => options.encoded ?? `<${event.button}>`,
-    send: (data) => log.push(data),
-  };
+  const terminal = terminalContext({
+    element: container,
+    options: { mouseScrollSpeed: options.mouseScrollSpeed ?? 1 },
+    engine: options.engine ?? engineIn({}),
+    renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
+    rows: 10,
+  });
+  const mouse = { encode: ({ button }: MouseEventReport) => options.encoded ?? `<${button}>` };
   const pacer = {
     push: (seq: string, dir: number, count: number, pace: Pace) =>
       pushed.push([seq, dir, count, pace]),
     cancel: () => log.push('cancel'),
     answered: () => log.push('answered'),
   };
-  const controller = new WheelController(host, pacer);
-  controller.attach(container as unknown as HTMLElement);
+  const controller = new WheelController(terminal, mouse, pacer);
   return { controller, container, pushed, log };
 }
 
@@ -69,16 +67,20 @@ function wheelEvent(deltaY: number, mods: object = {}) {
 }
 
 /** An engine stand-in in one state. */
-function engineIn(state: { tracking?: boolean; alternate?: boolean; appCursor?: boolean }) {
+function engineIn(state: {
+  tracking?: boolean;
+  alternate?: boolean;
+  appCursor?: boolean;
+}): Partial<EngineTerminal> {
   return {
     hasMouseTracking: () => state.tracking ?? false,
     isAlternateScreen: () => state.alternate ?? false,
     getMode: (mode: number) => mode === 1 && (state.appCursor ?? false),
-  } as WheelEngine;
+  };
 }
 
 describe('WheelController listener', () => {
-  test('attach adds one capture, non-passive wheel listener; dispose removes it once', () => {
+  test('adds one capture, non-passive wheel listener; dispose removes it once', () => {
     const { controller, container, log } = wheelOn();
     expect(container.added.map((r) => [r.type, r.capture, r.passive])).toEqual([
       ['wheel', true, false],
@@ -90,17 +92,15 @@ describe('WheelController listener', () => {
     expect(container.removed).toHaveLength(1);
   });
 
-  test('the default pacer sends through the host', () => {
+  test('the default pacer sends to the app', () => {
     const sent: string[] = [];
-    const controller = new WheelController({
-      engine: () => engineIn({ alternate: true }),
-      cellHeight: () => 20,
-      hasCanvas: () => true,
-      rows: () => 10,
-      mouseScrollSpeed: () => 1,
-      encodeMouse: () => '',
-      send: (data) => sent.push(data),
+    const terminal = terminalContext({
+      element: new RecordingTarget('container'),
+      engine: engineIn({ alternate: true }),
+      renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
+      send: (data) => void sent.push(data),
     });
+    const controller = new WheelController(terminal, { encode: () => '' });
     controller.handle(wheelEvent(2).event);
     expect(sent).toEqual(['\x1b[B\x1b[B']);
     controller.dispose();
@@ -146,14 +146,18 @@ describe('WheelController routing', () => {
     ]);
   });
 
-  test('no ticks before open(), nor while the encoder sends nothing', () => {
-    const tracking = engineIn({ tracking: true });
-    for (const options of [{ cellHeight: undefined }, { hasCanvas: false }]) {
-      const t = wheelOn({ engine: tracking, ...options });
-      t.controller.handle(wheelEvent(3).event);
-      expect(t.pushed).toEqual([]);
-    }
-    const silent = wheelOn({ engine: tracking, encoded: '' });
+  test('mouseScrollSpeed multiplies the ticks of a wheel that counts lines', () => {
+    const t = wheelOn({ engine: engineIn({ tracking: true }), mouseScrollSpeed: 3 });
+    t.controller.handle(wheelEvent(2).event);
+    t.controller.handle(wheelEvent(-1).event);
+    expect(t.pushed.map(([, dir, count]) => [dir, count])).toEqual([
+      [1, 3],
+      [-1, 3],
+    ]);
+  });
+
+  test('no ticks while the encoder sends nothing', () => {
+    const silent = wheelOn({ engine: engineIn({ tracking: true }), encoded: '' });
     silent.controller.handle(wheelEvent(3).event);
     expect(silent.pushed).toEqual([]);
   });
@@ -167,8 +171,8 @@ describe('WheelController routing', () => {
     expect(app.pushed).toEqual([['\x1bOB', 1, 2, AT_ONCE]]);
   });
 
-  test('arrows count 20 px cells before open(), and a part line sends nothing yet', () => {
-    const t = wheelOn({ engine: engineIn({ alternate: true }), cellHeight: undefined });
+  test("arrows count the cells' height, and a part line sends nothing yet", () => {
+    const t = wheelOn({ engine: engineIn({ alternate: true }) });
     const pixels = (deltaY: number) => wheelEvent(deltaY, { deltaMode: 0 }).event;
     t.controller.handle(pixels(30));
     t.controller.handle(pixels(10));
@@ -179,11 +183,9 @@ describe('WheelController routing', () => {
   });
 
   test('the normal screen scrollback is left to the embedder', () => {
-    for (const engine of [engineIn({}), undefined]) {
-      const t = wheelOn({ engine });
-      t.controller.handle(wheelEvent(3).event);
-      expect(t.pushed).toEqual([]);
-    }
+    const t = wheelOn({ engine: engineIn({}) });
+    t.controller.handle(wheelEvent(3).event);
+    expect(t.pushed).toEqual([]);
   });
 });
 
@@ -192,48 +194,29 @@ describe('WheelController in mouse-tracking apps', () => {
   // ticks are encoded by a MouseController on a real engine.
   async function wheelTerm(modes: string) {
     const loaded = await loadEngine();
-    const wasmTerm: EngineTerminal = loaded.createTerminal(40, 10);
-    wasmTerm.write(modes);
-    const mouse = new MouseController({
-      element: () =>
-        ({
-          getBoundingClientRect: () => ({ left: 0, top: 0, right: 410, bottom: 210 }),
-        }) as HTMLElement,
-      canvas: () => ({ getBoundingClientRect: () => ({ left: 5, top: 5 }) }) as HTMLCanvasElement,
-      engine: () => wasmTerm,
-      renderer: () => ({
-        charWidth: 10,
-        charHeight: 20,
-        scrollOffset: 0,
-        getMetrics: () => ({ width: 10, height: 20 }),
-        setHoveredLinkRange: () => {},
-      }),
-      links: () => undefined,
-      selection: () => undefined,
-      rows: () => 10,
-      cols: () => 40,
-      viewportY: () => 0,
-      cellPixelSize: () => ({ width: 10, height: 20 }),
-      rightClickBehavior: () => 'contextMenu',
-      dragScrollbar: () => false,
-      requestPaste: () => {},
-    });
+    const term: EngineTerminal = loaded.createTerminal(40, 10);
+    term.write(modes);
     const sent: string[] = [];
-    const wheel = new WheelController({
-      engine: () => wasmTerm,
-      cellHeight: () => 20,
-      hasCanvas: () => true,
-      rows: () => 10,
-      mouseScrollSpeed: () => 1,
-      encodeMouse: (event) => mouse.encode(event),
-      send: (data) => sent.push(data),
+    const element = Object.assign(new RecordingTarget('container'), {
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 410, bottom: 210 }),
     });
+    const terminal = terminalContext({
+      element,
+      canvas: { getBoundingClientRect: () => ({ left: 5, top: 5 }) },
+      engine: term,
+      renderer: { scrollOffset: 0, getMetrics: () => ({ width: 10, height: 20 }) },
+      cols: 40,
+      rows: 10,
+      send: (data) => void sent.push(data),
+    });
+    const mouse = new MouseController(terminal, {} as MouseTargets);
+    const wheel = new WheelController(terminal, mouse);
     // The app answers each event's ticks at once, so the next ones go (ADR 069)
     const send = (deltaY: number, clientX: number, clientY: number, mods: object = {}) => {
       wheel.handle(wheelEvent(deltaY, { clientX, clientY, ...mods }).event);
       wheel.answered();
     };
-    return { sent, send, free: () => wasmTerm.free() };
+    return { sent, send, free: () => term.free() };
   }
 
   test('sends buttons 4/5 at the pointer cell in SGR, with modifiers', async () => {

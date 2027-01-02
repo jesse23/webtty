@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { openTerminal, rendererOf, type TerminalHarness } from '../support/terminal-harness';
+import { openTerminal, type TerminalHarness } from '../support/terminal-harness';
 
 // What Terminal passes between its parts, each through a whole terminal on the real engine:
 // the input's modes and positions, the view, the selection, the links, the size reports and
@@ -24,7 +24,7 @@ const event = (fields: object) =>
 
 /** Logs the arguments of every frame drawn from now on. */
 function frames({ term }: TerminalHarness) {
-  const renderer = rendererOf(term);
+  const renderer = term.renderer;
   const render = renderer.render.bind(renderer);
   const drawn: Parameters<typeof render>[] = [];
   renderer.render = (...args) => {
@@ -61,7 +61,7 @@ describe('Terminal wires its input', () => {
   test('a press with a part of a row scrolled names the row the pointer is on', async () => {
     const { term, container, sent, clock } = await open();
     term.write('x\r\n'.repeat(20));
-    rendererOf(term).setScrollOffset(6);
+    term.renderer.setScrollOffset(6);
     clock.frame();
     term.write('\x1b[?1000h\x1b[?1006h');
     // With 6 px of the row above in view, row 1 begins at 21
@@ -99,11 +99,11 @@ describe('Terminal wires its input', () => {
     const stop = { stopImmediatePropagation: () => {} };
     // The canvas is 800 x 400 px: the top of the track, then the thumb there
     container.dispatch(event({ type: 'mousedown', clientX: 794, clientY: 4, ...stop }));
-    expect(term.viewportY).toBe(term.getScrollbackLength());
+    expect(term.viewportY).toBe(term.engine.getScrollbackLength());
     container.dispatch(event({ type: 'mousedown', clientX: 794, clientY: 6, ...stop }));
     container.dispatch(event({ type: 'mousemove', clientX: 794, clientY: 200 }));
     expect(term.viewportY).toBeGreaterThan(0);
-    expect(term.viewportY).toBeLessThan(term.getScrollbackLength());
+    expect(term.viewportY).toBeLessThan(term.engine.getScrollbackLength());
   });
 });
 
@@ -132,17 +132,17 @@ describe('Terminal wires its selection', () => {
     term.write('hello world');
     clock.frame();
     clock.frame();
-    const before = rendererOf(term).visibleArea.version;
+    const before = term.renderer.visibleArea.version;
     doubleClick(harness, 4, 4);
     clock.frame();
-    expect(rendererOf(term).visibleArea.version).toBeGreaterThan(before);
+    expect(term.renderer.visibleArea.version).toBeGreaterThan(before);
   });
 
   test('a double click with a part of a row scrolled selects the word under the pointer', async () => {
     const harness = await open({ copyOnSelect: false });
     const { term, clock } = harness;
     term.write(`${'zero\r\n'.repeat(9)}one\r\ntwo\r\nthree\r\nfour\r\nfive`);
-    rendererOf(term).setScrollOffset(6);
+    term.renderer.setScrollOffset(6);
     clock.frame();
     // Row 1 begins at 15 + 6 px
     doubleClick(harness, 4, 18);
@@ -154,7 +154,7 @@ describe('Terminal wires its selection', () => {
     harness.term.write('hello world');
     doubleClick(harness, 4, 4);
     expect(harness.term.getSelection()).toBe('hello');
-    harness.term.options.fontSize = 22;
+    harness.term.setFontSize(22);
     expect(harness.term.getSelection()).toBe('');
   });
 
@@ -194,7 +194,7 @@ describe('Terminal wires its links', () => {
     expect(await opened(harness, 8 * 25, 4)).toEqual(['https://two.example']);
   });
 
-  test('output over a link makes the remembered one stale', async () => {
+  test('output over a link: the click opens what is there now', async () => {
     const harness = await open({ cols: 60 });
     for (const url of ['https://first.example', 'https://other.example']) {
       harness.term.write(`\x1b[H${url}`);
@@ -207,7 +207,7 @@ describe('Terminal wires its links', () => {
     for (let i = 0; i < 20; i++) term.write(`https://row${i}.example\r\n`);
     term.scrollLines(-3);
     const rows: unknown[] = [];
-    rendererOf(term).setHoveredLinkRange = (range) => void rows.push(range?.startY);
+    term.renderer.setHoveredLinkRange = (range) => void rows.push(range?.startRow);
     container.dispatch(event({ type: 'mousemove', clientX: 20, clientY: 20 }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(rows).toEqual([1]);
@@ -256,7 +256,7 @@ describe('Terminal draws its frames', () => {
   test('at once after a font change, before the browser shows the blank canvas', async () => {
     const harness = await open();
     const drawn = frames(harness);
-    harness.term.options.fontSize = 22;
+    harness.term.setFontSize(22);
     expect(drawn.map(([, all]) => all)).toEqual([true]);
   });
 

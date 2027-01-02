@@ -6,6 +6,7 @@
 import { DisposableStore, listen, toDisposable } from './lifecycle/disposable-store';
 import { AppColors } from './render/app-colors';
 import { CellPainter } from './render/cell-painter';
+import type { CellRange } from './render/cell-range';
 import { DecorationTracker, type SelectionSource } from './render/decoration-tracker';
 import { CursorBlink, CursorPainter } from './render/cursor-painter';
 import { DEFAULT_THEME } from './render/default-theme';
@@ -314,20 +315,9 @@ export class CanvasRenderer {
     this.remeasureFont();
   }
 
-  /** Sets the font family; the next frame repaints every row. */
-  public setFontFamily(family: string): void {
-    this.settings.fontFamily = family;
-    this.remeasureFont();
-  }
-
   /** The cell size and baseline, a copy. */
   public getMetrics(): FontMetrics {
     return { ...this.settings.metrics };
-  }
-
-  /** The terminal's canvas element (needed by SelectionManager). */
-  public getCanvas(): HTMLCanvasElement {
-    return this.element;
   }
 
   /**
@@ -375,29 +365,9 @@ export class CanvasRenderer {
     this.decorations.search = highlights;
   }
 
-  /**
-   * Set the currently hovered link range for rendering underlines (OSC 8 or regex links)
-   * Pass null to clear the hover state
-   */
-  public setHoveredLinkRange(
-    range: { startX: number; startY: number; endX: number; endY: number } | null
-  ): void {
-    this.decorations.link = range && {
-      startCol: range.startX,
-      startRow: range.startY,
-      endCol: range.endX,
-      endRow: range.endY,
-    };
-  }
-
-  /** Character cell width (for coordinate conversion). */
-  public get charWidth(): number {
-    return this.settings.metrics.width;
-  }
-
-  /** Character cell height (for coordinate conversion). */
-  public get charHeight(): number {
-    return this.settings.metrics.height;
+  /** The hovered link's cells to underline (OSC 8 or regex), in viewport rows; null for none. */
+  public setHoveredLinkRange(range: CellRange | null): void {
+    this.decorations.link = range;
   }
 
   /** Clears the entire canvas; the next frame repaints every row. */

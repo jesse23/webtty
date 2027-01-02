@@ -133,7 +133,7 @@ export class OverlayCanvas {
       this.deps.window.devicePixelRatio,
     ].join('|');
     // The text matters only while a placeholder in it could show an image
-    const text = virtual.size > 0 ? this.term.wasmTerm?.contentVersion : '';
+    const text = virtual.size > 0 ? this.term.engine.contentVersion : '';
     const signature = `${view}|${text}`;
     if (!this.dirty && signature === this.lastSignature) return;
     this.lastSignature = signature;
@@ -161,8 +161,8 @@ export class OverlayCanvas {
   }
 
   private blocksInView(offset: number): PlaceholderBlock[] {
-    const engine = this.term.wasmTerm;
-    if (!engine?.placeholderCells) return [];
+    const { engine } = this.term;
+    if (!engine.placeholderCells) return [];
     const topRow = scrollbackLength(this.term) - Math.floor(this.term.viewportY);
     // At a fraction of a line the row above the viewport shows too (ADR 040)
     const first = offset > 0 ? -1 : 0;

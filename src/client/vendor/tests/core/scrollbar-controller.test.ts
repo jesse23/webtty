@@ -2,21 +2,18 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { recordListeners } from '../../../test-support/recording-target';
-import type { ScrollbarHost } from '../../terminal/core/host-types';
-import {
-  browserScrollbarClock,
-  ScrollbarController,
-} from '../../terminal/core/scrollbar-controller';
 import {
   SCROLLBAR_FADE_DURATION_MS,
   SCROLLBAR_HIDE_DELAY_MS,
-} from '../../terminal/core/terminal-constants';
+  ScrollbarController,
+} from '../../terminal/core/scrollbar-controller';
 import {
   scrollbarThumbHeight,
   scrollbarThumbY,
   scrollbarTrackHeight,
   scrollbarX,
 } from '../../terminal/render/scrollbar-geometry';
+import { terminalContext } from '../support/fake-terminal-context';
 
 // The scrollbar's press, drag and fade, on a happy-dom container and canvas 800 x 400 px at
 // the page origin, a terminal of 24 rows over 100 lines of scrollback, and a hand-run clock.
@@ -34,7 +31,7 @@ afterEach(async () => {
   dom = undefined;
 });
 
-function scrollbar(options: { scrollback?: number; opened?: boolean; scrollOffset?: number } = {}) {
+function scrollbar(options: { scrollback?: number; scrollOffset?: number } = {}) {
   dom = createDomWindow();
   const { document, window } = dom;
   const container = document.createElement('div');
@@ -46,21 +43,22 @@ function scrollbar(options: { scrollback?: number; opened?: boolean; scrollOffse
   const state = { viewportY: 0, scrollback: options.scrollback ?? 100 };
   const lines: number[] = [];
   const renders: number[] = [];
-  const opened = options.opened ?? true;
-  const host: ScrollbarHost = {
-    canvas: () => (opened ? canvas : undefined),
-    scrollOffset: () => (opened ? (options.scrollOffset ?? 0) : undefined),
-    getScrollbackLength: () => state.scrollback,
-    rows: () => ROWS,
-    viewportY: () => state.viewportY,
+  const terminal = terminalContext({
+    element: container,
+    canvas,
+    rows: ROWS,
+    renderer: { scrollOffset: options.scrollOffset ?? 0 },
+    engine: { getScrollbackLength: () => state.scrollback },
+    get viewportY() {
+      return state.viewportY;
+    },
     scrollToLine: (line) => {
       lines.push(line);
       state.viewportY = line;
     },
-    render: (opacity) => void renders.push(opacity),
-  };
-  const bar = new ScrollbarController(host, clock);
-  bar.attach(container);
+  });
+  const render = (opacity: number) => void renders.push(opacity);
+  const bar = new ScrollbarController(terminal, render, clock);
   bar.watchRelease(document);
   // A listener added after the scrollbar's, as SelectionManager's is
   const later: string[] = [];
@@ -104,12 +102,10 @@ describe('ScrollbarController press', () => {
     expect(lines).toEqual([100]);
   });
 
-  test('without scrollback, or before open(), a press does nothing', () => {
-    for (const options of [{ scrollback: 0 }, { opened: false }]) {
-      const { press, lines, later } = scrollbar(options);
-      press(COLUMN_X, 4);
-      expect([lines, later]).toEqual([[], ['selection']]);
-    }
+  test('without scrollback a press does nothing', () => {
+    const { press, lines, later } = scrollbar({ scrollback: 0 });
+    press(COLUMN_X, 4);
+    expect([lines, later]).toEqual([[], ['selection']]);
   });
 });
 
@@ -131,8 +127,8 @@ describe('ScrollbarController drag', () => {
     expect(bar.drag(move(0))).toBe(false);
   });
 
-  test('a release with no drag, and a drag with nothing open, do nothing', () => {
-    const { bar, release, move, lines } = scrollbar({ opened: false });
+  test('a release and a move with no drag do nothing', () => {
+    const { bar, release, move, lines } = scrollbar();
     release();
     expect(bar.drag(move(0))).toBe(false);
     expect(lines).toEqual([]);
@@ -217,17 +213,12 @@ describe('ScrollbarController teardown', () => {
   test('dispose() removes the document mouseup too, with its flags (ADR 065)', () => {
     dom = createDomWindow();
     const doc = recordListeners(dom.document, 'document');
-    const bar = new ScrollbarController(idleHost(), new ManualClock());
-    // Watching before attach() still has a store to go in
+    const terminal = terminalContext({ element: dom.document.createElement('div') });
+    const bar = new ScrollbarController(terminal, () => {}, new ManualClock());
     bar.watchRelease(doc);
     bar.dispose();
     expect(doc.active).toEqual([]);
     expect(doc.removed).toEqual(doc.added);
-    // After dispose(), watching again starts a new store, which a second dispose() releases
-    bar.watchRelease(doc);
-    expect(doc.active.map((r) => r.type)).toEqual(['mouseup']);
-    bar.dispose();
-    expect(doc.active).toEqual([]);
   });
 
   test('dispose() cancels the next frame of every fade still running (ADR 065)', () => {
@@ -239,35 +230,4 @@ describe('ScrollbarController teardown', () => {
     clock.frame(SCROLLBAR_FADE_DURATION_MS);
     expect([clock.pending, renders.length]).toEqual([{ timers: 0, frames: 0 }, rendered]);
   });
-});
-
-/** A host with no canvas and no scrollback. */
-function idleHost(): ScrollbarHost {
-  return {
-    canvas: () => undefined,
-    scrollOffset: () => undefined,
-    getScrollbackLength: () => 0,
-    rows: () => 1,
-    viewportY: () => 0,
-    scrollToLine: () => {},
-    render: () => {},
-  };
-}
-
-test('the browser clock cancels a frame on the global cancelAnimationFrame', () => {
-  const g = globalThis as Record<string, unknown>;
-  const saved = g.cancelAnimationFrame;
-  const cancelled: number[] = [];
-  g.cancelAnimationFrame = (id: number) => void cancelled.push(id);
-  try {
-    browserScrollbarClock.cancelAnimationFrame(7);
-  } finally {
-    g.cancelAnimationFrame = saved;
-  }
-  expect(cancelled).toEqual([7]);
-});
-
-test('the browser clock reads the wall clock', () => {
-  const before = Date.now();
-  expect(browserScrollbarClock.now()).toBeGreaterThanOrEqual(before);
 });

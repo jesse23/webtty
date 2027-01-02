@@ -90,7 +90,6 @@ describe('CanvasRenderer', () => {
 
   test.each([
     ['setFontSize', (r: CanvasRenderer) => r.setFontSize(20), '20px monospace'],
-    ['setFontFamily', (r: CanvasRenderer) => r.setFontFamily('serif'), '15px serif'],
     ['remeasureFont', (r: CanvasRenderer) => r.remeasureFont(), '15px monospace'],
   ])('%s marks every row stale for the next frame', async (_name, change, font) => {
     const term = await writtenTerminal();
@@ -224,8 +223,6 @@ describe('CanvasRenderer', () => {
     const element = { style: {} } as HTMLCanvasElement;
     const r = new CanvasRenderer(element, { overscan: 3 }, { document, window: windowAt(2) });
     r.resize(COLS, ROWS);
-    expect(r.getCanvas()).toBe(element);
-    expect([r.charWidth, r.charHeight]).toEqual([8, 15]);
     expect(r.getMetrics()).toEqual({ width: 8, height: 15, baseline: 11 });
     expect(element.style.width).toBe(`${COLS * 8}px`);
     expect(element.style.height).toBe(`${ROWS * 15}px`);

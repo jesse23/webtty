@@ -7,21 +7,21 @@ import { loadEngine } from '../support/wasm';
 // gestures' absolute rows across scrolling and output, the context menu and dispose.
 
 describe('SelectionManager copy on select', () => {
-  let wasmTerm: EngineTerminal;
+  let term: EngineTerminal;
 
   beforeEach(async () => {
     const engine = await loadEngine();
-    wasmTerm = engine.createTerminal(20, 4);
-    wasmTerm.write('hello world\r\nsecond line');
+    term = engine.createTerminal(20, 4);
+    term.write('hello world\r\nsecond line');
   });
 
   afterEach(() => {
-    wasmTerm.free();
+    term.free();
   });
 
   /** A manager over the wasm terminal, counting the times it builds the selected text. */
   function manager(copyOnSelect: boolean) {
-    const f = selectionFixture(wasmTerm, { copyOnSelect });
+    const f = selectionFixture(term, { copyOnSelect });
     let builds = 0;
     const getSelection = f.m.getSelection.bind(f.m);
     f.m.getSelection = () => {
@@ -67,7 +67,7 @@ describe('SelectionManager copy on select', () => {
 
   // While the app tracks the mouse, a press is the app's; Shift selects (ADR 051)
   test('with mouse tracking on, a drag or a double click selects and copies nothing', () => {
-    wasmTerm.write('\x1b[?1000h');
+    term.write('\x1b[?1000h');
     const f = manager(true);
     drag(f);
     fire(f.canvas, 'click', { detail: 2, offsetX: 8 * 7, offsetY: 4 });
@@ -78,7 +78,7 @@ describe('SelectionManager copy on select', () => {
   });
 
   test('with mouse tracking on, Shift drag, double and triple click select and copy', () => {
-    wasmTerm.write('\x1b[?1002h\x1b[?1006h');
+    term.write('\x1b[?1002h\x1b[?1006h');
     const f = manager(true);
     fire(f.canvas, 'mousedown', { button: 0, offsetX: 1, offsetY: 4, shiftKey: true });
     fire(f.canvas, 'mousemove', { offsetX: 4 * 8 + 1, offsetY: 4, shiftKey: true });
@@ -100,7 +100,7 @@ describe('SelectionManager copy on select', () => {
   test('a press the app takes leaves the current selection', () => {
     const f = manager(false);
     drag(f);
-    wasmTerm.write('\x1b[?1000h');
+    term.write('\x1b[?1000h');
     fire(f.canvas, 'mousedown', { button: 0, offsetX: 8 * 7, offsetY: 20 });
     fire(f.doc, 'mouseup');
     expect(f.m.getSelection()).toBe('hello');
@@ -135,7 +135,7 @@ describe('SelectionManager copy on select', () => {
     // As in the browser there: no clipboard is injected, and `navigator` has none
     expect('clipboard' in navigator).toBe(false);
     const copies: string[] = [];
-    const f = selectionFixture(wasmTerm, { copyOnSelect: true, clipboard: 'none' });
+    const f = selectionFixture(term, { copyOnSelect: true, clipboard: 'none' });
     Object.assign(f.textarea.ownerDocument, {
       activeElement: null,
       execCommand: (command: string) => copies.push(`${command} ${f.textarea.value}`) > 0,
@@ -192,13 +192,9 @@ describe("The selected text of wide characters (Ghostty's selectionText)", () =>
   });
 
   /** The text a selection from (startCol, startRow) to (endCol, endRow) copies; rows are absolute. */
-  function selected(
-    wasmTerm: EngineTerminal,
-    start: [number, number],
-    end: [number, number],
-  ): string {
+  function selected(term: EngineTerminal, start: [number, number], end: [number, number]): string {
     // getSelection passes its absolute rows to Ghostty's selectionText as they are
-    return wasmTerm.selectionText({ col: start[0], row: start[1] }, { col: end[0], row: end[1] });
+    return term.selectionText({ col: start[0], row: start[1] }, { col: end[0], row: end[1] });
   }
 
   // Emoji with a skin tone, with VS16 (U+2764 U+FE0F) and a ZWJ family, and combining marks
@@ -251,11 +247,11 @@ describe('SelectionManager gestures', () => {
   });
 
   /**
-   * A manager over `wasmTerm` with 8x16 cells, scrolled up `viewportY()` lines. copyOnSelect
+   * A manager over `term` with 8x16 cells, scrolled up `viewportY()` lines. copyOnSelect
    * is off, so the selection a gesture makes stays to be read (on, it is copied and cleared).
    */
-  function manager(wasmTerm: EngineTerminal, viewportY: () => number = () => 0) {
-    return selectionFixture(wasmTerm, { viewportY });
+  function manager(term: EngineTerminal, viewportY: () => number = () => 0) {
+    return selectionFixture(term, { viewportY });
   }
 
   type Fixture = ReturnType<typeof manager>;

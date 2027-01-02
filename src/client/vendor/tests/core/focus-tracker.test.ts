@@ -7,6 +7,7 @@ import {
   recordListeners,
 } from '../../../test-support/recording-target';
 import { type FocusEnv, FocusTracker } from '../../terminal/core/focus-tracker';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // Mode 1004 focus reports, encoded by the engine and sent as Ghostty's Surface sends them: on a
@@ -33,21 +34,7 @@ afterEach(async () => {
 });
 
 /** A tracker attached to a container holding a textarea; `sent` collects its reports. */
-/** A host over `container` alone, no engine. */
-function hostOf(container: HTMLElement | undefined) {
-  return {
-    element: () => container,
-    textarea: () => undefined,
-    engine: () => undefined,
-    disableStdin: () => false,
-    send: () => {},
-  };
-}
-
-/** A host with nothing open. */
-const noHost = () => hostOf(undefined);
-
-async function tracked(options: { disableStdin?: boolean } = {}) {
+async function tracked() {
   dom = createDomWindow();
   const { document, window } = dom;
   const container = document.createElement('div');
@@ -63,15 +50,9 @@ async function tracked(options: { disableStdin?: boolean } = {}) {
   for (const target of [containerLog, page, win]) target.timeline = timeline;
   const engine = (await loadEngine()).createTerminal(20, 2);
   const sent: string[] = [];
-  let element: HTMLElement | undefined = container;
-  const tracker = new FocusTracker({
-    element: () => element,
-    textarea: () => textarea,
-    engine: () => engine,
-    disableStdin: () => options.disableStdin ?? false,
-    send: (data) => sent.push(data),
-  });
-  tracker.attach(container, env);
+  const send = (data: string) => void sent.push(data);
+  const terminal = terminalContext({ element: container, textarea, engine, send });
+  const tracker = new FocusTracker(terminal, env);
   const focusEvent = (type: string, relatedTarget: EventTarget | null = null) =>
     new window.FocusEvent(type, { relatedTarget });
   return {
@@ -94,14 +75,11 @@ async function tracked(options: { disableStdin?: boolean } = {}) {
     windowBlur: () => win.dispatch({ type: 'blur' }),
     windowFocus: () => win.dispatch({ type: 'focus' }),
     visibility: () => page.dispatch({ type: 'visibilitychange' }),
-    detachElement: () => {
-      element = undefined;
-    },
   };
 }
 
 describe('FocusTracker listeners', () => {
-  test('adds the container, window and document listeners in open() order', async () => {
+  test('adds the container, window and document listeners in their order', async () => {
     const { timeline, engine } = await tracked();
     expect(timeline.map((r) => `${r.target} ${r.type}`)).toEqual([
       'container focusin',
@@ -125,18 +103,14 @@ describe('FocusTracker listeners', () => {
     }
     engine.free();
   });
-
-  test('dispose before attach does nothing', () => {
-    expect(() => new FocusTracker(noHost()).dispose()).not.toThrow();
-  });
 });
 
 describe('FocusTracker focusContainer', () => {
   test('focuses the container now and once more after a timeout', async () => {
     const { tracker, engine, container } = await tracked();
     const clock = new ManualClock();
-    const refocusing = new FocusTracker(hostOf(container), clock);
-    refocusing.attach(container, { window: new RecordingTarget(), document: new FakePage() });
+    const env = { window: new RecordingTarget(), document: new FakePage() };
+    const refocusing = new FocusTracker(terminalContext({ element: container }), env, clock);
     let focuses = 0;
     container.focus = () => void focuses++;
     refocusing.focusContainer();
@@ -152,20 +126,14 @@ describe('FocusTracker focusContainer', () => {
   test('dispose() cancels a refocus not yet run', async () => {
     const { container } = await tracked();
     const clock = new ManualClock();
-    const tracker = new FocusTracker(hostOf(container), clock);
-    tracker.attach(container, { window: new RecordingTarget(), document: new FakePage() });
+    const env = { window: new RecordingTarget(), document: new FakePage() };
+    const tracker = new FocusTracker(terminalContext({ element: container }), env, clock);
     let focuses = 0;
     container.focus = () => void focuses++;
     tracker.focusContainer();
     tracker.dispose();
     clock.advance(10);
     expect([focuses, clock.pending.timers]).toEqual([1, 0]);
-  });
-
-  test('does nothing before attach or without a container', () => {
-    const clock = new ManualClock();
-    new FocusTracker(noHost(), clock).focusContainer();
-    expect(clock.pending.timers).toBe(0);
   });
 });
 
@@ -179,7 +147,7 @@ describe('FocusTracker keeps focus off the container', () => {
   });
 
   test('a window coming back with the container active focuses the textarea', async () => {
-    const { container, textarea, page, windowFocus, detachElement, engine } = await tracked();
+    const { container, textarea, page, windowFocus, engine } = await tracked();
     let focused = 0;
     textarea.focus = () => {
       focused++;
@@ -188,10 +156,6 @@ describe('FocusTracker keeps focus off the container', () => {
     windowFocus();
     expect(focused).toBe(0);
     page.activeElement = container;
-    windowFocus();
-    expect(focused).toBe(1);
-    // With no container, as after dispose(), a window focus moves nothing
-    detachElement();
     windowFocus();
     expect(focused).toBe(1);
     engine.free();
@@ -292,15 +256,6 @@ describe('FocusTracker mode 1004 reports', () => {
     tracker.reset();
     write('\x1b[?1004h');
     expect(sent).toEqual(['\x1b[I', '\x1b[I']);
-    engine.free();
-  });
-
-  test('sends nothing with stdin disabled', async () => {
-    const { sent, write, focusIn, focusOut, engine } = await tracked({ disableStdin: true });
-    write('\x1b[?1004h');
-    focusIn();
-    focusOut();
-    expect(sent).toEqual([]);
     engine.free();
   });
 });

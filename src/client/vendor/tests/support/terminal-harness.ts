@@ -6,11 +6,10 @@
 
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { ListenerRecord } from '../../../test-support/recording-target';
-import type { EngineTerminal } from '../../engine/engine-types';
 import type { ITerminalOptions } from '../../terminal/interfaces';
-import type { CanvasRenderer } from '../../terminal/renderer';
 import { Terminal } from '../../terminal/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from './fake-event-target';
+import { terminalOptions } from './plain-options';
 import { rowText, scrollbackText } from './terminal-text';
 import { loadEngine } from './wasm';
 
@@ -80,20 +79,17 @@ export function stubGlobals(): StubbedGlobals {
 
 /** Opens a terminal on fakes with `options` over a fresh engine; 20 × 5 cells by default. */
 export async function openTerminal(
-  options: Omit<ITerminalOptions, 'engine'> = {},
+  options: Omit<Partial<ITerminalOptions>, 'engine'> = {},
 ): Promise<TerminalHarness> {
   const loaded = await loadEngine();
   const globals = stubGlobals();
   const container = globals.element();
-  const term = new Terminal({ engine: loaded, cols: 20, rows: 5, ...options });
+  const term = new Terminal(
+    container as unknown as HTMLElement,
+    terminalOptions({ engine: loaded, cols: 20, rows: 5, ...options }),
+  );
   const sent: string[] = [];
   term.onData((data) => sent.push(data));
-  try {
-    term.open(container as unknown as HTMLElement);
-  } catch (error) {
-    globals.restore();
-    throw error;
-  }
   return {
     term,
     container,
@@ -101,7 +97,7 @@ export async function openTerminal(
     win: globals.win,
     clock: globals.clock,
     sent,
-    canvas: rendererOf(term).getCanvas() as unknown as FakeElement,
+    canvas: term.canvas as unknown as FakeElement,
     close() {
       term.dispose();
       globals.restore();
@@ -111,26 +107,12 @@ export async function openTerminal(
 
 /** The text of the engine's visible rows, as `rowText` reads them. */
 export function screenText(term: Terminal): string[] {
-  return Array.from({ length: term.rows }, (_, y) => rowText(engineOf(term), y));
+  return Array.from({ length: term.rows }, (_, y) => rowText(term.engine, y));
 }
 
 /** The text of every scrollback line, oldest first. */
 export function scrollbackLines(term: Terminal): string[] {
-  return Array.from({ length: term.getScrollbackLength() }, (_, i) =>
-    scrollbackText(engineOf(term), i),
+  return Array.from({ length: term.engine.getScrollbackLength() }, (_, i) =>
+    scrollbackText(term.engine, i),
   );
-}
-
-/** The open terminal's engine; throws before open() and after dispose(). */
-export function engineOf(term: Terminal): EngineTerminal {
-  const engine = term.wasmTerm;
-  if (!engine) throw new Error('the terminal is not open');
-  return engine;
-}
-
-/** The open terminal's renderer; throws before open() and after dispose(). */
-export function rendererOf(term: Terminal): CanvasRenderer {
-  const renderer = term.renderer;
-  if (!renderer) throw new Error('the terminal is not open');
-  return renderer;
 }

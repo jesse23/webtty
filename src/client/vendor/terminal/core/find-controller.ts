@@ -5,11 +5,17 @@
 
 import type { SearchState } from '../../engine/engine-types';
 import { type FindAnchor, keptViewportY, viewportYToShow } from '../search';
-import type { FindHost } from './host-types';
-import { FIND_READ_BACKOFF, FIND_STEP_MS } from './terminal-constants';
+import { browserClock, type Clock } from './clock';
+import type { TerminalContext } from './terminal-context';
 
-/** The browser's monotonic clock, read when called. */
-const performanceNow = (): number => performance.now();
+/** The time the search may take in a frame, in milliseconds. */
+const FIND_STEP_MS = 4;
+
+/**
+ * While output keeps changing the matches, they are read again at most every this many
+ * times the last read took.
+ */
+export const FIND_READ_BACKOFF = 10;
 
 /**
  * Ghostty's `search`, `navigate_search` and `end_search` on one terminal. The search runs
@@ -26,16 +32,15 @@ export class FindController {
   // The count last reported
   private state: SearchState = { total: 0, selected: null };
 
-  /** `now` times a read of the matches, for its backoff; `performance.now()` by default. */
+  /**
+   * `changed` hears of a new count or selected match (onFindChange); `clock` times a read
+   * of the matches, for its backoff.
+   */
   constructor(
-    private readonly host: FindHost,
-    private readonly now: () => number = performanceNow,
+    private readonly terminal: TerminalContext,
+    private readonly changed: (state: SearchState) => void,
+    private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
-
-  /** Whether a search is open. */
-  get finding(): boolean {
-    return this.needle !== '';
-  }
 
   /**
    * Whether the view follows a selected match: output then keeps the view on its rows
@@ -48,11 +53,11 @@ export class FindController {
   /** Starts a search for `needle`, every match highlighted and none selected; '' ends it. */
   find(needle: string): void {
     this.needle = needle;
-    this.host.engine()?.setSearch(needle);
+    this.terminal.engine.setSearch(needle);
     this.anchor = null;
     this.stale = !!needle;
     this.readAt = 0;
-    this.host.highlight(null);
+    this.terminal.renderer.setSearchHighlights(null);
     this.report();
   }
 
@@ -66,20 +71,20 @@ export class FindController {
    * if none of its rows is in view. False with no search open.
    */
   select(direction: 'next' | 'previous'): boolean {
-    const engine = this.host.engine();
-    if (!this.needle || !engine) return false;
+    if (!this.needle) return false;
+    const { engine } = this.terminal;
     engine.searchSelect(direction);
     const match = engine.searchSelectedMatch();
     if (match) {
       const y = viewportYToShow(
         match,
-        this.host.getScrollbackLength(),
-        this.host.viewportY(),
-        this.host.rows(),
+        engine.getScrollbackLength(),
+        this.terminal.viewportY,
+        this.terminal.rows,
       );
-      if (y !== null) this.host.scrollToLine(y);
+      if (y !== null) this.terminal.scrollToLine(y);
     }
-    this.anchor = match && { row: match.start.row, scrollback: this.host.getScrollbackLength() };
+    this.anchor = match && { row: match.start.row, scrollback: engine.getScrollbackLength() };
     this.stale = true;
     this.readAt = 0;
     this.report();
@@ -93,31 +98,33 @@ export class FindController {
    * read took. A scrolled view on a selected match is kept on its rows.
    */
   step(now: number): void {
-    const engine = this.host.engine();
-    if (!this.needle || !engine) return;
+    if (!this.needle) return;
+    const { engine } = this.terminal;
     if (engine.searchStep(FIND_STEP_MS)) {
       this.stale = true;
       this.report();
     }
     if (!this.stale || now < this.readAt) return;
-    const started = this.now();
+    const started = this.clock.now();
     const selected = engine.searchSelectedMatch();
-    this.host.highlight({ matches: engine.searchMatches(), selected });
+    this.terminal.renderer.setSearchHighlights({ matches: engine.searchMatches(), selected });
     this.stale = false;
-    this.readAt = now + (this.now() - started) * FIND_READ_BACKOFF;
-    const scrollback = this.host.getScrollbackLength();
-    const viewportY = this.host.viewportY();
+    this.readAt = now + (this.clock.now() - started) * FIND_READ_BACKOFF;
+    const scrollback = engine.getScrollbackLength();
+    const viewportY = this.terminal.viewportY;
     if (selected && this.anchor && viewportY > 0) {
-      this.host.scrollToLine(keptViewportY(viewportY, this.anchor, selected.start.row, scrollback));
+      this.terminal.scrollToLine(
+        keptViewportY(viewportY, this.anchor, selected.start.row, scrollback),
+      );
     }
     this.anchor = selected && { row: selected.start.row, scrollback };
   }
 
-  /** Reports through the host if the count or the selected match changed. */
+  /** Reports if the count or the selected match changed. */
   private report(): void {
-    const state = this.host.engine()?.searchState() ?? { total: 0, selected: null };
+    const state = this.terminal.engine.searchState();
     if (state.total === this.state.total && state.selected === this.state.selected) return;
     this.state = state;
-    this.host.changed(state);
+    this.changed(state);
   }
 }

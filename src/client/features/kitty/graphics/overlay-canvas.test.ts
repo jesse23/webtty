@@ -37,6 +37,11 @@ function setup(withTerminalCanvas = true) {
     write: () => {},
     viewportY: 0,
     renderer: { getMetrics: () => ({ width: 10, height: 20 }), scrollOffset: 0 },
+    engine: {
+      getCursor: () => ({ x: 0, y: 0 }),
+      isAlternateScreen: () => false,
+      getScrollbackLength: () => 0,
+    },
     renderHeld: (now: number) => {
       sync.at.push(now);
       return sync.held;

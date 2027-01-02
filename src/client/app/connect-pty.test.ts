@@ -81,7 +81,7 @@ describe('connectPty', () => {
   test('the replay is parsed at its sizes, then the engine has the terminal size again (ADR 077)', () => {
     const { log, sockets, term, clock } = connected();
     let reports = 0;
-    term.wasmTerm = {
+    term.engine = {
       resize: (cols: number, rows: number) => {
         reports++;
         log.push(`engine ${cols}x${rows}`);

@@ -4,51 +4,62 @@
 // (ADR 051). Moved out of terminal.ts (ADR 061).
 
 import { type MouseEventReport, mouseReportText } from '../input/mouse-report';
-import {
-  type Disposable,
-  DisposableStore,
-  listen,
-} from '../lifecycle/disposable-store';
-import type { ILink } from '../link-types';
+import { type Disposable, DisposableStore, listen } from '../lifecycle/disposable-store';
+import { findLink, type Link } from '../link-detector';
 import { MenuSource, rightClickAction } from '../mouse-route';
-import type { MouseHost, TimeoutScheduler } from './host-types';
-import { MOUSE_MOVE_THROTTLE_MS } from './terminal-constants';
+import { browserClock, type Clock } from './clock';
+import type { ScrollbarController } from './scrollbar-controller';
+import type { TerminalContext } from './terminal-context';
 import {
-  linkViewportRange,
+  cellDevicePixels,
   mouseCursorFor,
   mouseSurface,
   pointerCell,
   viewportRowToBufferRow,
 } from './terminal-geometry';
 
-/** The page's timeouts, read when called; a timeout is cleared on the window that set it. */
-export const browserTimeouts: TimeoutScheduler = {
-  setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-  clearTimeout: (id) => window.clearTimeout(id),
-};
+/** Link hover checks run at most once per this many milliseconds (about 60 fps). */
+const MOUSE_MOVE_THROTTLE_MS = 16;
+
+/** The selection calls a right-click makes (SelectionManager, ADR 051). */
+export interface MenuSelection {
+  getSelection(): string;
+  copySelection(): boolean;
+  clearSelection(): void;
+  /** Readies the textarea under the pointer so the browser menu offers Copy. */
+  prepareContextMenu(e: MouseEvent): void;
+}
+
+/** Where the mouse's events go, besides the app. */
+export interface MouseTargets {
+  readonly selection: MenuSelection;
+  /** A drag in progress takes a move first. */
+  readonly scrollbar: Pick<ScrollbarController, 'drag'>;
+  /** A right-click asks to paste (onPasteRequest). */
+  requestPaste(): void;
+}
 
 /**
  * Link hover and click, the mouse report encoder and the context menu, on the listeners
- * Terminal.open() adds after its scrollbar press: move, leave, click, then the menu's
+ * the terminal adds after its scrollbar press: move, leave, click, then the menu's
  * press, key and contextmenu.
  */
 export class MouseController implements Disposable {
-  private hoveredLink?: ILink;
+  private overLink = false;
   private throttle?: number;
   private pendingMove?: MouseEvent;
   // Whether a contextmenu came from a button or the keyboard (webtty, ADR 051)
   private readonly menuSource = new MenuSource();
-  private listeners?: DisposableStore;
+  private readonly listeners = new DisposableStore();
 
+  /** Adds the container's listeners, in their fixed order. */
   constructor(
-    private readonly host: MouseHost,
-    private readonly timeouts: TimeoutScheduler = browserTimeouts,
-  ) {}
-
-  /** Adds the container's listeners, in the order Terminal.open() always added them. */
-  attach(container: HTMLElement): void {
-    const listeners = new DisposableStore();
-    this.listeners = listeners;
+    private readonly terminal: TerminalContext,
+    private readonly targets: MouseTargets,
+    private readonly clock: Clock = browserClock,
+  ) {
+    const { listeners } = this;
+    const container = terminal.element;
     listeners.add(listen(container, 'mousemove', this.move));
     listeners.add(listen(container, 'mouseleave', this.leave));
     listeners.add(listen(container, 'click', this.click));
@@ -61,11 +72,11 @@ export class MouseController implements Disposable {
   /** Removes the listeners and drops a throttled move. Calling it again does nothing. */
   dispose(): void {
     if (this.throttle) {
-      this.timeouts.clearTimeout(this.throttle);
+      this.clock.clearTimeout(this.throttle);
       this.throttle = undefined;
     }
     this.pendingMove = undefined;
-    this.listeners?.dispose();
+    this.listeners.dispose();
   }
 
   /**
@@ -74,13 +85,7 @@ export class MouseController implements Disposable {
    * not get one. (webtty, ADR 049)
    */
   encode(event: MouseEventReport): string {
-    const host = this.host;
-    const px = host.cellPixelSize();
-    const engine = host.engine();
-    const renderer = host.renderer();
-    const canvas = host.canvas();
-    const element = host.element();
-    if (!engine || !renderer || !canvas || !element || !px) return '';
+    const { canvas, element, renderer, engine, cols, rows } = this.terminal;
     const metrics = renderer.getMetrics();
     const rect = canvas.getBoundingClientRect();
     const { geometry, x, y } = mouseSurface(
@@ -90,13 +95,13 @@ export class MouseController implements Disposable {
         left: rect.left,
         // Viewport row 0 starts the scroll offset below the canvas top (ADR 043)
         top: rect.top + renderer.scrollOffset,
-        cols: host.cols(),
-        rows: host.rows(),
+        cols,
+        rows,
         cellWidth: metrics.width,
         cellHeight: metrics.height,
       },
       element.getBoundingClientRect(),
-      px,
+      cellDevicePixels(metrics),
     );
     engine.setMouseGeometry(geometry);
     const { clientX: _x, clientY: _y, ...input } = event;
@@ -109,16 +114,13 @@ export class MouseController implements Disposable {
    * move inside the period is looked at when it ends.
    */
   private readonly move = (e: MouseEvent): void => {
-    const host = this.host;
-    if (!host.canvas() || !host.renderer() || !host.engine()) return;
-    if (host.dragScrollbar(e)) return;
-    if (!host.links()) return;
+    if (this.targets.scrollbar.drag(e)) return;
     if (this.throttle) {
       this.pendingMove = e;
       return;
     }
     this.hover(e);
-    this.throttle = this.timeouts.setTimeout(() => {
+    this.throttle = this.clock.setTimeout(() => {
       this.throttle = undefined;
       if (this.pendingMove) {
         const pending = this.pendingMove;
@@ -128,81 +130,53 @@ export class MouseController implements Disposable {
     }, MOUSE_MOVE_THROTTLE_MS);
   };
 
-  /** The link under the pointer, as an absolute buffer row, or undefined before open(). */
-  private linkAt(e: MouseEvent): Promise<ILink | undefined> | undefined {
-    const host = this.host;
-    const canvas = host.canvas();
-    const renderer = host.renderer();
-    const links = host.links();
-    const engine = host.engine();
-    if (!canvas || !renderer || !links || !engine) return undefined;
-    const { x, y } = pointerCell(e.clientX, e.clientY, canvas.getBoundingClientRect(), renderer);
-    const row = viewportRowToBufferRow(y, engine.getScrollbackLength(), host.viewportY());
-    return links.getLinkAt(x, row);
+  /** The link under the pointer, and the viewport row it is on. */
+  private linkAt(e: MouseEvent): { link: Link | undefined; row: number } {
+    const { canvas, renderer, engine, viewportY } = this.terminal;
+    const rect = canvas.getBoundingClientRect();
+    const cell = renderer.getMetrics();
+    const { x, y } = pointerCell(e.clientX, e.clientY, rect, cell, renderer.scrollOffset);
+    const bufferRow = viewportRowToBufferRow(y, engine.getScrollbackLength(), viewportY);
+    return { link: findLink(engine, x, bufferRow), row: y };
   }
 
-  /**
-   * Looks for a link under the pointer without waiting for it; a new one gets the hover,
-   * the pointer cursor and the renderer's underline.
-   */
+  /** Shows the link under the pointer, or that there is none any more. */
   private hover(e: MouseEvent): void {
-    this.linkAt(e)
-      ?.then((link) => {
-        if (link !== this.hoveredLink) this.setHovered(link);
-      })
-      .catch((err) => {
-        console.warn('Link detection error:', err);
-      });
+    const { link, row } = this.linkAt(e);
+    if (link || this.overLink) this.setHovered(link, row);
   }
 
-  private setHovered(link: ILink | undefined): void {
-    const host = this.host;
-    this.hoveredLink = link;
+  /** The pointer cursor and the underline of a link on viewport row `row`, or of none. */
+  private setHovered(link?: Link, row = 0): void {
+    const { element, canvas, renderer, rows } = this.terminal;
+    this.overLink = link !== undefined;
     // The cursor on both the container and the canvas
     const cursorStyle = mouseCursorFor(link);
-    const element = host.element();
-    const canvas = host.canvas();
-    if (element) element.style.cursor = cursorStyle;
-    if (canvas) canvas.style.cursor = cursorStyle;
-    // The underline: the link's own range, OSC 8 or regex, while any of it is in view (webtty)
-    host
-      .renderer()
-      ?.setHoveredLinkRange(
-        link
-          ? linkViewportRange(
-              link.range,
-              host.engine()?.getScrollbackLength() || 0,
-              host.viewportY(),
-              host.rows(),
-            )
-          : null,
-      );
+    element.style.cursor = cursorStyle;
+    canvas.style.cursor = cursorStyle;
+    // The link's own range, OSC 8 or regex (webtty). In the padding the pointer can be on a
+    // row that is out of view.
+    const inView = link && row >= 0 && row < rows;
+    renderer.setHoveredLinkRange(
+      inView ? { startCol: link.startCol, startRow: row, endCol: link.endCol, endRow: row } : null,
+    );
   }
 
   /** The pointer left the container: no link is hovered. */
   private readonly leave = (): void => {
-    const host = this.host;
-    const renderer = host.renderer();
-    if (renderer && host.engine()) renderer.setHoveredLinkRange(null);
-    if (!this.hoveredLink) return;
-    this.hoveredLink = undefined;
-    const element = host.element();
-    if (element) {
-      element.style.cursor = mouseCursorFor(undefined);
-      const canvas = host.canvas();
-      if (canvas) canvas.style.cursor = mouseCursorFor(undefined);
-    }
+    if (this.overLink) this.setHovered();
   };
 
   /**
-   * Activates the link under a click, looked up at click time rather than taken from the
-   * hover, which may not have settled; with Ctrl or Cmd held the click does nothing else.
+   * Opens the link under a Ctrl or Cmd click in a new tab, without an opener; the click
+   * does nothing else then. A plain click opens nothing.
    */
-  private readonly click = async (e: MouseEvent): Promise<void> => {
-    const link = await this.linkAt(e);
+  private readonly click = (e: MouseEvent): void => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const { link } = this.linkAt(e);
     if (!link) return;
-    link.activate(e);
-    if (e.ctrlKey || e.metaKey) e.preventDefault();
+    window.open(link.url, '_blank', 'noopener,noreferrer');
+    e.preventDefault();
   };
 
   private readonly menuPress = (e: MouseEvent): void => {
@@ -221,26 +195,25 @@ export class MouseController implements Disposable {
    * always showed the menu, from the selection manager, ADR 051)
    */
   private readonly contextMenu = (e: MouseEvent): void => {
-    const host = this.host;
-    const selection = host.selection();
-    const behavior = host.rightClickBehavior();
+    const { selection } = this.targets;
+    const behavior = this.terminal.options.rightClickBehavior;
     const action = rightClickAction({
-      tracking: host.engine()?.hasMouseTracking() ?? false,
+      tracking: this.terminal.engine.hasMouseTracking(),
       shiftKey: e.shiftKey,
       fromKeyboard: this.menuSource.fromKeyboard(e),
       behavior,
-      hasSelection: behavior === 'copyPaste' && (selection?.getSelection() || '') !== '',
+      hasSelection: behavior === 'copyPaste' && selection.getSelection() !== '',
     });
     if (action === 'menu') {
-      selection?.prepareContextMenu(e);
+      selection.prepareContextMenu(e);
       return;
     }
     e.preventDefault();
     if (action === 'copy') {
-      selection?.copySelection();
-      selection?.clearSelection();
+      selection.copySelection();
+      selection.clearSelection();
     } else if (action === 'paste') {
-      host.requestPaste();
+      this.targets.requestPaste();
     }
   };
 }

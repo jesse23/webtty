@@ -4,16 +4,11 @@
 // once the menu closes (ADR 051, ADR 061). dispose() cancels the wait and the listeners
 // for the menu to close (ADR 065).
 
+import { browserClock, type Clock } from '../core/clock';
 import { type Disposable, DisposableStore, listen, toDisposable } from '../lifecycle/disposable-store';
 
 /** How long after showing the menu, in ms, the textarea starts listening for the menu to close. */
 export const CONTEXT_MENU_RESET_DELAY_MS = 10;
-
-/** The timeout the menu's reset waits on, injected so tests run it by hand. */
-export interface MenuTimers {
-  setTimeout(run: () => void, ms: number): unknown;
-  clearTimeout(id: unknown): void;
-}
 
 /** Moves the hidden textarea under a right-click and back. */
 export class ContextMenuTextarea implements Disposable {
@@ -23,7 +18,7 @@ export class ContextMenuTextarea implements Disposable {
   constructor(
     private readonly textarea: HTMLTextAreaElement,
     private readonly doc: Document,
-    private readonly timers: MenuTimers = globalThis,
+    private readonly clock: Clock = browserClock,
   ) {}
 
   /**
@@ -58,12 +53,12 @@ export class ContextMenuTextarea implements Disposable {
       textarea.style.zIndex = '-10';
       textarea.value = '';
     };
-    const id = this.timers.setTimeout(() => {
+    const id = this.clock.setTimeout(() => {
       closing.add(listen(doc, 'click', hide));
       closing.add(listen(doc, 'contextmenu', hide));
       closing.add(listen(textarea, 'blur', hide));
     }, CONTEXT_MENU_RESET_DELAY_MS);
-    closing.add(toDisposable(() => this.timers.clearTimeout(id)));
+    closing.add(toDisposable(() => this.clock.clearTimeout(id)));
   }
 
   /** Cancels a menu's wait and removes its close listeners (ADR 065). Calling it again does nothing. */

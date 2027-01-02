@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { Terminal } from '../../terminal/terminal';
-import {
-  engineOf,
-  openTerminal,
-  rendererOf,
-  type TerminalHarness,
-} from '../support/terminal-harness';
+import { openTerminal, type TerminalHarness } from '../support/terminal-harness';
 import { scrollbackText } from '../support/terminal-text';
 
 // Output keeps a scrolled-back view on its text (ADR 066), on the real engine: Ghostty's
@@ -27,7 +22,7 @@ async function capped() {
 
 /** The text of the view's top row. */
 function topRow(term: Terminal): string {
-  const engine = engineOf(term);
+  const { engine } = term;
   return scrollbackText(engine, engine.getScrollbackLength() - Math.floor(term.viewportY)).trim();
 }
 
@@ -44,11 +39,11 @@ describe('a scrolled-back view during output', () => {
     lines(term, 1600);
     term.scrollToLine(40);
     const text = topRow(term);
-    const lengths = [term.getScrollbackLength()];
+    const lengths = [term.engine.getScrollbackLength()];
     // 1,000 lines: more would put the view's own rows past the limit
     for (let i = 0; i < 10; i++) {
       lines(term, 100);
-      lengths.push(term.getScrollbackLength());
+      lengths.push(term.engine.getScrollbackLength());
       expect(topRow(term)).toBe(text);
     }
     // Pruned at least once: the scrollback got shorter by much more than a line, in Ghostty by a
@@ -60,9 +55,9 @@ describe('a scrolled-back view during output', () => {
   test('whose own rows are pruned lands on the oldest line left, as in Ghostty', async () => {
     const term = await capped();
     lines(term, 1600);
-    term.scrollToLine(term.getScrollbackLength());
+    term.scrollToLine(term.engine.getScrollbackLength());
     lines(term, 1200);
-    expect(term.viewportY).toBe(term.getScrollbackLength());
+    expect(term.viewportY).toBe(term.engine.getScrollbackLength());
   });
 
   test('goes to the bottom when a clear and a reprint, split across writes, erase it', async () => {
@@ -91,7 +86,7 @@ describe('a scrolled-back view during output', () => {
     const term = await capped();
     lines(term, 200);
     // A smooth scroll shows part of the row above line 0
-    rendererOf(term).setScrollOffset(6);
+    term.renderer.setScrollOffset(6);
     const moves: number[] = [];
     term.onScroll((y) => moves.push(y));
     lines(term, 12);
@@ -117,9 +112,9 @@ describe('a scrolled-back view during a replay at other sizes (ADR 077)', () => 
         term.scrollToLine(50);
         const text = topRow(term);
         term.keepView(() => {
-          engineOf(term).resize(cols, rows);
+          term.engine.resize(cols, rows);
           lines(term, 20);
-          engineOf(term).resize(80, 5);
+          term.engine.resize(80, 5);
         });
         expect(topRow(term)).toBe(text);
       });

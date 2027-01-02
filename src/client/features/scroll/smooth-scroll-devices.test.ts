@@ -64,7 +64,7 @@ function terminal() {
     viewportY: 0,
     scrollback: 1000,
     rows: 40,
-    wasmTerm: { isAlternateScreen: () => false },
+    engine: { isAlternateScreen: () => false, getScrollbackLength: () => term.scrollback },
     renderer: {
       getMetrics: () => ({ height: CELL }),
       setScrollOffset: (offset: number) => offsets.push(offset),
@@ -74,7 +74,6 @@ function terminal() {
       return { dispose: () => {} };
     },
     onResize: () => ({ dispose: () => {} }),
-    getScrollbackLength: () => term.scrollback,
     scrollToLine(line: number) {
       term.viewportY = line;
     },

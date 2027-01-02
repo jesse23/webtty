@@ -1,17 +1,17 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // Terminal's pixel and row maths (util): pointer cells, viewport rows to buffer rows, the
-// hovered link's rows in view, the mouse encoder's surface, the cursor cell and the device
-// cell size. Pure functions, so the mouse, link and focus code agree on one mapping (ADR 061).
+// mouse encoder's surface, the cursor cell and the device cell size. Pure functions, so the
+// mouse, link and focus code agree on one mapping (ADR 061).
 
 import type { MouseGeometry } from '../../engine/engine-types';
-import type { ILink, IBufferRange } from '../link-types';
+import type { Link } from '../link-detector';
 
 /**
  * Mouse cursor for the terminal surface: 'pointer' over a link, otherwise the
  * platform default arrow. (webtty: upstream used the 'text' I-beam, which reads
  * as editable text over TUI menus and widgets.)
  */
-export function mouseCursorFor(link: ILink | undefined): 'pointer' | 'default' {
+export function mouseCursorFor(link: Link | undefined): 'pointer' | 'default' {
   return link ? 'pointer' : 'default';
 }
 
@@ -24,11 +24,12 @@ export function pointerCell(
   clientX: number,
   clientY: number,
   canvasRect: { left: number; top: number },
-  cell: { charWidth: number; charHeight: number; scrollOffset: number }
+  cell: { width: number; height: number },
+  scrollOffset: number
 ): { x: number; y: number } {
   return {
-    x: Math.floor((clientX - canvasRect.left) / cell.charWidth),
-    y: Math.floor((clientY - canvasRect.top - cell.scrollOffset) / cell.charHeight),
+    x: Math.floor((clientX - canvasRect.left) / cell.width),
+    y: Math.floor((clientY - canvasRect.top - scrollOffset) / cell.height),
   };
 }
 
@@ -43,36 +44,6 @@ export function viewportRowToBufferRow(
   viewportY: number
 ): number {
   return scrollbackLength - Math.max(0, Math.floor(viewportY)) + viewportRow;
-}
-
-/** A hovered link's cells in viewport rows, as the renderer underlines them. */
-export interface ViewportLinkRange {
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-}
-
-/**
- * The part of a link (absolute buffer rows) that is in view, clamped to the rows on
- * screen, or null when none of it is. (webtty: the link's own range, OSC 8 or regex)
- */
-export function linkViewportRange(
-  range: IBufferRange,
-  scrollbackLength: number,
-  viewportY: number,
-  rows: number
-): ViewportLinkRange | null {
-  const view = Math.max(0, Math.floor(viewportY));
-  const startY = range.start.y - scrollbackLength + view;
-  const endY = range.end.y - scrollbackLength + view;
-  if (startY >= rows || endY < 0) return null;
-  return {
-    startX: range.start.x,
-    startY: Math.max(0, startY),
-    endX: range.end.x,
-    endY: Math.min(rows - 1, endY),
-  };
 }
 
 /**

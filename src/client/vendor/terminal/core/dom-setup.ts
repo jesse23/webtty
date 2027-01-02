@@ -1,42 +1,43 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The DOM Terminal.open() builds and cleanupComponents takes down (util): the container's
+// The DOM a Terminal builds and dispose() takes down (util): the container's
 // attributes, the canvas element, the hidden input textarea, the canvas's press-to-focus,
-// and the element sizing and textarea anchoring done after (ADR 061, ADR 065).
+// and the textarea anchoring done after (ADR 061, ADR 065).
 
 import {
   type Disposable,
   DisposableStore,
   listen,
+  toDisposable,
 } from '../lifecycle/disposable-store';
 import { mouseCursorFor, setStylePx } from './terminal-geometry';
+
+/** The container's role and label for screen readers and extensions, and that it is editable. */
+const CONTAINER_ATTRIBUTES = {
+  contenteditable: 'true',
+  role: 'textbox',
+  'aria-label': 'Terminal input',
+  'aria-multiline': 'true',
+};
 
 /**
  * Makes the container focusable and contenteditable, so browser extensions (Vimium and
  * the like) treat it as an input and leave its keys alone, while the browser's own editing
  * of it is cancelled: input is handled by the terminal. The Disposable removes the
- * cancelling listener (ADR 065).
+ * cancelling listener and the attributes, except the tabindex, as dispose always has
+ * (ADR 065).
  */
-export function makeContainerEditable(container: HTMLElement): Disposable {
+export function prepareContainer(container: HTMLElement): Disposable {
   if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '0');
-  container.setAttribute('contenteditable', 'true');
-  return listen(container, 'beforeinput', (e) => {
+  for (const [name, value] of Object.entries(CONTAINER_ATTRIBUTES)) {
+    container.setAttribute(name, value);
+  }
+  const noEditing = listen(container, 'beforeinput', (e) => {
     if (e.target === container) e.preventDefault();
   });
-}
-
-/** The container's role and label for screen readers and extensions. */
-export function labelContainer(container: HTMLElement): void {
-  container.setAttribute('role', 'textbox');
-  container.setAttribute('aria-label', 'Terminal input');
-  container.setAttribute('aria-multiline', 'true');
-}
-
-/** Removes what the two functions above set, except the tabindex, as dispose always has. */
-export function unlabelContainer(container: HTMLElement): void {
-  container.removeAttribute('contenteditable');
-  container.removeAttribute('role');
-  container.removeAttribute('aria-label');
-  container.removeAttribute('aria-multiline');
+  return toDisposable(() => {
+    noEditing.dispose();
+    for (const name of Object.keys(CONTAINER_ATTRIBUTES)) container.removeAttribute(name);
+  });
 }
 
 /**
@@ -102,17 +103,6 @@ export function focusTextareaOnPress(
     }),
   );
   return listeners;
-}
-
-/** Sizes the canvas element to `cols` × `rows` cells of the renderer's metrics. */
-export function sizeCanvasElement(
-  canvas: HTMLCanvasElement,
-  metrics: { width: number; height: number },
-  cols: number,
-  rows: number,
-): void {
-  canvas.style.width = `${metrics.width * cols}px`;
-  canvas.style.height = `${metrics.height * rows}px`;
 }
 
 /**

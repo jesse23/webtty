@@ -1,15 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { SearchState } from '../../engine/engine-types';
-import { FindController } from '../../terminal/core/find-controller';
-import type { FindHost } from '../../terminal/core/host-types';
-import { FIND_READ_BACKOFF } from '../../terminal/core/terminal-constants';
+import { FIND_READ_BACKOFF, FindController } from '../../terminal/core/find-controller';
 import type { SearchHighlights } from '../../terminal/search';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // Find on the engine's search, stepped frame by frame as the render loop does (ADR 055):
 // the count, the highlights, the view taken to a match and kept on it, and the read backoff.
 
-/** A FindController on a real 20x4 engine; the host records what it is handed. */
+/** A FindController on a real 20x4 engine; the terminal records what it is handed. */
 async function finder() {
   const loaded = await loadEngine();
   const engine = loaded.createTerminal(20, 4, { scrollbackLines: 1000 });
@@ -19,20 +18,23 @@ async function finder() {
   // The clock moves on by `readMs` at each reading, so a read of the matches takes that long
   let clock = 0;
   let readMs = 0;
-  const host: FindHost = {
-    engine: () => engine,
-    highlight: (h) => highlights.push(h),
-    getScrollbackLength: () => engine.getScrollbackLength(),
-    viewportY: () => view.y,
-    rows: () => 4,
+  const terminal = terminalContext({
+    engine,
+    renderer: { setSearchHighlights: (h) => void highlights.push(h) },
+    rows: 4,
+    get viewportY() {
+      return view.y;
+    },
     scrollToLine: (line) => {
       view.y = line;
     },
-    changed: (state) => states.push(state),
-  };
-  const find = new FindController(host, () => {
-    clock += readMs;
-    return clock;
+  });
+  const changed = (state: SearchState) => void states.push(state);
+  const find = new FindController(terminal, changed, {
+    now: () => {
+      clock += readMs;
+      return clock;
+    },
   });
   let now = 0;
   /** Render-loop frames, a second apart. */
@@ -47,7 +49,6 @@ async function finder() {
   return {
     engine,
     find,
-    host,
     view,
     frames,
     states,
@@ -64,9 +65,8 @@ describe('FindController', () => {
   test('finds in its steps, reports the count, and highlights every match', async () => {
     const { engine, find, frames, lastState, last } = await finder();
     for (let i = 0; i < 20; i++) engine.write(i % 5 === 0 ? `Error ${i}\r\n` : `ok ${i}\r\n`);
-    expect(find.finding).toBe(false);
+    expect(find.select('next')).toBe(false);
     find.find('error');
-    expect(find.finding).toBe(true);
     // A new search clears the old highlights at once
     expect(last()).toBeNull();
     frames(3);
@@ -98,16 +98,10 @@ describe('FindController', () => {
     engine.free();
   });
 
-  test('with no search open, or no engine, next and previous are not performed', async () => {
-    const { engine, find, host } = await finder();
+  test('with no search open, next and previous are not performed', async () => {
+    const { engine, find } = await finder();
     expect(find.select('next')).toBe(false);
     expect(find.select('previous')).toBe(false);
-    find.find('x');
-    const lost = new FindController({ ...host, engine: () => undefined });
-    lost.find('x');
-    expect(lost.select('next')).toBe(false);
-    // A step without an engine does nothing
-    lost.step(1000);
     engine.free();
   });
 
@@ -150,7 +144,7 @@ describe('FindController', () => {
     find.select('next');
     frames();
     find.find('');
-    expect(find.finding).toBe(false);
+    expect(find.select('next')).toBe(false);
     expect(find.anchored).toBe(false);
     expect(last()).toBeNull();
     expect(lastState()).toEqual({ total: 0, selected: null });

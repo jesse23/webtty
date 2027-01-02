@@ -33,8 +33,8 @@ export interface ClientEnv {
   cancelAnimationFrame(id: number): void;
   /** Loads the engine, its wasm from the URL the server serves it at (ADR 041, ADR 081). */
   loadEngine(wasmUrl: string): Promise<TerminalEngine>;
-  /** Builds the vendored terminal; a test returns a fake. */
-  createTerminal(options: ITerminalOptions): Terminal;
+  /** Opens the vendored terminal in `container`; a test returns a fake. */
+  createTerminal(container: HTMLElement, options: ITerminalOptions): Terminal;
 }
 
 /**
@@ -56,7 +56,7 @@ export function browserEnv(win: Window & typeof globalThis = window): ClientEnv 
     requestAnimationFrame: (callback) => win.requestAnimationFrame(callback),
     cancelAnimationFrame: (id) => win.cancelAnimationFrame(id),
     loadEngine: (wasmUrl) => Blood.load(wasmUrl),
-    createTerminal: (options) => new Terminal(options),
+    createTerminal: (container, options) => new Terminal(container, options),
   };
 }
 

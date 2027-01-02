@@ -304,7 +304,7 @@ describe('cells drawn through the renderer', () => {
     const live = rasterRenderer(1, { overscan: 2 });
     live.r.render(term, true, 0, 0);
     live.drawn.length = 0;
-    live.r.setHoveredLinkRange({ startX: 0, startY: 4, endX: 5, endY: 4 });
+    live.r.setHoveredLinkRange({ startCol: 0, startRow: 4, endCol: 5, endRow: 4 });
     live.r.render(term, false, 0, 0);
     // The hovered row, the row above it, which may hold its overflow, and the row below,
     // which overflows into it (overscan rows first)
@@ -333,7 +333,7 @@ describe('cells drawn through the renderer', () => {
       () => selection,
       () => view,
     );
-    const range = { startX: 2, startY: 6, endX: 9, endY: 6 };
+    const range = { startCol: 2, startRow: 6, endCol: 9, endRow: 6 };
     for (const overscan of [1, 4]) {
       const options = { overscan, theme: { cursor: 'rgba(255, 0, 0, 0.3)' } };
       const live = rasterRenderer(2, options);

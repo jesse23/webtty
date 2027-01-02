@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { Terminal } from '../../vendor/terminal';
-import {
-  engineOf,
-  openTerminal,
-  rendererOf,
-  type TerminalHarness,
-} from '../../vendor/tests/support/terminal-harness';
+import { openTerminal, type TerminalHarness } from '../../vendor/tests/support/terminal-harness';
 import { scrollbackText } from '../../vendor/tests/support/terminal-text';
 import { SmoothScroll } from './smooth-scroll';
 import { WheelStream } from './wheel-stream';
@@ -23,9 +18,9 @@ afterEach(() => {
 
 /** The view's top row text and the sub-line offset the renderer was asked to show. */
 function view(term: Terminal): string {
-  const engine = engineOf(term);
+  const { engine } = term;
   const top = engine.getScrollbackLength() - Math.floor(term.viewportY);
-  return `${scrollbackText(engine, top).trim()} +${rendererOf(term).requestedOffset}`;
+  return `${scrollbackText(engine, top).trim()} +${term.renderer.requestedOffset}`;
 }
 
 /**
