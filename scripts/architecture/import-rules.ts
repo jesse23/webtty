@@ -14,6 +14,7 @@ import {
   isTestCode,
   isTestFile,
   type Layer,
+  LIFECYCLE_ROOT,
   layerOf,
   type RuleId,
   type SourceFile,
@@ -39,22 +40,28 @@ interface ImportRule {
 }
 
 /**
- * The facades a split vendor part must not import, even as a type: a part sees the narrow
+ * The facades a part of the terminal must not import, even as a type: a part sees the narrow
  * interfaces, so it never depends on a facade class and no runtime cycle can form (ADR 061).
  */
 export const VENDOR_FACADES = new Set(
-  ['terminal.ts', 'renderer.ts', 'input-handler.ts', 'selection-manager.ts'].map(
-    (name) => `${VENDOR_ROOT}${name}`,
-  ),
+  [
+    'terminal.ts',
+    'render/renderer.ts',
+    'input/input-handler.ts',
+    'selection/selection-manager.ts',
+  ].map((name) => `${VENDOR_ROOT}${name}`),
 );
 
-const VENDOR_PART_RE = /^src\/client\/vendor\/terminal\/(core|render|input|selection)\//;
-/** What each vendored tree may import: itself and the interface between them. */
+/** Who may import a facade: `Terminal`, which makes them, and the barrel. */
+const FACADE_USERS = new Set(['terminal.ts', 'index.ts'].map((name) => `${VENDOR_ROOT}${name}`));
+/** What each tree below the app may import; a file is in the first whose root fits. */
 const VENDOR_MAY_IMPORT: readonly (readonly [root: string, allowed: readonly string[]])[] = [
-  [VENDOR_ROOT, [VENDOR_ROOT, ENGINE_ROOT]],
+  [VENDOR_ROOT, [VENDOR_ROOT, ENGINE_ROOT, LIFECYCLE_ROOT]],
   [BLOOD_ROOT, [BLOOD_ROOT, ENGINE_ROOT]],
   [ENGINE_ROOT, [ENGINE_ROOT]],
+  [LIFECYCLE_ROOT, [LIFECYCLE_ROOT]],
 ];
+const treeOf = (file: string) => VENDOR_MAY_IMPORT.find(([root]) => file.startsWith(root));
 const FEATURE_RE = /^src\/client\/features\/([^/]+)\//;
 // The client layers features build on; only the composition root sits above features.
 const BELOW_FEATURES_RE = /^src\/client\/(app|connection|layout)\//;
@@ -87,10 +94,10 @@ export const IMPORT_RULES: ImportRule[] = [
     id: 'vendor-outside',
     appliesToTests: false,
     broken: ({ from, ref, target }) => {
-      const tree = VENDOR_MAY_IMPORT.find(([root]) => from.startsWith(root));
+      const tree = treeOf(from);
       if (!tree || isNodeBuiltin(ref.specifier)) return null;
       const [root, allowed] = tree;
-      if (isRelative(ref.specifier) && allowed.some((dir) => target.startsWith(dir))) return null;
+      if (isRelative(ref.specifier) && allowed.includes(treeOf(target)?.[0] ?? '')) return null;
       return `imports ${target}; ${root} imports only from ${allowed.join(' and ')}`;
     },
   },
@@ -100,9 +107,9 @@ export const IMPORT_RULES: ImportRule[] = [
     broken: ({ from, ref, target }) =>
       layerOf(from) === 'client' &&
       isRelative(ref.specifier) &&
-      target.startsWith('src/client/vendor/') &&
+      (target.startsWith(VENDOR_ROOT) || target.startsWith(ENGINE_ROOT)) &&
       !VENDOR_ENTRIES.includes(target)
-        ? `imports ${target}; app code imports vendor code through ${VENDOR_ENTRIES.join(' and ')} only`
+        ? `imports ${target}; app code imports it through ${VENDOR_ENTRIES.join(' and ')} only`
         : null,
   },
   {
@@ -126,8 +133,8 @@ export const IMPORT_RULES: ImportRule[] = [
     id: 'facade-import',
     appliesToTests: false,
     broken: ({ from, target }) =>
-      VENDOR_PART_RE.test(from) && VENDOR_FACADES.has(target)
-        ? `imports the facade ${target}; split parts import the narrow interfaces`
+      from.startsWith(VENDOR_ROOT) && !FACADE_USERS.has(from) && VENDOR_FACADES.has(target)
+        ? `imports the facade ${target}; parts import the narrow interfaces`
         : null,
   },
   {

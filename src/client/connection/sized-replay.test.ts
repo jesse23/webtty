@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { screenCells } from '../vendor/tests/support/engine-rows';
-import { loadEngine } from '../vendor/tests/support/wasm';
+import { screenCells } from '../test-support/engine-rows';
+import { loadEngine } from '../test-support/wasm';
 import { SizedReplay } from './sized-replay';
 
 /** A replay whose grid calls and writes go to `log`. */

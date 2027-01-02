@@ -1,8 +1,8 @@
 // The measurements of the speed comparison: output with a screen update in between, small
 // writes as a full-screen program makes them, and the wasm memory (util, ADR 079).
 
-import type { EngineTerminal } from '../../src/client/vendor/terminal';
-import { viewportCells } from '../../src/client/vendor/tests/support/engine-rows';
+import type { EngineTerminal } from '../../src/client/terminal';
+import { viewportCells } from '../../src/client/test-support/engine-rows';
 
 /** From this size an input is output that streams; below it, a full-screen program. */
 export const STREAM_BYTES = 1_000_000;

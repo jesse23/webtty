@@ -2,6 +2,7 @@
 // beside the fakes, because nothing under a test-support/ folder may be named *.test.ts.
 
 import { describe, expect, test } from 'bun:test';
+import { AT_ONCE } from './terminal';
 import { createDomWindow } from './test-support/dom-window';
 import { fakeClientEnv } from './test-support/fake-client-env';
 import { FAKE_CONFIG, fakeContext } from './test-support/fake-context';
@@ -10,13 +11,12 @@ import { fakeWebSocket } from './test-support/fake-socket';
 import { FakeTerminal } from './test-support/fake-terminal';
 import { FakeWindow } from './test-support/fake-window';
 import { ManualClock } from './test-support/manual-clock';
+import { terminalOptions } from './test-support/plain-options';
 import {
   type ListenerRecord,
   RecordingTarget,
   recordListeners,
 } from './test-support/recording-target';
-import { AT_ONCE } from './vendor/terminal';
-import { terminalOptions } from './vendor/tests/support/plain-options';
 
 describe('ManualClock', () => {
   test('runs timeouts in due order when time advances, with now() at each due time', () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import type { Terminal } from '../../vendor/terminal';
+import type { Terminal } from '../../terminal';
 import { SmoothScroll } from './smooth-scroll';
 import { WHEEL_GLIDE_MS, WheelStream } from './wheel-stream';
 

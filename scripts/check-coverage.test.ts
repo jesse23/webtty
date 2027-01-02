@@ -93,8 +93,8 @@ describe('parseLcov', () => {
 
 describe('coverageLayerOf', () => {
   const cases: [string, string | undefined][] = [
-    ['src/client/vendor/terminal/terminal.ts', 'vendor'],
-    ['src/client/vendor/tests/support/wasm.ts', undefined],
+    ['src/client/terminal/terminal.ts', 'vendor'],
+    ['src/client/test-support/wasm.ts', undefined],
     ['src/client/app/start-client.ts', 'client'],
     ['src/client/test-support/fake-socket.ts', undefined],
     ['src/client/features/kitty/graphics/test-support/graphics-harness.ts', undefined],
@@ -169,7 +169,7 @@ describe('coverageFailures', () => {
 
   test('the vendor layer passes at its lower share', () => {
     const vendor = {
-      ...covered('src/client/vendor/terminal/x.ts', 100, 10),
+      ...covered('src/client/terminal/x.ts', 100, 10),
       linesHit: 90,
       functionsHit: 9,
     };

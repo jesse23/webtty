@@ -29,7 +29,7 @@ fs.copyFileSync(path.resolve('./src/client/index.css'), path.resolve('./dist/cli
 
 // Nothing is fetched: the committed wasm of the engine is copied, only if it matches its
 // sidecar, so the page needs nothing outside dist/.
-const bloodDir = path.resolve('./src/client/vendor/blood');
+const bloodDir = path.resolve('./src/client/vendor/blood-vt');
 const blood = verifiedWasm(bloodDir);
 fs.writeFileSync(path.resolve('./dist', blood.pin.file), blood.wasm);
 
@@ -39,16 +39,16 @@ fs.cpSync(path.resolve('./native/webtty/shell-integration'), shellIntegrationDir
   recursive: true,
 });
 
-// The vendored TS has no licence headers, so nothing survives minification; the
+// The terminal's TS has no licence headers, so nothing survives minification; the
 // MIT notices for the code in the client bundle and the wasm ship here instead.
-const vendorDir = './src/client/vendor/terminal';
+const terminalDir = './src/client/terminal';
 fs.writeFileSync(
   path.resolve('./dist/THIRD_PARTY_LICENSES'),
   [
     'ghostty-web (TypeScript bundled in client-browser.js)',
     'https://github.com/coder/ghostty-web',
     '',
-    fs.readFileSync(path.resolve(vendorDir, 'LICENSE'), 'utf8').trim(),
+    fs.readFileSync(path.resolve(terminalDir, 'LICENSE'), 'utf8').trim(),
     '',
     '---',
     '',

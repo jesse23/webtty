@@ -27,14 +27,14 @@ import { ConptyResize } from '../layout/conpty-resize';
 import { EdgeExtender } from '../layout/edge-extender';
 import { applyPaddingColor, installLayout, type LayoutFeature } from '../layout/layout-feature';
 import { installRepaintOnVisible } from '../layout/repaint-on-visible';
-import { type Disposable, DisposableStore } from '../vendor/terminal';
+import { type Disposable, DisposableStore } from '../terminal';
 import { type ClientEnv, frameWindow } from './browser-env';
 import { loadClientConfig } from './client-config';
 import type { ClientContext } from './client-context';
 import { ClientTheme } from './client-theme';
 import { connectPty } from './connect-pty';
 import { detectMac } from './platform';
-import { toTerminalOptions } from './terminal-options';
+import { toTerminalOptions } from './terminal-config';
 
 /** Where the server serves the engine's wasm. */
 const WASM_URL = '/dist/blood-vt.wasm';

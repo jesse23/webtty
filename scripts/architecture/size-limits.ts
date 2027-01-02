@@ -30,9 +30,9 @@ export const TEST_LIMIT = 800;
 export const OWN_LIMITS: Record<string, number> = {
   'src/client/index.ts': 20,
   [`${VENDOR_ROOT}terminal.ts`]: 600,
-  [`${VENDOR_ROOT}renderer.ts`]: 500,
-  [`${VENDOR_ROOT}input-handler.ts`]: 300,
-  [`${VENDOR_ROOT}selection-manager.ts`]: 300,
+  [`${VENDOR_ROOT}render/renderer.ts`]: 500,
+  [`${VENDOR_ROOT}input/input-handler.ts`]: 300,
+  [`${VENDOR_ROOT}selection/selection-manager.ts`]: 300,
 };
 
 /** The limit that applies to `file`. */

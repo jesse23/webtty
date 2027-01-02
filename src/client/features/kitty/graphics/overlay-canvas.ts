@@ -5,7 +5,7 @@
 // by Unicode placeholders are found in the text whenever it changed (ADR 075).
 
 import { TERMINAL_CANVAS_UNDER_OVERLAY, terminalCanvas } from '../../../layout/terminal-canvas';
-import { DisposableStore, listen, toDisposable } from '../../../vendor/terminal';
+import { DisposableStore, listen, toDisposable } from '../../../terminal';
 import {
   type CellSize,
   cellSize,

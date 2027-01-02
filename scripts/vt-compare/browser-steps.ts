@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from './page-input';
 
-const FIXTURES = path.resolve(import.meta.dir, '../../src/client/vendor/tests/fixtures');
+const FIXTURES = path.resolve(import.meta.dir, '../../src/client/test-support/fixtures');
 const recorded = (name: string) => fs.readFileSync(path.join(FIXTURES, `${name}.bin`), 'utf8');
 
 const PROMPT = '\x1b]133;D;0\x07\x1b]133;A\x07~ $ \x1b]133;B\x07';

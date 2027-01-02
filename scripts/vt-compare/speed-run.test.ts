@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { screenText } from '../../src/client/vendor/tests/support/engine-rows';
+import { screenText } from '../../src/client/test-support/engine-rows';
 import { enginePair } from './engines';
 import { madeInputs, recordedInputs, seeded } from './inputs';
 import { compare, feed, median, STREAM_BYTES } from './speed-run';

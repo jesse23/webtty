@@ -5,7 +5,7 @@
 import { axisScale } from '../protocol/cell-geometry';
 import type { PlaceholderInput } from '../protocol/placeholder-runs';
 
-/** What kitty graphics needs from the terminal; the vendored `Terminal` satisfies it. */
+/** What kitty graphics needs from the terminal; the `Terminal` satisfies it. */
 export interface KittyTerminal {
   write(data: string): void;
   /** Rows scrolled back from the bottom. */

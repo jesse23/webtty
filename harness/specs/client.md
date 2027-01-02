@@ -19,12 +19,12 @@ The client has one surface: a full-viewport terminal view, one session per tab.
 ```
 dist/
   client.html          ← static HTML shell; served at GET /s/:id
-  client-browser.js    ← compiled from src/client/index.ts, with the vendored terminal and engine TS bundled in
+  client-browser.js    ← compiled from src/client/index.ts, with the terminal and the engine's TS bundled in
   client.css           ← copied from src/client/index.css
-  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper, copied from src/client/vendor/blood/ only if it
+  blood-vt.wasm        ← Blood's pkg/vt with webtty's wrapper, copied from src/client/vendor/blood-vt/ only if it
                           matches its sidecar's size and sha256
-  THIRD_PARTY_LICENSES ← the notices for Coder's ghostty-web TS and for Blood, from src/client/vendor/terminal/
-                          and src/client/vendor/blood/
+  THIRD_PARTY_LICENSES ← the notices for Coder's ghostty-web TS and for Blood, from src/client/terminal/
+                          and src/client/vendor/blood-vt/
 ```
 
 `client.html` loads only `client-browser.js`, and that fetches the wasm on every page load, `Blood.load('/dist/blood-vt.wasm')`, so the page depends on the server serving `.wasm` as `application/wasm`. It is the one engine ([ADR 079](../adrs/079.client.blood-vt-engine.md), [ADR 081](../adrs/081.client.blood-only-engine.md)): `?vt=` in a page URL is ignored, and the former engine's `/ghostty-vt-small.wasm` returns 404. Nothing comes from `node_modules`.
@@ -40,26 +40,25 @@ src/client/
   index.css            ← terminal and find-bar styles, copied to dist/client.css
   app/                 ← start-client.ts, the composition root (the SPEC's 13 steps, one disposer);
                           connect-pty.ts (its step 7); ClientEnv (browser-env.ts), ClientContext, the config
-                          loader, terminal options and theme, platform checks
+                          loader, the terminal's config and theme, platform checks
   connection/          ← PtyConnection, close codes and policy, status line, the output pipeline, OutputAck,
                           ReplayWindow
   layout/              ← the Fitter and layout feature, edge strips, repaint on visible, canvas selectors
   features/            ← one folder per feature, most with their install<Name>(ctx, deps) in <name>-feature.ts:
                           tab-title, notifications, clipboard, paste, find, keyboard (key-dispatcher.ts and
                           font-zoom-feature.ts), compose (the Composer class, no installer), scroll, kitty
-  test-support/        ← fakes for the tests: terminal, socket, window, ResizeObserver, clock, ClientEnv, context
-  vendor/
-    terminal/          ← derived from coder/ghostty-web lib/ at 1858a59 and heavily modified by webtty, MIT LICENSE,
-                          PROVENANCE.md (upstream pin, local changes, moves and splits);
-                          terminal.ts, renderer.ts, input-handler.ts and selection-manager.ts are facades
-                          over their parts in core/, render/, input/ and selection/ (ADR 061)
-    engine/            ← the interface between the terminal and its engine: the engine, its cells and keys (ADR 079)
-    blood/             ← the engine: its TypeScript, blood-vt.wasm (Blood's pkg/vt, built by
-                          scripts/build-blood-vt.ts) + sidecar, the wrapper/ it is built with,
-                          Blood's licences, PROVENANCE.md (ADR 079)
-    tests/             ← the vendored layer's tests (Biome-linted); support/wasm.ts is the one wasm path and
-                          compiles it once; fixtures/ holds PTY captures replayed in 1-byte and 512-byte writes
-                          by vendor/tests/engine/replay.test.ts
+  terminal/            ← the terminal: derived from coder/ghostty-web lib/ at 1858a59 and heavily modified by webtty,
+                          MIT LICENSE, PROVENANCE.md (upstream pin, local changes, moves and splits);
+                          terminal.ts, render/renderer.ts, input/input-handler.ts and
+                          selection/selection-manager.ts are facades over their parts (ADR 061)
+  engine/              ← the interface between the terminal and its engine: the engine, its cells and keys (ADR 079)
+    blood/             ← the engine's TypeScript
+  lifecycle/           ← clock, disposables and event emitter, used by all of the page
+  vendor/blood-vt/     ← blood-vt.wasm (Blood's pkg/vt, built by scripts/build-blood-vt.ts) + sidecar, the wrapper/ it is
+                          built with, Blood's licences, PROVENANCE.md (ADR 079)
+  test-support/        ← fakes and harnesses for the tests, which sit beside what they test; wasm.ts is the one wasm
+                          path and compiles it once; fixtures/ holds PTY captures replayed in 1-byte and 512-byte
+                          writes by engine/replay.test.ts
 ```
 
 The TypeScript in `terminal/` is excluded from Biome so Coder's lines are not reformatted and webtty's edits stay readable as diffs, and is type-checked with the rest of `src/`. webtty's edits to it are tracked in git and listed in its `PROVENANCE.md`.
@@ -71,7 +70,7 @@ The TypeScript in `terminal/` is excluded from Biome so Coder's lines are not re
 1. Reads `sessionId` from `window.location.pathname` (`/s/main` → `main`)
 2. Fetches `GET /api/config` to get terminal config
 3. Sets `document.title` to `sessionId + ' | webtty'` through `TabTitle`, which later shows the program's title and the bell mark ([ADR 053](../adrs/053.client.focus-reports-title-and-bell.md))
-4. Loads the engine's wasm and initialises the vendored `Terminal` with config values (cols, rows, fontSize, fontFamily, cursorStyle, cursorStyleBlink, scrollbackLines, mouseScrollSpeed, theme, copyOnSelect, rightClickBehavior)
+4. Loads the engine's wasm and makes the `Terminal` with config values (cols, rows, fontSize, fontFamily, cursorStyle, cursorStyleBlink, scrollbackLines, mouseScrollSpeed, theme, copyOnSelect, rightClickBehavior)
 5. Connects to `ws://<host>/ws/:id/pty?cols=<cols>&rows=<rows>&flow=1&sizes=1` over WebSocket, at the size that fits the window, and acknowledges output as it parses it: `{ type: 'ack', chars }`, the characters parsed since connecting, every 64 Ki characters and 100 ms after output stops (ADR 048)
 6. Fits the terminal to the viewport from the full container size (no scrollbar reserve, see ADR 033) and observes resize events
 7. Sends a `{ type: 'resize', cols, rows }` JSON message on open and on every terminal resize. On Windows the message goes first, and the terminal resizes where ConPTY's repaint starts in the output ([ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md))
@@ -176,7 +175,7 @@ Controlled by two config keys from `GET /api/config`:
 
 Both can be active simultaneously. The canvas-based terminal has no DOM text selection — these and the copy keys (Cmd+C, Ctrl+Shift+C, Ctrl+Insert; see below) are the only reliable copy paths.
 
-**The app's mouse comes first** ([ADR 051](../adrs/051.client.mouse-tracking-selection-and-right-click.md)). While the app tracks the mouse (any DEC mouse tracking mode), a press is the app's unless Shift is held, as in Ghostty, kitty, WezTerm, xterm, Windows Terminal and VS Code. `mouse-route.ts` holds the rule (`pressToApp`, `rightClickAction`), and the input handler, the selection manager and the terminal all ask it:
+**The app's mouse comes first** ([ADR 051](../adrs/051.client.mouse-tracking-selection-and-right-click.md)). While the app tracks the mouse (any DEC mouse tracking mode), a press is the app's unless Shift is held, as in Ghostty, kitty, WezTerm, xterm, Windows Terminal and VS Code. `right-click.ts` holds the rule (`pressToApp`, `rightClickAction`), and the input handler, the selection manager and the terminal all ask it:
 
 | | Left drag, double/triple click | Right-click |
 |---|---|---|
@@ -235,7 +234,7 @@ Ctrl+F stays the app's. The keys go through `shortcutFor` and the key dispatcher
 - **Highlights**: every match in `searchBackground` / `searchForeground`, the selected one in `searchSelectedBackground` / `searchSelectedForeground` (Ghostty's defaults); the selection is drawn over both.
 - **The bar** (`features/find/find-bar.ts`) is a DOM overlay at the top right, outside `#terminal`, coloured from the theme, with a labelled field, the count in a live region, ↑ (next), ↓ (previous) and × buttons. Typing searches after 150 ms; closing ends the search, clears the highlights and refocuses the terminal, and the field keeps its text for the next open.
 
-`Terminal` (vendored) keeps the needle (also across `reset`), runs the search for at most 4 ms a frame before each render, and reads the matches again when they changed, at most every ten times the last read took; the renderer finds the matches in view by binary search on the newest-to-oldest list, and repaints a row only when its matches change. Find has no side effects, so the replay on connect needs no special handling.
+`Terminal` keeps the needle (also across `reset`), runs the search for at most 4 ms a frame before each render, and reads the matches again when they changed, at most every ten times the last read took; the renderer finds the matches in view by binary search on the newest-to-oldest list, and repaints a row only when its matches change. Find has no side effects, so the replay on connect needs no special handling.
 
 ## Shell Prompts (OSC 133)
 
@@ -392,8 +391,8 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Chrome render recovery | The font is measured again once web fonts are ready, and a tab that becomes visible repaints in full, so clicks and drawing stay aligned in Chromium browsers | [ADR 031](../adrs/031.client.chrome-render-recovery.md) | ✅ |
 | File drop | Dropping a file to insert its path: browsers do not give a page the full path on every platform | [ADR 021](../adrs/021.client.file-drop.md) | ❌ rejected |
 | Pixel-smooth scrollback | Trackpad scrolling through scrollback moves by pixels (the renderer's overscan canvas moved by the offset, ADR 043; the one-row strip is gone); in mouse-tracking apps, pixel deltas send one scroll tick per cell height of travel | [ADR 040](../adrs/040.client.pixel-smooth-scroll.md), [ADR 043](../adrs/043.client.scroll-copy-and-overscan.md) | ✅ |
-| Vendored terminal layer | The terminal (renderer, input, selection) is webtty's own vendored code with no npm `ghostty-web` dependency; terminal behaviour is unchanged | [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
-| ghostty-web bugs fixed at source | ghostty-web bugs are fixed in the vendored code instead of patched from outside, each fix deleting its webtty workaround (hover motion, cursor interceptor, fit reserve, private `devicePixelRatio` set, and the rest of ADR 041 step 2) | [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
+| The terminal's code in the repository | The terminal (renderer, input, selection) is webtty's own code with no npm `ghostty-web` dependency; terminal behaviour is unchanged | [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
+| ghostty-web bugs fixed at source | ghostty-web bugs are fixed in the terminal's code instead of patched from outside, each fix deleting its webtty workaround (hover motion, cursor interceptor, fit reserve, private `devicePixelRatio` set, and the rest of ADR 041 step 2) | [ADR 041](../adrs/041.client.libghostty-vt.md) | ✅ |
 | Scrollback in lines | Terminal history keeps the configured number of lines (`scrollbackLines`, default 10,000, and up to 128 more) up to a 32 MiB ceiling, instead of a few hundred rows | [ADR 041](../adrs/041.client.libghostty-vt.md), [ADR 046](../adrs/046.client.scrollback-lines.md) | ✅ |
 | Mouse, cursor style and paste from the engine | Mouse reports (clicks, motion, drags past the edge, wheel ticks) are encoded by Ghostty's rules in every tracking mode and format, with Alt and buttons 8/9, at a device-pixel geometry that includes the padding; the cursor shape and blink come from the engine's state, with the config as its default; pastes go through the engine (bracketed whenever mode 2004 is on, unsafe control bytes replaced with spaces). X10-format reports past column 95 are dropped: they cannot travel as text frames | [ADR 049](../adrs/049.client.official-mouse-cursor-paste.md) |✅ |
 | Selection by Ghostty's rules | A double click selects Ghostty's word (URLs with queries, non-ASCII words, across a soft wrap), a triple click the whole logical line without its indent, and copied text is Ghostty's: soft-wrapped rows joined without a newline, trailing whitespace trimmed, wide characters whole. Drag, `copyOnSelect`, scrollback selection and the highlight are unchanged | [ADR 050](../adrs/050.client.selection-from-libghostty-vt.md) | ✅ |
@@ -418,4 +417,4 @@ When a session ends (shell exits → WS close code `4001`) or the server stops (
 | Synchronized output | While the app sends a synchronized update (DEC mode 2026), the terminal, the echo of typed input and the kitty overlay do not paint, so an app that redraws the whole screen across several WebSocket messages is never shown half drawn. As in Ghostty, every `CSI ? 2026 h` restarts a one-second timer, and when it runs out the mode is turned off, so an app that never ends an update cannot freeze the view. After a held frame, an update is painted as it ends, before the next one begins, so an app sending updates back to back (Claude Code scrolled hard) is not starved of paints | [ADR 067](../adrs/067.client.synchronized-output.md) | ✅ |
 | Resizing on Windows | A resize no longer loses lines: the terminal resizes where the output shows that ConPTY did | [ADR 077](../adrs/077.client.libghostty-vt-stable-releases.md) | ✅ |
 | Blood engine | The terminal runs on Blood's `pkg/vt`, built to wasm from a pinned commit with webtty's wrapper: keys, mouse, search, selection, clipboard, links and placeholders included. It follows Ghostty, and the differences that a user may notice are in [docs/version-3.md](../../docs/version-3.md) | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
-| One engine | Blood only: no Ghostty and no choice in the address; the terminal code is in `vendor/terminal/`; the comparison takes Ghostty from the published `webtty@2.3.2` | [ADR 081](../adrs/081.client.blood-only-engine.md) | ✅ |
+| One engine | Blood only: no Ghostty and no choice in the address; the terminal's code is in `terminal/`; the comparison takes Ghostty from the published `webtty@2.3.2` | [ADR 081](../adrs/081.client.blood-only-engine.md) | ✅ |

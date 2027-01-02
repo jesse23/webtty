@@ -4,7 +4,7 @@
 
 import { diacriticNumber } from './rowcolumn-diacritics';
 
-/** A U+10EEEE cell as the terminal stores it; the vendored `PlaceholderCell` satisfies it. */
+/** A U+10EEEE cell as the terminal stores it; its `PlaceholderCell` satisfies it. */
 export interface PlaceholderInput {
   /** Screen column. */
   col: number;

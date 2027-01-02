@@ -2,13 +2,13 @@
 // own as the production value (adapter, ADR 060, ADR 064). A test passes fakes, or a
 // happy-dom window, so the whole root runs without a browser.
 
-import { Blood } from '../vendor/blood/blood';
+import { Blood } from '../engine/blood/blood';
 import {
   type ITerminalOptions,
   type ListenerTarget,
   Terminal,
   type TerminalEngine,
-} from '../vendor/terminal';
+} from '../terminal';
 
 /** The window as the root uses it: its URL, pixel ratio, close and focus, and its listeners. */
 export interface ClientWindow
@@ -33,7 +33,7 @@ export interface ClientEnv {
   cancelAnimationFrame(id: number): void;
   /** Loads the engine, its wasm from the URL the server serves it at (ADR 041, ADR 081). */
   loadEngine(wasmUrl: string): Promise<TerminalEngine>;
-  /** Opens the vendored terminal in `container`; a test returns a fake. */
+  /** Makes the terminal in `container`; a test returns a fake. */
   createTerminal(container: HTMLElement, options: ITerminalOptions): Terminal;
 }
 

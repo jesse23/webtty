@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Blood } from '../engine/blood/blood';
+import { Terminal } from '../terminal';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
-import { Blood } from '../vendor/blood/blood';
-import { Terminal } from '../vendor/terminal';
-import { terminalOptions } from '../vendor/tests/support/plain-options';
-import { stubGlobals } from '../vendor/tests/support/terminal-harness';
-import { WASM_URL } from '../vendor/tests/support/wasm';
+import { terminalOptions } from '../test-support/plain-options';
+import { stubGlobals } from '../test-support/terminal-harness';
+import { WASM_URL } from '../test-support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 
 let dom: DomWindow;
@@ -69,7 +69,7 @@ describe('browserEnv', () => {
     ]);
   });
 
-  test('loadEngine loads Blood and createTerminal builds the vendored Terminal', async () => {
+  test('loadEngine loads Blood and createTerminal builds the Terminal', async () => {
     const env = browserEnv(dom.window);
     const engine = await env.loadEngine(WASM_URL);
     expect(engine).toBeInstanceOf(Blood);

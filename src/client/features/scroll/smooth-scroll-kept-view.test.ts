@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { Terminal } from '../../vendor/terminal';
-import { openTerminal, type TerminalHarness } from '../../vendor/tests/support/terminal-harness';
-import { scrollbackText } from '../../vendor/tests/support/terminal-text';
+import type { Terminal } from '../../terminal';
+import { openTerminal, type TerminalHarness } from '../../test-support/terminal-harness';
+import { scrollbackText } from '../../test-support/terminal-text';
 import { SmoothScroll } from './smooth-scroll';
 import { WheelStream } from './wheel-stream';
 
-// SmoothScroll over a whole vendored Terminal on the real engine (ADR 066): the view is
+// SmoothScroll over a whole Terminal on the real engine (ADR 066): the view is
 // kept by the terminal's own Viewport.pin and unpin, not a stand-in, and a glide running
 // through output shows the same text frame by frame as one without it.
 

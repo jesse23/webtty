@@ -28,8 +28,8 @@ import {
   ApcSplitter,
   MAX_APC_BYTES,
 } from '../../../src/client/features/kitty/protocol/apc-splitter';
-import { rowText } from '../../../src/client/vendor/tests/support/terminal-text';
-import { loadEngine } from '../../../src/client/vendor/tests/support/wasm';
+import { rowText } from '../../../src/client/test-support/terminal-text';
+import { loadEngine } from '../../../src/client/test-support/wasm';
 import { type Running, ready, startServer, tempHome, until } from './servers';
 import { Client, open, SHELL } from './terminals';
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type FakeContext, fakeContext } from '../test-support/fake-context';
-import { rasterRenderer, writtenTerminal } from '../vendor/tests/support/renderer-harness';
+import { rasterRenderer, writtenTerminal } from '../test-support/renderer-harness';
 import { installRepaintOnVisible } from './repaint-on-visible';
 
 let fake: FakeContext;

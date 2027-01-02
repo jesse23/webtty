@@ -12,7 +12,8 @@
       "!**/node_modules",
       "!**/dist",
       "!harness/.harness-lock.json",
-      "!src/client/vendor/terminal"
+      "!src/client/terminal/**/*.ts",
+      "src/client/terminal/**/*.test.ts"
     ]
   },
   "formatter": {

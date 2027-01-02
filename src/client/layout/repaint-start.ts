@@ -4,7 +4,7 @@
 // break a long line at different places, so a row of one is not a row of the other. The text
 // is the same in both, so it is compared without its line breaks and spaces.
 
-import type { EngineCell } from '../vendor/terminal';
+import type { EngineCell } from '../terminal';
 
 /** The first cell of the screen that the repaint draws again. */
 export interface ScreenCell {

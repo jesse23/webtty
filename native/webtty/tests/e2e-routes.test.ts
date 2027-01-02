@@ -30,7 +30,7 @@ describe.skipIf(!ready)('server — routes', () => {
     const body = Buffer.from(await wasm.arrayBuffer());
     const source = path.resolve(
       import.meta.dirname,
-      '../../../src/client/vendor/blood/blood-vt.wasm',
+      '../../../src/client/vendor/blood-vt/blood-vt.wasm',
     );
     expect(body.equals(fs.readFileSync(source))).toBe(true);
     const page = await (await fetch(`${baseUrl}/dist/client-browser.js`)).text();

@@ -2,12 +2,12 @@
 // (service, ADR 033, ADR 042, ADR 060). Every resize signal goes through schedule(),
 // which coalesces them into one fit per frame; font zoom calls fit() directly.
 
-import { type Disposable, toDisposable } from '../vendor/terminal';
+import { type Disposable, toDisposable } from '../terminal';
 import { fitGrid } from './fit-grid';
 import { computeInsets } from './fit-insets';
 import { terminalCanvas } from './terminal-canvas';
 
-/** What the fitter reads from and resizes: the vendored `Terminal` in production. */
+/** What the fitter reads from and resizes: the `Terminal` in production. */
 export interface FitterHost {
   readonly cols: number;
   readonly rows: number;

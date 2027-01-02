@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { easeOutCubic, linear, type Pace, type Terminal } from '../../vendor/terminal';
+import { easeOutCubic, linear, type Pace, type Terminal } from '../../terminal';
 import { SmoothScroll } from './smooth-scroll';
 import { WheelStream } from './wheel-stream';
 

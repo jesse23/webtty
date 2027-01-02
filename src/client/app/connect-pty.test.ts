@@ -3,7 +3,7 @@ import { fakeWebSocket } from '../test-support/fake-socket';
 import { FakeTerminal } from '../test-support/fake-terminal';
 import { FakeWindow } from '../test-support/fake-window';
 import { ManualClock } from '../test-support/manual-clock';
-import { loadEngine } from '../vendor/tests/support/wasm';
+import { loadEngine } from '../test-support/wasm';
 import { connectPty, type PtyParts, RESET_COLORS } from './connect-pty';
 
 /** A connection on fakes whose parts and terminal log each call into one list. */

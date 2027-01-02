@@ -3,14 +3,15 @@
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Blood } from '../../src/client/vendor/blood/blood';
-import type { EngineTerminal } from '../../src/client/vendor/terminal';
-import { loadGhostty } from '../../src/client/vendor/tests/support/ghostty';
-
-const VENDOR = path.resolve(import.meta.dir, '../../src/client/vendor');
+import { Blood } from '../../src/client/engine/blood/blood';
+import type { EngineTerminal } from '../../src/client/terminal';
+import { loadGhostty } from '../../src/client/test-support/ghostty';
 
 /** Where the page's wasm is in the repository. */
-export const BLOOD_WASM = path.join(VENDOR, 'blood/blood-vt.wasm');
+export const BLOOD_WASM = path.resolve(
+  import.meta.dir,
+  '../../src/client/vendor/blood-vt/blood-vt.wasm',
+);
 
 /** What every compared terminal is made with. */
 export const CONFIG = {

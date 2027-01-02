@@ -11,8 +11,8 @@ import {
 
 describe('layerOf', () => {
   const cases: [string, Layer][] = [
-    ['src/client/vendor/terminal/terminal.ts', 'vendor'],
-    ['src/client/vendor/tests/support/wasm.ts', 'client'],
+    ['src/client/terminal/terminal.ts', 'vendor'],
+    ['src/client/test-support/wasm.ts', 'client'],
     ['src/client/output-ack.ts', 'client'],
     ['src/client', 'client'],
     ['scripts/build.ts', 'scripts'],
@@ -30,9 +30,9 @@ describe('test code', () => {
     ['src/client/output-ack.ts', false, false, false],
     ['src/client/output-ack.test.ts', true, false, true],
     ['src/client/test-support/fake-socket.ts', false, true, true],
-    ['src/client/vendor/tests/support/wasm.ts', false, true, true],
-    ['src/client/vendor/tests/engine/row-ref.test.ts', true, false, true],
-    ['src/client/vendor/terminal/glide.ts', false, false, false],
+    ['src/client/test-support/wasm.ts', false, true, true],
+    ['src/client/engine/blood/row-ref.test.ts', true, false, true],
+    ['src/client/terminal/glide.ts', false, false, false],
   ];
   for (const [file, testFile, support, code] of cases) {
     test(file, () => {

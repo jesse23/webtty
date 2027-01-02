@@ -2,7 +2,7 @@
 // fake, ADR 064). Listener-order and teardown tests compare its log with the SPEC's tables;
 // dispatch() calls the live listeners, so it also stands in for a window or an element.
 
-import type { ListenerTarget } from '../vendor/terminal';
+import type { ListenerTarget } from '../terminal';
 
 /** One addEventListener or removeEventListener call, as the order and teardown tests read it. */
 export interface ListenerRecord {

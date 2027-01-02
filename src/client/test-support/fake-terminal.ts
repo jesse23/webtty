@@ -1,4 +1,4 @@
-// The slice of the vendored Terminal that webtty's features use, as a fake (test fake,
+// The slice of the Terminal that webtty's features use, as a fake (test fake,
 // ADR 064): its emitters can be fired by the test, its subscriptions are logged in order
 // for the client root's order test, and its commands are recorded instead of run.
 
@@ -8,7 +8,7 @@ import {
   type IEvent,
   type Pace,
   type Terminal,
-} from '../vendor/terminal';
+} from '../terminal';
 
 /** What `onFindChange` reports, taken from the real terminal so the two cannot drift. */
 export type FindState = Parameters<Parameters<Terminal['onFindChange']>[0]>[0];

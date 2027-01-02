@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from '../../../vendor/terminal';
-import { loadEngine } from '../../../vendor/tests/support/wasm';
+import type { EngineTerminal, TerminalEngine } from '../../../terminal';
+import { loadEngine } from '../../../test-support/wasm';
 import { DIACRITIC_COUNT, diacriticNumber } from '../protocol/rowcolumn-diacritics';
 import {
   apc,
