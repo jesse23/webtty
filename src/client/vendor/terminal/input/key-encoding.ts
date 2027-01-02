@@ -33,13 +33,13 @@ export function keyMods(event: KeyEventFields): Mods {
 
 /**
  * Whether a key types its character as it is: one character, and no Ctrl, Alt or Meta
- * (Cmd on Mac), except Ctrl+Alt, which is AltGr on some keyboards and types characters.
+ * (Cmd on Mac), except Ctrl+Alt, which is AltGr on some keyboards and types characters, and
+ * Alt alone with a character that is not ASCII, which Option types on a Mac (€, å).
  */
 export function isPrintableKey(event: KeyEventFields): boolean {
   if (event.ctrlKey && !event.altKey) return false;
-  if (event.altKey && !event.ctrlKey) return false;
-  if (event.metaKey) return false;
-  return event.key.length === 1;
+  if (event.metaKey || event.key.length !== 1) return false;
+  return !event.altKey || event.ctrlKey || event.key.charCodeAt(0) > 127;
 }
 
 /**

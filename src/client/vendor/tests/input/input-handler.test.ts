@@ -325,6 +325,18 @@ describe('InputHandler key bytes', () => {
     expect(send('KeyE', '€', ['ctrl', 'alt'])).toBe('€');
   });
 
+  test('Option types its character, ASCII or not', () => {
+    const send = keys();
+    // A German Mac keyboard
+    expect(send('KeyE', '€', ['alt'])).toBe('€');
+    expect(send('KeyA', 'å', ['alt'])).toBe('å');
+    expect(send('KeyO', 'Ø', ['alt', 'shift'])).toBe('Ø');
+    expect(send('KeyL', '@', ['alt'])).toBe('@');
+    expect(send('Digit7', '|', ['alt'])).toBe('|');
+    // A dead key types nothing by itself
+    expect(send('KeyU', 'Dead', ['alt'])).toBe('');
+  });
+
   test('keypad digits and operators send their characters', () => {
     const send = keys();
     expect(send('Numpad1', '1')).toBe('1');

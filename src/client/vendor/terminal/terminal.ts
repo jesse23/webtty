@@ -402,11 +402,12 @@ export class Terminal implements ITerminalCore {
     return this.renderer ? cellDevicePixels(this.renderer.getMetrics()) : null;
   }
 
-  /** Starts over on a new engine: the title and the controllers' engine state reset. */
+  /** Starts over on a new engine: the title, the selection and the controllers' engine state reset. */
   reset(): void {
     const parts = this.openParts();
     parts.engine.free();
     parts.engine = this.engine!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
+    parts.selection.engineReplaced(parts.engine);
     this.syncCellPixelSize();
     parts.renderer.clear();
     this.currentTitle = '';
