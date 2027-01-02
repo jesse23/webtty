@@ -301,16 +301,15 @@ describe.skipIf(!BUILT)('a release', () => {
     here.env.WEBTTY_NPM_PATIENCE = '20000';
     here.npm.slow = 5000;
     here.npm.after = ({ name }) => {
-      if (name === SYSTEM_PACKAGES[3])
-        here.npm.wrong.set(name, new Response('{}', { status: 404 }));
-      const tags = { latest: '0.0.0-stage' };
-      if (name === 'webtty') here.npm.wrong.set(name, Response.json({ 'dist-tags': tags }));
+      if (name === 'webtty') here.npm.wrong.set(name, new Response('{}', { status: 404 }));
     };
     await here.sh('git checkout -q main && git merge -q --ff-only next && git push -q origin main');
     const run = await here.release('main', { major: '3.0.0' });
     expect([run.story, here.npm.uploads]).toEqual([DONE, all('3.0.0')]);
     expect(run.jobs.available.log).toContain('waiting for npm: not on npm yet: ');
-    expect(run.jobs.done.log).toContain('waiting for npm: not on npm yet: webtty');
+    expect(run.jobs.done.log).toMatch(
+      /webtty answers with 404\nwaiting for npm: not on npm yet: webtty/,
+    );
     expect(await here.tags()).toEqual({ latest: '3.0.0' });
   });
 
