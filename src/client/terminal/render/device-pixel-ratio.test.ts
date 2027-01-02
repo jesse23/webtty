@@ -112,6 +112,7 @@ describe('deviceCellPixels', () => {
     expect(deviceCellPixels(9, 2)).toBe(18);
     expect(deviceCellPixels(8.4, 1.25)).toBe(11);
     expect(deviceCellPixels(19.2, 1.5)).toBe(29);
+    expect(deviceCellPixels(9.6, 2)).toBe(19);
   });
 
   test('never reports less than one pixel', () => {

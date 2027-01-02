@@ -3,7 +3,6 @@
 // the limits of Ghostty's `WriteState` (`src/terminal/kitty/clipboard_write.zig`).
 
 import { fromStrictBase64, textFromBase64 } from './blood-base64';
-import { isTextMime } from './text-mime';
 
 /** Ghostty's limits: the decoded bytes of a write, its types and its aliases. */
 const MAX_BYTES = 64 * 1024 * 1024;
@@ -11,6 +10,24 @@ const MAX_TYPES = 64;
 const MAX_ALIASES = 64;
 /** The most bytes of a MIME name. */
 export const MAX_MIME = 256;
+
+/** The MIME names Ghostty treats as plain text. */
+const TEXT_MIMES = new Set([
+  'text/plain',
+  'text/plain;charset=utf-8',
+  'UTF8_STRING',
+  'TEXT',
+  'STRING',
+]);
+
+/**
+ * Whether a clipboard MIME type names plain text: Ghostty's `isTextMime` list
+ * (`src/terminal/clipboard.zig`), the names text goes by on every platform. (webtty,
+ * ADR 052)
+ */
+export function isTextMime(mime: string): boolean {
+  return TEXT_MIMES.has(mime);
+}
 
 /** Why a write ends early. */
 export type WriteError = 'EINVAL' | 'EFBIG';

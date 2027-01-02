@@ -6,7 +6,6 @@ import type { DesktopNotification, EngineTerminalConfig, TerminalEffects } from 
 import { fromBase64 } from './blood-base64';
 import { KittyClipboard, parsePacket } from './blood-clipboard';
 import type { BloodContext } from './blood-context';
-import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 
 /** The records of `vtw_events`: a kind, a length of 4 bytes, the bytes. */
 const HEADER = 5;
@@ -35,6 +34,18 @@ const NAME_REPLY = /\x1bP1\+r544E=[0-9A-F]*\x1b\\/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ESC starts every reply
 const CLAIM_REPLY = /^\x1b(?:_|\]7501;)/;
 
+/**
+ * The reply that says a key protocol's state, which is dropped: webtty's input handler encodes
+ * keys with none of these protocols.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: ESC starts every reply
+const KEY_PROTOCOL_REPLY = /^\x1b(?:\[(?:\?[0-9]+u|>4;[0-9]+m)|P1\$r>4;[0-9]+m\x1b\\)$/;
+
+/** The DECRQM reply for win32-input-mode (9001), whatever state it gives. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: ESC starts every reply
+const WIN32_INPUT_REPLY = /^\x1b\[\?9001;[0-9]\$y$/;
+const WIN32_INPUT_UNKNOWN = '\x1b[?9001;0$y';
+
 /** The most bytes of a title, as in Ghostty. */
 const MAX_TITLE = 1024;
 
@@ -42,6 +53,26 @@ const MAX_TITLE = 1024;
 function withoutName(data: Uint8Array, reply: string): Uint8Array {
   const rest = reply.replace(NAME_REPLY, '');
   return rest === reply ? data : new TextEncoder().encode(rest);
+}
+
+/**
+ * Whether one `WRITE_PTY` reply says a key protocol's state: the kitty keyboard flags
+ * `ESC [ ? <flags> u` (to `CSI ? u`) or xterm's modifyOtherKeys `ESC [ > 4 ; <n> m` (to
+ * `CSI ? 4 m`), also as the DECRQSS reply `ESC P 1 $ r > 4 ; <n> m ST`. No other reply has these shapes: DECRQM ends in `$y`, DA in `c`.
+ */
+export function isKeyProtocolReply(reply: Uint8Array): boolean {
+  return reply.length < 32 && KEY_PROTOCOL_REPLY.test(new TextDecoder().decode(reply));
+}
+
+/**
+ * The reply to send for `reply`: itself, but win32-input-mode is a mode webtty does not
+ * know (`0`), as the engine would report it on and then no such keys would come.
+ */
+export function correctModeReply(reply: Uint8Array): Uint8Array {
+  if (reply.length !== WIN32_INPUT_UNKNOWN.length) return reply;
+  return WIN32_INPUT_REPLY.test(new TextDecoder().decode(reply))
+    ? new TextEncoder().encode(WIN32_INPUT_UNKNOWN)
+    : reply;
 }
 
 const nothing = (): TerminalEffects => ({

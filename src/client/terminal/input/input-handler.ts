@@ -49,8 +49,6 @@ export class InputHandler {
 
   /** Adds the listeners, in upstream's order. */
   private attach({ element: container, textarea }: TerminalContext): void {
-    // No default focus outline on the container, which prepareContainer made focusable
-    container.style.outline = 'none';
     // Move and release are heard on the document, so a drag keeps reporting past the
     // terminal's edge (webtty, ADR 049)
     const doc = container.ownerDocument;

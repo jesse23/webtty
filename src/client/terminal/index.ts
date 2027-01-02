@@ -11,10 +11,10 @@ export { DisposableStore, listen, toDisposable } from '../lifecycle/disposable-s
 export type { IEvent } from '../lifecycle/event-emitter';
 export { EventEmitter } from '../lifecycle/event-emitter';
 export type { Pace } from './glide';
-// webtty's scrolling motion (ADR 045), DPR tracking (ADR 039), the part of the canvas in view
+// webtty's scrolling motion (ADR 045), the device pixels (ADR 039, ADR 042), the part of the canvas in view
 // (ADR 043) and teardown (ADR 065)
 export { AT_ONCE, easeOutCubic, FRAME_MS, Glide, linear } from './glide';
-export { watchDevicePixelRatio } from './render/device-pixel-ratio';
+export { deviceCellPixels, watchDevicePixelRatio } from './render/device-pixel-ratio';
 export type { VisibleArea } from './render/viewport-clip';
 export { Terminal } from './terminal';
 export type { ITerminalOptions } from './terminal-options';

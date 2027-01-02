@@ -17,6 +17,7 @@ describe('the terminal barrel', () => {
       'FRAME_MS',
       'Glide',
       'Terminal',
+      'deviceCellPixels',
       'easeOutCubic',
       'linear',
       'listen',

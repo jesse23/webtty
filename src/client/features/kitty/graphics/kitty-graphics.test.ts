@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { deflateSync } from 'node:zlib';
-import { deviceCellSize } from '../protocol/cell-geometry';
+import { deviceCellPixels } from '../../../terminal';
 import {
   apc,
   b64,
@@ -414,8 +414,8 @@ describe('cursor movement at scaled display', () => {
     ({ dpr, cell, cols, rows }) => {
       const h = graphicsHarness({}, cell);
       h.win.devicePixelRatio = dpr;
-      const w = cols * deviceCellSize(cell.width, dpr);
-      const hgt = rows * deviceCellSize(cell.height, dpr);
+      const w = cols * deviceCellPixels(cell.width, dpr);
+      const hgt = rows * deviceCellPixels(cell.height, dpr);
       h.g.feed(apc(`a=T,f=32,s=${w},v=${hgt},i=1`, zeros(w * hgt * 4)));
       // the cursor starts at column 2: rows - 1 line feeds, then column 2 + cols + 1
       expect(h.written).toEqual([`${'\n'.repeat(rows - 1)}${ESC}[${2 + cols + 1}G`]);

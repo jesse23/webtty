@@ -96,7 +96,7 @@ Written back to the PTY over the WebSocket:
 Window size queries are answered by the engine, not by the client: `CSI 14 t`,
 `16 t` and `18 t` and mode 2048, from the cell size `terminal.ts` passes it.
 
-Pixel sizes are device pixels, matching what kitty and Ghostty report. The cell size is `round(cssCell × devicePixelRatio)` (`deviceCellPixels`, the same as `deviceCellSize` in `features/kitty/protocol/cell-geometry.ts` that frames are scaled by) and the text-area size is `cols × cell`, so the numbers a program derives always agree with each other, including at fractional ratios.
+Pixel sizes are device pixels, matching what kitty and Ghostty report. The cell size is `round(cssCell × devicePixelRatio)` (`deviceCellPixels`, which frames are scaled by too) and the text-area size is `cols × cell`, so the numbers a program derives always agree with each other, including at fractional ratios.
 
 ## Limits
 

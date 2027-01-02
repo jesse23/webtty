@@ -30,7 +30,9 @@ describe('the container', () => {
     const { container } = setup();
     const prepared = prepareContainer(container);
     const attributes = () =>
-      Object.fromEntries([...container.attributes].map((a) => [a.name, a.value]));
+      Object.fromEntries(
+        [...container.attributes].filter((a) => a.name !== 'style').map((a) => [a.name, a.value]),
+      );
     expect(attributes()).toEqual({
       tabindex: '0',
       contenteditable: 'true',
@@ -38,6 +40,8 @@ describe('the container', () => {
       'aria-label': 'Terminal input',
       'aria-multiline': 'true',
     });
+    // happy-dom reads the shorthand back as 'none none'
+    expect(container.style.outline).toStartWith('none');
     prepared.dispose();
     expect(attributes()).toEqual({ tabindex: '0' });
   });

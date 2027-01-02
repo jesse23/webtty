@@ -189,7 +189,7 @@ engine/                 no wasm call, no DOM, nothing of the engine or the termi
     blood.ts            facade: Blood factory class, the TerminalEngine
     blood-terminal.ts (facade)  blood-context.ts (wasm calls)  blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts
     blood-mouse.ts  blood-effects.ts  blood-clipboard.ts  blood-clipboard-write.ts  blood-base64.ts  blood-key-codes.ts  blood-key-encoder.ts
-    row-ref.ts (a decoded row)  engine-defaults.ts  read-wasm.ts  text-mime.ts  key-protocol-reply.ts
+    blood-palette.ts  row-ref.ts (a decoded row)  read-wasm.ts
 ```
 
 ## Module kinds and patterns
@@ -206,7 +206,7 @@ Every file is one of these kinds, named in its header comment.
 | **view** | A DOM widget; takes its `document` | builds its DOM in the constructor, `dispose()` removes it | `FindBar`, `Composer`, `EdgeExtender` |
 | **util** | Pure functions on one subject | functions only | `close-policy.ts`, `fit-insets.ts` |
 | **adapter** | Wraps one browser or Node API behind a narrow interface | function returning the interface | `browser-notifications.ts`, `browser-env.ts` |
-| **constants** | Named values with their ADR | `const` exports | `close-codes.ts`, `engine-defaults.ts` |
+| **constants** | Named values with their ADR | `const` exports | `close-codes.ts`, `default-theme.ts` |
 | **types** | Interfaces and type aliases only | `export type` / `interface` | `client-context.ts`, `engine-types.ts` |
 | **facade** | A public class that composes collaborators and keeps a stable API | delegation; collaborators created in one place | `Terminal`, `BloodTerminal`, `CanvasRenderer` |
 

@@ -104,12 +104,6 @@ function composition(type: string, data = ''): void {
 }
 
 describe('InputHandler set-up and teardown', () => {
-  test('leaves the focused container without an outline', () => {
-    handler();
-    // happy-dom reads the shorthand back as 'none none'
-    expect(container.style.outline).toStartWith('none');
-  });
-
   test('dispose() removes every listener, and a second call does nothing', () => {
     const add = [
       spyOn(container, 'addEventListener'),

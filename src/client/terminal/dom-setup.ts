@@ -31,6 +31,8 @@ export function prepareContainer(container: HTMLElement): Disposable {
   for (const [name, value] of Object.entries(CONTAINER_ATTRIBUTES)) {
     container.setAttribute(name, value);
   }
+  // No default outline while it has the focus
+  container.style.outline = 'none';
   const noEditing = listen(container, 'beforeinput', (e) => {
     if (e.target === container) e.preventDefault();
   });
