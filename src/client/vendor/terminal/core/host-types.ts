@@ -15,45 +15,6 @@ import type { SearchHighlights } from '../search';
 import type { ViewportLinkRange } from './terminal-geometry';
 
 /**
- * What SelectionManager needs from the terminal: its size, the copyOnSelect option, the
- * viewport position, and scrolling for the drag auto-scroll.
- */
-export interface SelectionHost {
-  readonly cols: number;
-  readonly rows: number;
-  readonly options: { readonly copyOnSelect: boolean };
-  /** Lines scrolled into history; fractional while smooth scrolling. */
-  getViewportY(): number;
-  scrollLines(amount: number): void;
-}
-
-/**
- * What SelectionManager reads from the renderer: the canvas it listens on, the cell size,
- * and how far row 0 sits below the canvas top while smooth scrolling (ADR 043).
- */
-export interface SelectionCanvasSource {
-  getCanvas(): HTMLCanvasElement;
-  readonly charWidth: number;
-  readonly charHeight: number;
-  readonly scrollOffset: number;
-}
-
-/**
- * The engine calls a selection makes: Ghostty's word, line and output ranges and the
- * selected text (ADR 050, ADR 057), mouse tracking (ADR 051), and the grid's size.
- */
-export type SelectionEngineSource = Pick<
-  EngineTerminal,
-  | 'getScrollbackLength'
-  | 'getDimensions'
-  | 'hasMouseTracking'
-  | 'selectWord'
-  | 'selectLine'
-  | 'selectOutput'
-  | 'selectionText'
->;
-
-/**
  * What the Viewport needs from the terminal: the scrollback length it clamps to, where a
  * move is announced (onScroll), and the scrollbar it shows while scrolling.
  */

@@ -4,9 +4,10 @@
 
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import type { SelectionEngineSource, SelectionHost } from '../../terminal/core/host-types';
+import type { EngineTerminal } from '../../engine/engine-types';
 import type { ClientRect } from '../../terminal/selection/selection-coords';
 import { SelectionManager } from '../../terminal/selection-manager';
+import { terminalContext } from './fake-terminal-context';
 
 /** Cell size of every fixture canvas, in CSS pixels. */
 export const CELL = { width: 8, height: 16 };
@@ -80,7 +81,7 @@ export interface SelectionFixtureOptions {
 
 /** A manager over `engine`, sized to it, with every collaborator a fake the test reads. */
 export function selectionFixture(
-  engine: SelectionEngineSource & { cols: number; rows: number },
+  engine: Partial<EngineTerminal> & { cols: number; rows: number },
   options: SelectionFixtureOptions = {},
 ) {
   const { left, top } = options.origin ?? { left: 0, top: 0 };
@@ -94,33 +95,32 @@ export function selectionFixture(
   const clock = new ManualClock();
   const writes: string[] = [];
   const scrolls: number[] = [];
-  const host: SelectionHost = {
+  const textarea = new FakeTextarea();
+  const terminal = {
     cols: engine.cols,
     rows: engine.rows,
     options: { copyOnSelect: options.copyOnSelect ?? false },
-    getViewportY: options.viewportY ?? (() => 0),
-    scrollLines: (amount) => void scrolls.push(amount),
-  };
-  const textarea = new FakeTextarea();
-  const m = new SelectionManager(
-    host,
-    {
-      getCanvas: () => canvas as unknown as HTMLCanvasElement,
+    wasmTerm: engine,
+    renderer: {
       charWidth: CELL.width,
       charHeight: CELL.height,
       scrollOffset: options.scrollOffset ?? 0,
     },
-    engine,
-    textarea.element,
-    {
-      document: doc as unknown as Document,
-      timers: clock,
-      clipboard:
-        options.clipboard === 'none'
-          ? undefined
-          : { writeText: async (text: string) => void writes.push(text) },
+    canvas,
+    textarea,
+    get viewportY() {
+      return options.viewportY?.() ?? 0;
     },
-  );
+    scrollLines: (amount: number) => void scrolls.push(amount),
+  };
+  const m = new SelectionManager(terminalContext(terminal), {
+    document: doc as unknown as Document,
+    timers: clock,
+    clipboard:
+      options.clipboard === 'none'
+        ? undefined
+        : { writeText: async (text: string) => void writes.push(text) },
+  });
   return { m, canvas, doc, textarea, clock, writes, scrolls };
 }
 

@@ -219,7 +219,7 @@ describe('SelectionManager drags outside the canvas', () => {
     press(t, 2, 1);
     moveTo(t, 130, 50 + 4 * 16 + 20);
     expect(t.clock.pending.timers).toBe(1);
-    t.m.engineReplaced(t.engine);
+    t.m.engineReplaced();
     expect(t.clock.pending.timers).toBe(0);
     expect(t.ends()).toBe('');
   });

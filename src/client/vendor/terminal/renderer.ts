@@ -319,11 +319,6 @@ export class CanvasRenderer {
     return { ...this.settings.metrics };
   }
 
-  /** The terminal's canvas element (needed by SelectionManager). */
-  public getCanvas(): HTMLCanvasElement {
-    return this.element;
-  }
-
   /**
    * Sets the pixel offset below its whole line the viewport shows at, in CSS pixels
    * snapped to device pixels, for pixel-smooth scrolling. The next frame moves what the

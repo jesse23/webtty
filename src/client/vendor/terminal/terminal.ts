@@ -14,6 +14,7 @@ import {
   sizeCanvasElement,
 } from './core/dom-setup';
 import { rendererOptions, toEngineConfig, unfilledBackground } from './core/option-mapping';
+import type { TerminalContext } from './core/terminal-context';
 import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
@@ -42,7 +43,7 @@ export {
 export { mouseReportText } from './input/mouse-report';
 
 /** The xterm.js-compatible terminal: webtty's one terminal per page. */
-export class Terminal implements ITerminalCore {
+export class Terminal implements ITerminalCore, TerminalContext {
   public cols: number;
   public rows: number;
   /** The options as they are now: `setTheme` and `setFontSize` replace them. */
@@ -143,7 +144,7 @@ export class Terminal implements ITerminalCore {
       this.wasmTerm.setCellPixelSize(px.width, px.height);
       disposables.add(this.createInput());
       this.selection = disposables.add(
-        new SelectionManager(this, this.renderer, this.wasmTerm, this.textarea),
+        new SelectionManager(this),
       );
       this.renderer.setSelectionManager(this.selection);
       this.links = new LinkDetector(() => this.wasmTerm);
@@ -295,6 +296,11 @@ export class Terminal implements ITerminalCore {
     return true;
   }
 
+  /** Sends bytes to the app, as onData. */
+  send(data: string): void {
+    this.emit.data.fire(data);
+  }
+
   /** Writes output to the terminal; `callback` runs on the next frame, after its render. */
   write(data: string | Uint8Array, callback?: () => void): void {
     this.core.writes.write(data, callback);
@@ -354,7 +360,7 @@ export class Terminal implements ITerminalCore {
   reset(): void {
     this.wasmTerm.free();
     this.wasmTerm = this.createEngine();
-    this.selection.engineReplaced(this.wasmTerm);
+    this.selection.engineReplaced();
     this.syncCellPixelSize();
     this.renderer.clear();
     this.currentTitle = '';
