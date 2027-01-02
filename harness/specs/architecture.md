@@ -132,7 +132,7 @@ scripts/
   check-coverage.ts             entry: per-layer coverage targets and the pure-module list over bun's lcov report
                                 (run by test:coverage) (+ test)
   npm-packages/                 the npm packages of version 3 (ADR 082): packages.ts names and package.json, folders.ts, launcher.sh, pack.ts (entry); checksums.ts; registry.ts, sandbox.ts, try-install.ts (entry) the install tests
-  release/                      the release (ADR 083): plan.ts, publish.ts, tag.ts, placeholders.ts (entries); version.ts (pure), git.ts, npm-state.ts;
+  release/                      the release (ADR 083): plan.ts, publish.ts, available.ts, tag.ts, placeholders.ts (entries); version.ts (pure), git.ts, npm-state.ts, packed.ts;
                                 rehearsal/ runs release.yml here: workflow.ts, place.ts, npm.ts (a registry), gh.ts (stands in for gh)
   check-pkg-manager.ts          the package-manager guard
   scroll-bench/                 the scroll benchmark (SPEC scroll-benchmark, ADR 068): bench.ts entry (bench:scroll);

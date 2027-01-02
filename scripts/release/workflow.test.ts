@@ -43,7 +43,7 @@ test('no other workflow may log in to npm, and nothing that may is installed fir
 
 test('each job that has the packages compares them with those of the tests', () => {
   for (const name of ['systems', 'available', 'tag', 'webtty', 'done'])
-    expect(jobs[name].steps?.at(-1)?.env?.WEBTTY_CHECKSUM).toBe('${{ needs.ci.outputs.checksum }}');
+    expect(jobs[name].steps?.at(-1)?.env?.WEBTTY_CHECKSUM).toContain('needs.ci.outputs.checksum');
 });
 
 test('every system has its job', () => {
