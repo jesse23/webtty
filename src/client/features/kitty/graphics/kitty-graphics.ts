@@ -274,10 +274,10 @@ export class KittyGraphics implements OverlaySource {
       this.tables.placeVirtual(virtualPlacement(keys, imageId));
       return;
     }
-    const buf = this.term.buffer.active;
+    const { x, y } = this.term.wasmTerm?.getCursor() ?? { x: 0, y: 0 };
     const cell = cellSize(this.term);
     const scale = deviceScale(cell, this.deps.window.devicePixelRatio);
-    const at = { absRow: scrollbackLength(this.term) + buf.cursorY, col: buf.cursorX };
+    const at = { absRow: scrollbackLength(this.term) + y, col: x };
     const p = placementAt(keys, imageId, at, scale);
     this.tables.place(p);
     const advance = cursorAdvance(keys, p, image, cell);

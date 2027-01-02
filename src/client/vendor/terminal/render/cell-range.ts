@@ -1,6 +1,6 @@
 // Derived from coder/ghostty-web lib/renderer.ts and lib/link-detector.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The one cell range (object shape + util): a start and end cell, both inclusive, as the
-// selection, the hovered link and LinkDetector's hit test use it (ADR 043, ADR 061).
+// selection and the hovered link use it (ADR 043, ADR 061).
 
 /** A run of cells from a start cell to an end cell, both inclusive, rows in reading order. */
 export interface CellRange {

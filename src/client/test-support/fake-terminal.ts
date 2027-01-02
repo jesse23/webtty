@@ -54,8 +54,6 @@ export class FakeTerminal {
   clearable = true;
   /** What `hasMouseTracking` returns. */
   mouseTracking = false;
-  /** The cursor, as kitty graphics reads it. */
-  readonly buffer = { active: { cursorX: 0, cursorY: 0 } };
   /** Stands for the renderer's `appColors.onChange`. */
   readonly appColorsChange = new EventEmitter<{ background?: string }>();
   /** The wheel handler, wheel pace and before-render hook last attached; the test calls them. */

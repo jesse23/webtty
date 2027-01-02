@@ -1,1 +1,6 @@
-[]
+[
+  {
+    "why": "A URL after an emoji reacts in its own columns. Before, it was one column further right for each emoji.",
+    "steps": ["the mouse on the start of it"]
+  }
+]

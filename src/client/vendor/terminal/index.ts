@@ -44,11 +44,9 @@ export type { SelectionCoordinates } from './selection-manager';
 export { FitAddon } from './addons/fit';
 export type { ITerminalDimensions } from './addons/fit';
 
-// Link providers
-export { OSC8LinkProvider } from './providers/osc8-link-provider';
-export { UrlRegexProvider } from './providers/url-regex-provider';
+// Links
 export { LinkDetector } from './link-detector';
-export type { ILink, ILinkProvider, IBufferCellPosition } from './link-types';
+export type { ILink, IBufferCellPosition } from './link-types';
 
 // webtty's scrolling motion (ADR 045), DPR tracking (ADR 039) and teardown (ADR 065)
 export { AT_ONCE, easeOutCubic, FRAME_MS, Glide, linear } from './glide';

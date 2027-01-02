@@ -9,9 +9,10 @@ import {
 
 const bare: KittyTerminal = {
   write: () => {},
-  buffer: { active: { cursorX: 0, cursorY: 0 } },
   viewportY: 0,
 };
+
+const getCursor = () => ({ x: 0, y: 0 });
 
 describe('kitty terminal readers', () => {
   test('before the renderer exists: 8x16 cells, no scroll offset, no scrollback', () => {
@@ -24,7 +25,7 @@ describe('kitty terminal readers', () => {
     const term: KittyTerminal = {
       ...bare,
       renderer: { getMetrics: () => ({ width: 9, height: 18 }), scrollOffset: 7 },
-      wasmTerm: { isAlternateScreen: () => false, getScrollbackLength: () => 120 },
+      wasmTerm: { getCursor, isAlternateScreen: () => false, getScrollbackLength: () => 120 },
     };
     expect(cellSize(term)).toEqual({ width: 9, height: 18 });
     expect(scrollOffset(term)).toBe(7);
@@ -34,7 +35,7 @@ describe('kitty terminal readers', () => {
   test('the alternate screen has no scrollback', () => {
     const term: KittyTerminal = {
       ...bare,
-      wasmTerm: { isAlternateScreen: () => true, getScrollbackLength: () => 120 },
+      wasmTerm: { getCursor, isAlternateScreen: () => true, getScrollbackLength: () => 120 },
     };
     expect(scrollbackLength(term)).toBe(0);
   });

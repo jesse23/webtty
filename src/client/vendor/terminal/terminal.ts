@@ -4,7 +4,6 @@
 // in core/, and dispose() releases all of it (ADR 061, ADR 065). webtty creates it with
 // `new Terminal({ engine: await Blood.load(url), ... })` and `open(container)`.
 
-import { BufferNamespace } from './buffer';
 import {
   anchorTextarea,
   createInputTextarea,
@@ -32,7 +31,6 @@ import type { DesktopNotification, TerminalEngine, EngineTerminal, SearchState }
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
 import type {
-  IBufferNamespace,
   IEvent,
   ITerminalAddon,
   ITerminalCore,
@@ -40,8 +38,6 @@ import type {
 } from './interfaces';
 import { DisposableStore } from './lifecycle/disposable-store';
 import { LinkDetector } from './link-detector';
-import { OSC8LinkProvider } from './providers/osc8-link-provider';
-import { UrlRegexProvider } from './providers/url-regex-provider';
 import { CanvasRenderer } from './renderer';
 import { SelectionManager } from './selection-manager';
 
@@ -62,7 +58,6 @@ type TerminalParts = OpenedParts<CanvasRenderer, InputHandler, SelectionManager,
 export class Terminal implements ITerminalCore {
   public cols: number;
   public rows: number;
-  public readonly buffer: IBufferNamespace;
   /** The options; a change after open() is applied (xterm.js compatibility). */
   public readonly options: TerminalOptionValues;
 
@@ -135,7 +130,6 @@ export class Terminal implements ITerminalCore {
     });
     this.cols = this.options.cols;
     this.rows = this.options.rows;
-    this.buffer = new BufferNamespace(this);
   }
 
   /** The container open() was given; undefined before it and after dispose(). */
@@ -148,7 +142,7 @@ export class Terminal implements ITerminalCore {
     return this.parts?.textarea;
   }
 
-  /** The engine, public for the link providers, the buffer API and webtty's features. */
+  /** The engine, public for webtty's features. */
   get wasmTerm(): EngineTerminal | undefined {
     return this.parts?.engine;
   }
@@ -262,11 +256,8 @@ export class Terminal implements ITerminalCore {
     const selection = new SelectionManager(this, renderer, engine, textarea);
     made.selection = selection;
     renderer.setSelectionManager(selection);
-    const links = new LinkDetector(this);
+    const links = new LinkDetector(() => this.wasmTerm);
     made.links = links;
-    // OSC 8 hyperlinks take precedence over plain-text URLs
-    links.registerProvider(new OSC8LinkProvider(this));
-    links.registerProvider(new UrlRegexProvider(this));
     return { element: parent, domListeners, engine, canvas, textarea, renderer, input, selection, links };
   }
 
