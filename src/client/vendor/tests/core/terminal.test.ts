@@ -237,6 +237,43 @@ describe('Terminal write, resize and reset', () => {
     expect(titles).toEqual(['vim', 'vim']);
   });
 
+  test('after reset() a selection is of the new engine', async () => {
+    const { term, container, doc } = await open({ copyOnSelect: false });
+    // The first canvas is the renderer's, which takes no mouse
+    const canvas = container.children.filter(({ tagName }) => tagName === 'canvas')[1];
+    const { width, height } = rendererOf(term).getMetrics();
+    const at = (col: number, row: number) => ({
+      ...{ offsetX: col * width + 1, offsetY: row * height + 1, button: 0 },
+      ...{ target: canvas, preventDefault: () => {} },
+    });
+    const press = () => canvas.dispatch({ type: 'mousedown', ...at(0, 0) });
+    const moveTo = (col: number) => canvas.dispatch({ type: 'mousemove', ...at(col, 0) });
+    const drag = (col: number) => {
+      press();
+      moveTo(col);
+      doc.dispatch({ type: 'mouseup', ...at(col, 0) });
+    };
+    term.write('before');
+    drag(3);
+    expect(term.getSelection()).toBe('befo');
+
+    term.reset();
+    expect(term.getSelection()).toBe('');
+    term.write('after it');
+    drag(4);
+    expect(term.getSelection()).toBe('after');
+    // A press from before the reset selects nothing after it
+    press();
+    term.reset();
+    term.write('once more');
+    moveTo(4);
+    expect(term.getSelection()).toBe('');
+    // Whether the app takes a press is asked of the new engine too
+    term.write('\x1b[?1000h');
+    drag(4);
+    expect(term.getSelection()).toBe('');
+  });
+
   test('getMode and hasMouseTracking read the engine', async () => {
     const { term } = await open();
     term.write('\x1b[?2004h\x1b[?1000h');

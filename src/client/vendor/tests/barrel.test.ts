@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Blood } from '../blood/blood';
 import * as barrel from '../terminal';
-import { WASM_PATH } from './support/wasm';
+import { WASM_URL } from './support/wasm';
 
 // The vendored layer's public barrel is the only path app code imports it through
 // (ADR 060, ADR 061). Its runtime surface is pinned here so the splits behind the
@@ -38,7 +38,7 @@ describe('the terminal barrel', () => {
   });
 
   test('the engine loads from a path, as the page does, and runs a terminal', async () => {
-    const engine: barrel.TerminalEngine = await Blood.load(WASM_PATH);
+    const engine: barrel.TerminalEngine = await Blood.load(WASM_URL);
     const term = engine.createTerminal(10, 2);
     term.write('hi\r\nthere');
     const text = (y: number) =>

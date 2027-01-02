@@ -1,40 +1,15 @@
 // Derived from coder/ghostty-web lib/ghostty.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// Reads a wasm file (service, ADR 061), through an injected file reader and fetch so the
-// order and the errors can be tested.
+// Reads a wasm file (service, ADR 061), through an injected fetch so its errors can be tested.
 
-/** How the loader reads a wasm file, so tests can load without the network or the disk. */
-export interface WasmLoaderDeps {
-  /** A local file's bytes, or undefined when the path is not a readable file. */
-  readFile(path: string): Promise<ArrayBuffer | undefined>;
-  fetch(path: string): Promise<Response>;
-}
+/** Reads `path` over the network; tests give their own. */
+export type WasmFetch = (path: string) => Promise<Response>;
 
-/** Reads with `Bun.file` where Bun runs (tests, scripts); the browser has no local files. */
-async function readBunFile(path: string): Promise<ArrayBuffer | undefined> {
-  if (typeof Bun === 'undefined' || typeof Bun.file !== 'function') return undefined;
-  try {
-    const file = Bun.file(path);
-    if (await file.exists()) return await file.arrayBuffer();
-  } catch {
-    // Not a readable file path; fetch it instead.
-  }
-  return undefined;
-}
-
-/** The production reader: `Bun.file` when there is one, then the global `fetch`. */
-export const DEFAULT_WASM_LOADER_DEPS: WasmLoaderDeps = {
-  readFile: readBunFile,
-  fetch: (path) => fetch(path),
-};
-
-/**
- * The wasm bytes at `path`: a local file if the reader finds one, else a fetch, which
- * must succeed and return a non-empty body.
- */
-export async function readWasm(path: string, deps: WasmLoaderDeps): Promise<ArrayBuffer> {
-  const local = await deps.readFile(path);
-  if (local) return local;
-  const response = await deps.fetch(path);
+/** The wasm bytes at `path`. The fetch must succeed and return a non-empty body. */
+export async function readWasm(
+  path: string,
+  fetchWasm: WasmFetch = (url) => fetch(url),
+): Promise<ArrayBuffer> {
+  const response = await fetchWasm(path);
   if (!response.ok) {
     throw new Error(`Failed to fetch WASM: ${response.status} ${response.statusText}`);
   }

@@ -12,8 +12,8 @@
   "scripts": {
     "clean": "rimraf dist node_modules",
     "preinstall": "bun scripts/check-pkg-manager.ts",
-    "lint": "tsc --noEmit -p tsconfig.lint.json && biome check .",
-    "lint:fix": "tsc --noEmit -p tsconfig.lint.json && bunx biome check --write .",
+    "lint": "tsc && tsc -p tsconfig.page.json && biome check .",
+    "lint:fix": "tsc && tsc -p tsconfig.page.json && biome check --write .",
     "test": "bun test",
     "test:ab": "bun scripts/vt-compare/ab.ts",
     "test:page": "bun scripts/page-compare/compare.ts",

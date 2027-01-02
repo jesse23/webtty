@@ -2,6 +2,7 @@
 // folder (service, ADR 079, ADR 081).
 
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Blood } from '../../src/client/vendor/blood/blood';
 import type { EngineTerminal } from '../../src/client/vendor/terminal';
 import { loadGhostty } from '../../src/client/vendor/tests/support/ghostty';
@@ -27,7 +28,10 @@ export type MakePair = (
 ) => [EngineTerminal, EngineTerminal];
 
 export async function enginePair(bloodWasm = BLOOD_WASM): Promise<MakePair> {
-  const [ghostty, blood] = await Promise.all([loadGhostty(), Blood.load(bloodWasm)]);
+  const [ghostty, blood] = await Promise.all([
+    loadGhostty(),
+    Blood.load(pathToFileURL(bloodWasm).href),
+  ]);
   return (cols, rows, resizePullScrollback = true) => {
     const config = { ...CONFIG, resizePullScrollback };
     const pair: [EngineTerminal, EngineTerminal] = [

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { Blood } from '../vendor/blood/blood';
 import { Terminal } from '../vendor/terminal';
-import { WASM_PATH } from '../vendor/tests/support/wasm';
+import { WASM_URL } from '../vendor/tests/support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 
 let dom: DomWindow;
@@ -69,7 +69,7 @@ describe('browserEnv', () => {
 
   test('loadEngine loads Blood and createTerminal builds the vendored Terminal', async () => {
     const env = browserEnv(dom.window);
-    const engine = await env.loadEngine(WASM_PATH);
+    const engine = await env.loadEngine(WASM_URL);
     expect(engine).toBeInstanceOf(Blood);
     const term = env.createTerminal({ engine, cols: 40, rows: 10 });
     expect(term).toBeInstanceOf(Terminal);

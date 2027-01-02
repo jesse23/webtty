@@ -182,12 +182,11 @@ export class BufferLine implements IBufferLine {
           width: 1,
           hyperlink_id: 0,
           grapheme_len: 0,
-        },
-        x
+        }
       );
     }
 
-    return new BufferCell(this.cells[x], x);
+    return new BufferCell(this.cells[x]);
   }
 }
 
@@ -196,11 +195,9 @@ export class BufferLine implements IBufferLine {
  */
 export class BufferCell implements IBufferCell {
   private cell: EngineCell;
-  private x: number;
 
-  constructor(cell: EngineCell, x: number) {
+  constructor(cell: EngineCell) {
     this.cell = cell;
-    this.x = x;
   }
 
   /**
