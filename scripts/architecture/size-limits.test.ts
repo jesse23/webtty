@@ -16,9 +16,7 @@ describe('limitFor', () => {
     ['src/client/terminal/terminal.ts', 600],
     ['src/client/engine/engine-types.ts', 400],
     ['src/client/engine/blood/blood.ts', SOURCE_LIMIT],
-    ['src/client/terminal/render/renderer.ts', 400],
-    ['src/client/terminal/render/cell-painter.ts', 310],
-    ['src/client/engine/blood/blood-terminal.ts', 310],
+    ['src/client/terminal/render/renderer.ts', 300],
   ];
   for (const [file, max] of cases) {
     test(`${file} → ${max}`, () => expect(limitFor(file).max).toBe(max));

@@ -3,7 +3,7 @@
 // overscan band to keep, copy or repaint, and hands the drawing to the painters beside it
 // on the context it chooses (ADR 040, ADR 043, ADR 061).
 
-import { DisposableStore, listen, toDisposable } from '../../lifecycle/disposable-store';
+import { DisposableStore, toDisposable } from '../../lifecycle/disposable-store';
 import type { CellRange } from '../cell-range';
 import { AppColors } from './app-colors';
 import { CellPainter } from './cell-painter';
@@ -12,7 +12,9 @@ import { CursorBlink, CursorPainter } from './cursor-painter';
 import { DecorationTracker, type SelectionSource } from './decoration-tracker';
 import { DEFAULT_THEME } from './default-theme';
 import { watchDevicePixelRatio, wholeDevicePixelRatio } from './device-pixel-ratio';
+import { DrawingCanvas } from './drawing-canvas';
 import { type FontMetrics, measureFont } from './font-metrics';
+import { OverscanBand } from './overscan-band';
 import type {
   DrawCounter,
   IRenderable,
@@ -20,32 +22,20 @@ import type {
   RendererDeps,
   RendererOptions,
 } from './renderable';
-import {
-  changeRow,
-  DEFAULT_OVERSCAN,
-  invalidateRow,
-  nextBand,
-  ROW_INVALID,
-  shiftedRowStates,
-} from './row-band';
+import { DEFAULT_OVERSCAN } from './row-band';
 import { RowRepainter } from './row-repainter';
 import { ScrollbarPainter } from './scrollbar-painter';
 import type { SearchHighlights } from './search-highlights';
-import { createDrawingCanvas, ViewportClip, type VisibleArea } from './viewport-clip';
+import { ViewportClip, type VisibleArea } from './viewport-clip';
 
 /**
  * Draws the terminal on a canvas of its own that holds `overscan` rows above and below the
  * viewport, moved and clipped to show the viewport's part of it (webtty, ADR 043).
  */
 export class CanvasRenderer {
-  // The terminal's canvas element: it takes the viewport's place in the layout and gets
-  // the mouse events, and draws nothing (webtty, ADR 043)
-  private readonly element: HTMLCanvasElement;
-  // The canvas the rows are drawn on. It also holds the overscan rows, sits over the
-  // element, moved up by a transform, and is clipped to the element's box (webtty, ADR 043)
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
   private readonly document: Pick<Document, 'createElement'>;
+  private readonly surface: DrawingCanvas;
+  private readonly band: OverscanBand;
   private readonly settings: PaintSettings;
   private readonly counter: DrawCounter = { draws: 0 };
   private readonly decorations = new DecorationTracker();
@@ -57,13 +47,6 @@ export class CanvasRenderer {
   public readonly appColors: AppColors;
   private readonly disposables = new DisposableStore();
 
-  // Canvas row k shows viewport row k - overscan at viewportY `bandY`, so a scroll within
-  // the band only moves the canvas (webtty, ADR 043).
-  private readonly overscan: number;
-  private bandY = 0;
-  // ROW_INVALID, ROW_JOINED or ROW_CUT per canvas row. Rows out of view stay invalid
-  // until they come into view.
-  private rowState: Uint8Array = new Uint8Array(0);
   // The pixel offset below its whole line the viewport shows at, in CSS pixels (ADR 040)
   private requestedScrollOffset = 0;
   private readonly clip: ViewportClip;
@@ -71,26 +54,10 @@ export class CanvasRenderer {
   // The canvas no longer matches its rows (theme, font or ratio change); the next frame
   // repaints every row (webtty, ADR 043)
   private canvasStale = false;
-  // The browser restored a lost context: the backing store is blank and the context
-  // state reset, so the next frame resizes and repaints every row (webtty, ADR 043)
-  private contextRestored = false;
 
   constructor(canvas: HTMLCanvasElement, options: RendererOptions = {}, deps: RendererDeps = {}) {
-    this.element = canvas;
     this.document = deps.document ?? document;
-    this.canvas = createDrawingCanvas(this.document, canvas);
-    const ctx = context2d(this.canvas);
-    this.ctx = ctx;
-    // Frames only draw what changed, so a canvas the browser blanked would stay blank
-    // (webtty, ADR 043)
-    this.disposables.add(
-      listen(this.canvas, 'contextrestored', () => {
-        this.contextRestored = true;
-      }),
-    );
-    const scratch = this.document.createElement('canvas');
-
-    this.overscan = Math.max(1, Math.floor(options.overscan ?? DEFAULT_OVERSCAN));
+    this.band = new OverscanBand(Math.max(1, Math.floor(options.overscan ?? DEFAULT_OVERSCAN)));
     const win = deps.window ?? window;
     this.settings = {
       fontSize: options.fontSize ?? 15,
@@ -99,6 +66,8 @@ export class CanvasRenderer {
       devicePixelRatio: wholeDevicePixelRatio(win.devicePixelRatio),
       metrics: { width: 0, height: 0, baseline: 0 },
     };
+    this.surface = this.disposables.add(new DrawingCanvas(canvas, this.settings, this.document));
+    const scratch = this.document.createElement('canvas');
     // Follow ratio changes; the next render() sees the backing-store mismatch and
     // resizes and repaints the canvas.
     const stop = watchDevicePixelRatio(win, (ratio) => {
@@ -109,12 +78,19 @@ export class CanvasRenderer {
 
     const { theme, unfilledBackground } = options;
     this.appColors = this.disposables.add(new AppColors(this.settings, theme, unfilledBackground));
-    const { settings, counter } = this;
+    const { settings, counter, surface } = this;
     const cells = new CellPainter(settings, this.decorations.frame);
-    this.repainter = new RowRepainter(this.canvas, ctx, scratch, cells, settings, counter);
+    this.repainter = new RowRepainter(
+      surface.canvas,
+      surface.ctx,
+      scratch,
+      cells,
+      settings,
+      counter,
+    );
     this.cursor = new CursorPainter(cells, settings, counter);
-    this.scrollbar = new ScrollbarPainter(this.canvas, settings, counter);
-    this.clip = new ViewportClip(this.canvas);
+    this.scrollbar = new ScrollbarPainter(surface.canvas, settings, counter);
+    this.clip = new ViewportClip(surface.canvas);
     this.blink = new CursorBlink(deps.now);
   }
 
@@ -137,32 +113,7 @@ export class CanvasRenderer {
   /** Sizes the element and the drawing canvas (with its overscan rows) for `cols` × `rows`. */
   public resize(cols: number, rows: number): void {
     this.counter.draws++;
-    const { metrics, devicePixelRatio: dpr } = this.settings;
-    const cssWidth = cols * metrics.width;
-    const cssHeight = rows * metrics.height;
-
-    // Set CSS size (what user sees). The element draws nothing. (webtty, ADR 043)
-    this.element.style.width = `${cssWidth}px`;
-    this.element.style.height = `${cssHeight}px`;
-    this.element.width = 0;
-    this.element.height = 0;
-
-    // Set actual canvas size (scaled for DPI). The canvas also holds the overscan rows;
-    // render() moves and clips it to show the viewport's rows. (webtty, ADR 043)
-    const canvasHeight = (rows + 2 * this.overscan) * metrics.height;
-    this.canvas.style.width = `${cssWidth}px`;
-    this.canvas.style.height = `${canvasHeight}px`;
-    this.canvas.width = Math.round(cssWidth * dpr);
-    this.canvas.height = Math.round(canvasHeight * dpr);
-
-    // Scale context to match DPI (setting canvas.width/height resets the context)
-    this.ctx.scale(dpr, dpr);
-
-    this.ctx.textBaseline = 'alphabetic';
-    this.ctx.textAlign = 'left';
-
-    this.ctx.fillStyle = this.settings.theme.background;
-    this.ctx.fillRect(0, 0, cssWidth, canvasHeight);
+    this.surface.resize(cols, rows, this.band.rowsFor(rows));
     this.repainter.freeScratch();
     this.canvasStale = true;
   }
@@ -189,19 +140,19 @@ export class CanvasRenderer {
     if (this.appColors.follow(engine.getColorOverrides())) this.canvasStale = true;
     const { cols, rows } = engine;
     const scrollbackLength = engine.getScrollbackLength();
-    const total = rows + 2 * this.overscan;
-    forceAll = this.prepareCanvas(engine, total, forceAll);
+    const total = this.band.rowsFor(rows);
+    const all = this.prepareCanvas(cols, rows, total) || forceAll || engine.needsFullRedraw();
 
     // The row above the viewport shows while it is at a fraction of a line (ADR 040)
     const offset = view < scrollbackLength ? this.clampedScrollOffset() : 0;
     const above = offset > 0 ? 1 : 0;
 
-    this.moveBand(view, above, scrollbackLength, forceAll);
+    const shift = this.band.moveTo(view, above, scrollbackLength, all);
+    if (shift !== 0) this.repainter.shiftRows(shift);
+    if (!all) this.band.changeDirtyRows(engine);
     // The canvas rows of screen row 0 and of viewport row 0
-    const origin = this.overscan + this.bandY;
+    const { state, origin } = this.band;
     const top = origin - view;
-    const state = this.rowState;
-    if (!forceAll) this.changeDirtyRows(engine, origin);
     this.decorations.mark(state, origin, view, cols, scrollbackLength);
 
     // The cursor is drawn over its cell after the rows. Repaint the cell the last frame's
@@ -223,30 +174,17 @@ export class CanvasRenderer {
     // row that was not repainted is still on the canvas: drawing it again would blend a
     // translucent cursor colour over itself until it is opaque.
     if (drawsCursor && !(sameCursor && !repainted[cursorRow])) {
-      this.cursor.paint(this.ctx, cursor, cursorRow, rowAt(cursorRow));
+      this.cursor.paint(this.surface.ctx, cursor, cursorRow, rowAt(cursorRow));
     }
     // Render scrollbar if scrolled or scrollback exists (with opacity for fade effect)
     if (paintsScrollbar) {
-      this.scrollbar.paint(this.ctx, view, scrollbackLength, rows, scrollbarOpacity, top);
+      this.scrollbar.paint(this.surface.ctx, view, scrollbackLength, rows, scrollbarOpacity, top);
     }
     this.clip.show(top, offset, rows, total, this.settings.metrics.height);
     this.clip.readLastRow(last, this.counter.draws, cols, rowAt);
 
     // Always, also after forceAll: flags that persisted could hide the next frame's changes.
     engine.clearDirty();
-  }
-
-  /**
-   * Invalidates the rows the engine changed, screen row 0 being canvas row `origin`. Lines
-   * that moved come with a full redraw, so every other row is as it was drawn.
-   */
-  private changeDirtyRows(engine: IRenderable, origin: number): void {
-    for (let y = 0; y < engine.rows; y++) {
-      if (engine.isRowDirty(y)) changeRow(this.rowState, origin + y);
-    }
-    // Text over a wide character that wrapped to row 0 also changes the blank cell it left
-    // at the end of the row above
-    if (engine.isRowDirty(0)) invalidateRow(this.rowState, origin - 1);
   }
 
   /** The requested offset, at most a line: one set for a taller cell (before a font change). */
@@ -256,50 +194,16 @@ export class CanvasRenderer {
   }
 
   /**
-   * Resizes the canvas when its size, ratio or context no longer match, and sizes the row
-   * states; returns whether every row must be repainted.
+   * Resizes the canvas when its size, ratio or context no longer match, and the band with
+   * it; returns whether every row must be repainted.
    */
-  private prepareCanvas(engine: IRenderable, total: number, forceAll: boolean): boolean {
-    const { cols, rows } = engine;
-    // Check if the engine needs a full redraw (e.g., screen change between normal/alternate)
-    if (engine.needsFullRedraw()) forceAll = true;
-    const { metrics, devicePixelRatio: dpr } = this.settings;
-    const needsResize =
-      this.contextRestored ||
-      this.canvas.width !== Math.round(cols * metrics.width * dpr) ||
-      this.canvas.height !== Math.round(total * metrics.height * dpr);
-    if (needsResize) {
-      this.resize(cols, rows);
-      this.contextRestored = false;
-      forceAll = true;
-    }
-    if (this.rowState.length !== total) {
-      this.rowState = new Uint8Array(total);
-      forceAll = true;
-    }
-    // A theme, font or ratio change since the last frame changes every row (webtty, ADR 043)
-    if (this.canvasStale) {
-      forceAll = true;
-      this.canvasStale = false;
-    }
-    return forceAll;
-  }
-
-  /**
-   * Keeps the canvas rows while the rows in view are among them, else moves the band and
-   * copies the rows still in view (see nextBand). With `forceAll`, or when none is, every
-   * row is invalid after it.
-   */
-  private moveBand(view: number, above: number, scrollbackLength: number, forceAll: boolean): void {
-    const last = this.bandY;
-    this.bandY = forceAll ? view : nextBand(last, view, this.overscan, above, scrollbackLength);
-    const shift = this.bandY - last;
-    if (forceAll || Math.abs(shift) >= this.rowState.length) {
-      this.rowState.fill(ROW_INVALID);
-    } else if (shift !== 0) {
-      this.repainter.shiftRows(shift);
-      this.rowState = shiftedRowStates(this.rowState, shift);
-    }
+  private prepareCanvas(cols: number, rows: number, total: number): boolean {
+    if (!this.surface.fits(cols, total)) this.resize(cols, rows);
+    const resized = this.band.setRows(total);
+    // A new size, theme, font or ratio since the last frame changes every row (webtty, ADR 043)
+    const stale = this.canvasStale;
+    this.canvasStale = false;
+    return resized || stale;
   }
 
   /** Sets the font size; the next frame repaints every row. */
@@ -366,18 +270,13 @@ export class CanvasRenderer {
   /** Clears the entire canvas; the next frame repaints every row. */
   public clear(): void {
     this.counter.draws++;
-    // clearRect first because fillRect composites rather than replaces,
-    // so transparent/translucent backgrounds wouldn't clear previous content.
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.ctx.fillStyle = this.settings.theme.background;
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.surface.clear();
     this.canvasStale = true;
   }
 
   /** Stops the ratio watch, removes the drawing canvas and frees the scratch. */
   public dispose(): void {
     this.disposables.dispose();
-    this.canvas.remove?.();
     this.repainter.freeScratch();
   }
 }

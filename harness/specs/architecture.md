@@ -166,8 +166,9 @@ terminal/
   option-mapping.ts  dom-setup.ts  pointer-cell.ts  cell-range.ts
   viewport.ts  focus-tracker.ts  find-controller.ts  write-pipeline.ts  render-loop.ts  scrollbar-controller.ts
   sync-hold.ts (painting held during an app's synchronized update)  sync-scan.ts  glide.ts
-  render/               renderer.ts   facade: CanvasRenderer                                (≤ 400 until it is split)
-                        renderable.ts  default-theme.ts  device-pixel-ratio.ts  row-band.ts  font-metrics.ts  cell-painter.ts  cell-shapes.ts
+  render/               renderer.ts   facade: CanvasRenderer
+                        renderable.ts  default-theme.ts  device-pixel-ratio.ts  row-band.ts  font-metrics.ts  cell-painter.ts  cell-colors.ts  cell-shapes.ts
+                        overscan-band.ts (which lines the canvas rows hold)  drawing-canvas.ts (the canvas they are drawn on)  context-2d.ts
                         row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts  decoration-tracker.ts  viewport-clip.ts
                         search-highlights.ts  app-colors.ts (the default colours a program changed, ADR 073)
   input/                input-handler.ts   facade: InputHandler
@@ -288,7 +289,6 @@ Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines includ
 | Source, of the page and of scripts | ≤ 200 | 300 |
 | `terminal/terminal.ts` (one method for each thing the page asks of the terminal) | | 600 |
 | `engine/engine-types.ts` (the interface of an engine, types only) | | 400 |
-| `terminal/render/renderer.ts`, and `cell-painter.ts` beside it and `engine/blood/blood-terminal.ts`, until they are split | | 400, and 310 |
 | Test files | ≤ 600 | 800 |
 | Functions | ≤ 60 lines | not checked; hot paths (`decodeRow`, `render`) say why when longer |
 

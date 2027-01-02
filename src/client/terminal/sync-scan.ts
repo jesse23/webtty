@@ -1,8 +1,7 @@
 // webtty (ADR 067), not from upstream.
 // The synchronized-update scanner (util): finds where the app begins a synchronized update
 // (`CSI ? 2026 h`, alone or among other modes) in output, carrying an unfinished sequence
-// across output chunks, as the cursor blink scanner does (engine/cursor-blink.ts), and
-// where the last update in a chunk ends. Bytes are searched as bytes: only a chunk with
+// across output chunks, and where the last update in a chunk ends. Bytes are searched as bytes: only a chunk with
 // `2026` in it is decoded whole.
 
 /** A DEC private mode set whose modes include 2026. */

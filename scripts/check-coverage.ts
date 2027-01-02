@@ -49,6 +49,7 @@ export const PURE_MODULES: readonly string[] = [
   'src/client/engine/blood/blood-palette.ts',
   'src/client/terminal/input/key-encoding.ts',
   'src/client/terminal/render/app-colors.ts',
+  'src/client/terminal/render/cell-colors.ts',
   'src/client/terminal/cell-range.ts',
   'src/client/terminal/render/row-band.ts',
   'src/client/terminal/render/scrollbar-geometry.ts',
