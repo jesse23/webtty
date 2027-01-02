@@ -1,7 +1,7 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The DOM a Terminal builds and dispose() takes down (util): the container's
 // attributes, the canvas element, the hidden input textarea, the canvas's press-to-focus,
-// and the element sizing and textarea anchoring done after (ADR 061, ADR 065).
+// and the textarea anchoring done after (ADR 061, ADR 065).
 
 import {
   type Disposable,

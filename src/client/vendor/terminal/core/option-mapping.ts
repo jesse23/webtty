@@ -82,7 +82,7 @@ export function unfilledBackground(
   return options.colorScheme === 'light' ? parseThemeColor(options.theme.background) : undefined;
 }
 
-/** The renderer's options at open(): the font and the theme. */
+/** The renderer's options when it is made: the font and the theme. */
 export function rendererOptions(options: ITerminalOptions): RendererOptions {
   return {
     fontSize: options.fontSize,

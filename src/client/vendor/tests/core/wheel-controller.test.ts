@@ -80,7 +80,7 @@ function engineIn(state: {
 }
 
 describe('WheelController listener', () => {
-  test('attach adds one capture, non-passive wheel listener; dispose removes it once', () => {
+  test('adds one capture, non-passive wheel listener; dispose removes it once', () => {
     const { controller, container, log } = wheelOn();
     expect(container.added.map((r) => [r.type, r.capture, r.passive])).toEqual([
       ['wheel', true, false],

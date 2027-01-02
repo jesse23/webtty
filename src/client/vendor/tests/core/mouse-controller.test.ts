@@ -99,7 +99,7 @@ function mouse(options: Options = {}) {
 }
 
 describe('MouseController listeners', () => {
-  test('attach adds the six listeners in open() order; dispose removes them, once', () => {
+  test('adds the six listeners in their order; dispose removes them, once', () => {
     const { controller, container } = mouse();
     const rows = container.added.map((r) => `${r.type}${r.capture ? ' capture' : ''}`);
     expect(rows).toEqual([

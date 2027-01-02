@@ -1,8 +1,8 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The write pipeline (controller): a write in its fixed order, the view kept on its text
 // across it, a waiting clear at ground, the engine write, the synchronized update's timing,
-// the replies, the focus-mode edge, the effects, the link cache, the alternate screen's
-// scroll to the bottom and the echo render, plus clear screen and the reply drain (ADR 042,
+// the replies, the focus-mode edge, the effects, the alternate screen's scroll to the
+// bottom and the echo render, plus clear screen and the reply drain (ADR 042,
 // ADR 053, ADR 054, ADR 055, ADR 061, ADR 066, ADR 067); dispose() cancels the write
 // callbacks still waiting (ADR 065).
 

@@ -79,7 +79,7 @@ async function tracked() {
 }
 
 describe('FocusTracker listeners', () => {
-  test('adds the container, window and document listeners in open() order', async () => {
+  test('adds the container, window and document listeners in their order', async () => {
     const { timeline, engine } = await tracked();
     expect(timeline.map((r) => `${r.target} ${r.type}`)).toEqual([
       'container focusin',

@@ -312,8 +312,8 @@ describe('startClient', () => {
       return el;
     }) as Document['createElement'];
     client = await startClient(fake.env);
-    // An 800x400 terminal canvas, first in a 809x407 box as open() puts it, so both strips
-    // show after a fit.
+    // An 800x400 terminal canvas, first in a 809x407 box as the terminal puts it, so both
+    // strips show after a fit.
     const canvas = create('canvas');
     canvas.width = 800;
     canvas.height = 400;

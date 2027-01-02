@@ -119,7 +119,7 @@ function pipelineOn(
 }
 
 describe('WritePipeline order', () => {
-  test('view pinned, write, sync timing, replies, focus edge, effects, link cache, callback, echo', () => {
+  test('view pinned, write, sync timing, replies, focus edge, effects, callback, echo', () => {
     const { calls, clock, pipeline } = recorded({
       effects: {
         ...NO_EFFECTS,
