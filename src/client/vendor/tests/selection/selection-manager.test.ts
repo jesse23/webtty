@@ -135,6 +135,10 @@ describe('SelectionManager copy on select', () => {
     const f = manager(false);
     f.m.prepareContextMenu({ clientX: 5, clientY: 6 } as MouseEvent);
     expect(f.textarea.value).toBe('');
+    // A press that is no drag yet has selected nothing either
+    fire(f.canvas, 'mousedown', { button: 0, offsetX: 1, offsetY: 4 });
+    f.m.prepareContextMenu({ clientX: 5, clientY: 6 } as MouseEvent);
+    expect(f.textarea.value).toBe('');
     drag(f);
     f.m.prepareContextMenu({ clientX: 5, clientY: 6 } as MouseEvent);
     expect(f.textarea.value).toBe('hello');

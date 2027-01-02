@@ -44,6 +44,7 @@ function gestures(options: GestureOptions = {}) {
   });
   return {
     ...f,
+    engine,
     clicks,
     /** The two ends, also of a press that is no drag yet. */
     ends: () => f.m.getSelection(),
@@ -103,6 +104,15 @@ describe('SelectionManager press and drag', () => {
     // Once a drag, small moves count
     fire(t.canvas, 'mousemove', { offsetX: 34, offsetY: 4 });
     expect(t.ends()).toBe('0,20 to 4,20');
+  });
+
+  test('a drag that comes back to where it began follows the pointer there', () => {
+    const t = gestures();
+    press(t, 2, 1);
+    fire(t.canvas, 'mousemove', { offsetX: 6 * 8 + 1, offsetY: 20 });
+    fire(t.canvas, 'mousemove', { offsetX: 2 * 8 + 1, offsetY: 20 });
+    expect(t.m.hasSelection()).toBe(true);
+    expect(t.ends()).toBe('2,21 to 2,21');
   });
 
   test('a canvas move with no press does nothing', () => {
@@ -202,6 +212,16 @@ describe('SelectionManager drags outside the canvas', () => {
     fire(t.canvas, 'mouseleave', { clientY: 0 });
     fire(t.doc, 'mouseup');
     expect(t.clock.pending.timers).toBe(0);
+  });
+
+  test('a new engine during a drag ends the drag and its auto-scroll', () => {
+    const t = gestures();
+    press(t, 2, 1);
+    moveTo(t, 130, 50 + 4 * 16 + 20);
+    expect(t.clock.pending.timers).toBe(1);
+    t.m.engineReplaced(t.engine);
+    expect(t.clock.pending.timers).toBe(0);
+    expect(t.ends()).toBe('');
   });
 
   test('clearing the selection during a drag ends the drag and its auto-scroll', () => {

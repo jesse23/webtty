@@ -180,7 +180,7 @@ terminal/
                         font-metrics.ts  cell-painter.ts  cell-shapes.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
                         app-colors.ts (the default colours a program changed, ADR 073)
-  input/                key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
+  input/                key-encoding.ts  text-input.ts (SentText)  mouse-report.ts
   selection/            selection-coords.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
 
@@ -215,7 +215,7 @@ Every file is one of these kinds, named in its header comment.
 | **types** | Interfaces and type aliases only | `export type` / `interface` | `client-context.ts`, `engine-types.ts` |
 | **facade** | A public class that composes collaborators and keeps a stable API | delegation; collaborators created in one place | vendor `Terminal`, `BloodTerminal`, `CanvasRenderer` |
 
-Other patterns used, each in one named place: **Command map** for shortcut dispatch (`shortcut-commands.ts`), **Strategy** for the clipboard copy fallback chain (`clipboard-copy.ts`), **Disposable store** for listener and timer teardown (`lifecycle/disposable-store.ts`).
+Other patterns used, each in one named place: **Command map** for shortcut dispatch (`shortcut-commands.ts`), **Disposable store** for listener and timer teardown (`lifecycle/disposable-store.ts`).
 
 ### Disposables
 
