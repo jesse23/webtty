@@ -3,8 +3,8 @@
 // options, with the theme's CSS colours as numbers (ADR 061).
 
 import type { EngineTerminalConfig } from '../engine/engine-types';
-import type { ITerminalOptions } from './terminal-options';
 import type { RendererOptions } from './render/renderable';
+import type { ITerminalOptions } from './terminal-options';
 
 /**
  * A CSS colour as 0xRRGGBB (`#rgb`, `#rrggbb` or `rgb(r, g, b)`), or undefined when it is

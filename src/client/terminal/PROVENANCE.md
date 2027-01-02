@@ -191,3 +191,4 @@ Each commit that moves code out of an upstream-derived file appends its rows her
 | `types.ts`: the re-export shim left by the split above; its last importers (`index.ts`, `link-detector.ts`) imported the split files, and the file is deleted | `../engine/key-types.ts`, `../engine/cell-types.ts` | refactor(client): remove the vendor types.ts shim |
 | `engine/wasm-loader.ts`: `WasmLoaderDeps`, `DEFAULT_WASM_LOADER_DEPS`, `readWasm` | `../engine/blood/read-wasm.ts` | refactor(client): what both engines use apart from the official binding |
 | `engine/engine-config.ts`: `DEFAULT_SCROLLBACK_LINES`, `FALLBACK_FOREGROUND`, `FALLBACK_BACKGROUND` (webtty) | `../engine/blood/engine-defaults.ts` | refactor(client): what both engines use apart from the official binding |
+| `renderer.ts`: `getContext('2d')` and its check, from the constructor and the scratch canvas | `render/context-2d.ts` (`context2d`) | refactor(client): terminal/ has the rules of the rest of the page |

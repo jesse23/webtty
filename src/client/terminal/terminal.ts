@@ -5,6 +5,14 @@
 // all of it (ADR 061, ADR 065). webtty creates it with
 // `new Terminal(container, { engine: await Blood.load(url), ... })`.
 
+import type {
+  DesktopNotification,
+  EngineTerminal,
+  SearchState,
+  TerminalEffects,
+} from '../engine/engine-types';
+import { DisposableStore, toDisposable } from '../lifecycle/disposable-store';
+import { EventEmitter } from '../lifecycle/event-emitter';
 import {
   anchorTextarea,
   createInputTextarea,
@@ -14,29 +22,21 @@ import {
 } from './dom-setup';
 import { FindController } from './find-controller';
 import { FocusTracker } from './focus-tracker';
+import type { Pace } from './glide';
+import { InputHandler } from './input/input-handler';
 import { MouseController } from './input/mouse-controller';
+import { WheelController } from './input/wheel-controller';
 import { rendererOptions, toEngineConfig, unfilledBackground } from './option-mapping';
+import { CanvasRenderer } from './render/renderer';
 import { RenderLoop } from './render-loop';
 import { ScrollbarController } from './scrollbar-controller';
+import { SelectionManager } from './selection/selection-manager';
 import { SyncHold } from './sync-hold';
 import type { TerminalContext } from './terminal-context';
 import { cellDevicePixels, cursorCellOffset } from './terminal-geometry';
-import { Viewport } from './viewport';
-import { WheelController } from './input/wheel-controller';
-import { WritePipeline } from './write-pipeline';
-import type {
-  DesktopNotification,
-  EngineTerminal,
-  SearchState,
-  TerminalEffects,
-} from '../engine/engine-types';
-import type { Pace } from './glide';
-import { InputHandler } from './input/input-handler';
-import { EventEmitter } from '../lifecycle/event-emitter';
 import type { ITerminalOptions, ITheme } from './terminal-options';
-import { DisposableStore, toDisposable } from '../lifecycle/disposable-store';
-import { CanvasRenderer } from './render/renderer';
-import { SelectionManager } from './selection/selection-manager';
+import { Viewport } from './viewport';
+import { WritePipeline } from './write-pipeline';
 
 /** The xterm.js-compatible terminal: webtty's one terminal per page. */
 export class Terminal implements TerminalContext {

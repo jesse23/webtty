@@ -4,11 +4,11 @@
 // decorations. The render parts import these instead of each other or the facade (ADR 061).
 
 import type { EngineTerminal } from '../../engine/engine-types';
-import type { ITheme } from '../terminal-options';
-import type { HighlightSpan } from './search-highlights';
 import type { CellRange } from '../cell-range';
+import type { ITheme } from '../terminal-options';
 import type { PaintTheme } from './default-theme';
 import type { FontMetrics } from './font-metrics';
+import type { HighlightSpan } from './search-highlights';
 
 /** What a frame reads of the engine's terminal. */
 export type IRenderable = Pick<

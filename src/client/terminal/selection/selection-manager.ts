@@ -7,11 +7,11 @@
 
 import type { ScreenCell, ScreenRange } from '../../engine/engine-types';
 import type { Clock } from '../../lifecycle/clock';
+import { DisposableStore, type ListenerTarget, listen } from '../../lifecycle/disposable-store';
+import type { CellRange } from '../cell-range';
+import { pressToApp } from '../input/right-click';
 import type { TerminalContext } from '../terminal-context';
 import { pointerCell, viewportRowToBufferRow } from '../terminal-geometry';
-import { DisposableStore, type ListenerTarget, listen } from '../../lifecycle/disposable-store';
-import { pressToApp } from '../input/right-click';
-import type { CellRange } from '../cell-range';
 import {
   AUTO_SCROLL_LINES,
   AutoScroll,

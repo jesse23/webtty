@@ -4,11 +4,12 @@
 // on the context it chooses (ADR 040, ADR 043, ADR 061).
 
 import { DisposableStore, listen, toDisposable } from '../../lifecycle/disposable-store';
+import type { CellRange } from '../cell-range';
 import { AppColors } from './app-colors';
 import { CellPainter } from './cell-painter';
-import type { CellRange } from '../cell-range';
-import { DecorationTracker, type SelectionSource } from './decoration-tracker';
+import { context2d } from './context-2d';
 import { CursorBlink, CursorPainter } from './cursor-painter';
+import { DecorationTracker, type SelectionSource } from './decoration-tracker';
 import { DEFAULT_THEME } from './default-theme';
 import { watchDevicePixelRatio, wholeDevicePixelRatio } from './device-pixel-ratio';
 import { type FontMetrics, measureFont } from './font-metrics';
@@ -29,8 +30,8 @@ import {
 } from './row-band';
 import { RowRepainter } from './row-repainter';
 import { ScrollbarPainter } from './scrollbar-painter';
-import { createDrawingCanvas, ViewportClip, type VisibleArea } from './viewport-clip';
 import type { SearchHighlights } from './search-highlights';
+import { createDrawingCanvas, ViewportClip, type VisibleArea } from './viewport-clip';
 
 /**
  * Draws the terminal on a canvas of its own that holds `overscan` rows above and below the
@@ -78,10 +79,7 @@ export class CanvasRenderer {
     this.element = canvas;
     this.document = deps.document ?? document;
     this.canvas = createDrawingCanvas(this.document, canvas);
-    const ctx = this.canvas.getContext('2d', { alpha: true });
-    if (!ctx) {
-      throw new Error('Failed to get 2D rendering context');
-    }
+    const ctx = context2d(this.canvas);
     this.ctx = ctx;
     // Frames only draw what changed, so a canvas the browser blanked would stay blank
     // (webtty, ADR 043)
@@ -126,7 +124,7 @@ export class CanvasRenderer {
   }
 
   private measureFont(): FontMetrics {
-    const ctx = this.document.createElement('canvas').getContext('2d')!;
+    const ctx = context2d(this.document.createElement('canvas'));
     return measureFont(ctx, this.settings.fontSize, this.settings.fontFamily);
   }
 

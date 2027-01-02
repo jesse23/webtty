@@ -5,6 +5,7 @@
 
 import type { EngineRow } from '../../engine/cell-types';
 import type { CellPainter } from './cell-painter';
+import { context2d } from './context-2d';
 import type { DrawCounter, PaintSettings } from './renderable';
 import { ROW_CUT, ROW_INVALID, ROW_JOINED, repaintRunEnd, wantedRowState } from './row-band';
 
@@ -189,10 +190,7 @@ export class RowRepainter {
     const height = count * rowHeight;
     if (this.scratch.width !== width) this.scratch.width = width;
     if (this.scratch.height < height) this.scratch.height = height;
-    const ctx = this.scratch.getContext('2d', { alpha: true });
-    if (!ctx) {
-      throw new Error('Failed to get 2D rendering context');
-    }
+    const ctx = context2d(this.scratch);
     // Set every time: resizing, or a lost context, resets the context state
     ctx.setTransform(dpr, 0, 0, dpr, 0, -first * rowHeight);
     ctx.textBaseline = 'alphabetic';

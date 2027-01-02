@@ -4,7 +4,8 @@
 // painter's geometry (render/scrollbar-geometry.ts). Moved out of terminal.ts (ADR 061);
 // dispose() releases its listeners, auto-hide and fade (ADR 065).
 
-import { DisposableStore, listen, type ListenerTarget } from '../lifecycle/disposable-store';
+import { browserClock, type Clock } from '../lifecycle/clock';
+import { DisposableStore, type ListenerTarget, listen } from '../lifecycle/disposable-store';
 import {
   inScrollbarColumn,
   SCROLLBAR_PADDING,
@@ -12,7 +13,6 @@ import {
   scrollbarThumbY,
   scrollbarTrackHeight,
 } from './render/scrollbar-geometry';
-import { browserClock, type Clock } from '../lifecycle/clock';
 import type { TerminalContext } from './terminal-context';
 
 /** The scrollbar hides this long after the last scroll. */

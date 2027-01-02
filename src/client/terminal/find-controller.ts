@@ -4,8 +4,8 @@
 // view taken to and kept on the selected match (ADR 055). Moved out of terminal.ts (ADR 061).
 
 import type { SearchState } from '../engine/engine-types';
-import { type FindAnchor, keptViewportY, viewportYToShow } from './render/search-highlights';
 import { browserClock, type Clock } from '../lifecycle/clock';
+import { type FindAnchor, keptViewportY, viewportYToShow } from './render/search-highlights';
 import type { TerminalContext } from './terminal-context';
 
 /** The time the search may take in a frame, in milliseconds. */

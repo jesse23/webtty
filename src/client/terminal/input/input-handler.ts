@@ -4,12 +4,12 @@
 // the text input or the mouse reporter beside it (ADR 047, ADR 049, ADR 061);
 // dispose() removes every listener (ADR 065).
 import { browserClock, type Clock } from '../../lifecycle/clock';
-import type { MouseController } from './mouse-controller';
+import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import type { TerminalContext } from '../terminal-context';
 import { isPrintableKey, plainKeySequence } from './key-encoding';
+import type { MouseController } from './mouse-controller';
 import { MouseReporter } from './mouse-report';
 import { beforeInputText, removeCompositionText, SentText } from './text-input';
-import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 
 /** What the terminal sends input through; mouseReport is true for a mouse report (webtty, ADR 051). */
 export type InputSink = (data: string, mouseReport?: boolean) => void;

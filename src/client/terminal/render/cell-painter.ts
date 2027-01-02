@@ -9,11 +9,11 @@ import {
   type EngineRow,
   KITTY_PLACEHOLDER,
 } from '../../engine/cell-types';
-import { highlightAt } from './search-highlights';
 import { cellInRange } from '../cell-range';
 import { drawCellShape, isCellShape } from './cell-shapes';
 import type { PaintTheme } from './default-theme';
 import type { FrameDecorations, PaintSettings } from './renderable';
+import { highlightAt } from './search-highlights';
 
 // The last colour `rgbToCSS` wrote: neighbouring cells mostly share theirs
 let lastRgb = -1;

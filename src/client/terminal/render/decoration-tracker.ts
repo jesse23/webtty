@@ -3,11 +3,11 @@
 // selection, the search matches, the hovered link), compared with what the last frame drew,
 // so a frame repaints only the rows whose decorations changed.
 
-import type { HighlightSpan, SearchHighlights } from './search-highlights';
-import { highlightRows, spansKey } from './search-highlights';
 import { type CellRange, moveRangeRows, sameRange } from '../cell-range';
 import type { FrameDecorations } from './renderable';
 import { changeRow } from './row-band';
+import type { HighlightSpan, SearchHighlights } from './search-highlights';
+import { highlightRows, spansKey } from './search-highlights';
 
 /** The selection as the renderer reads it, in viewport rows, not clamped to the viewport. */
 export interface SelectionSource {

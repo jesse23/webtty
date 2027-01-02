@@ -4,9 +4,9 @@
 // test passes a fake. A part that needs another part gets that one beside it.
 
 import type { EngineTerminal } from '../engine/engine-types';
-import type { ITerminalOptions } from './terminal-options';
 import type { CellRange } from './cell-range';
 import type { SearchHighlights } from './render/search-highlights';
+import type { ITerminalOptions } from './terminal-options';
 
 /** What the parts reach of the CanvasRenderer. */
 export interface RendererView {
