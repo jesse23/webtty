@@ -11,26 +11,25 @@ const LINES = Array.from(
   (_, i) =>
     `row ${i + 1} see https://example.org/a?b=${i} and (http://x.y/z). \u4e2d\u6587 wide\r\n`,
 ).join('');
-/** On a URL and on the last row, in a page of 900 x 600. */
-const URL_PLACE = [150, 200] as const;
-const LAST_ROW_Y = 592;
+const OSC_8_LINK =
+  '\x1b7\x1b[H\x1b]8;;https://blood.example/x\x07an OSC 8 link\x1b]8;;\x07\x1b[K\x1b8';
+// Places in a page of 900 x 600 that are right for the letters of any system
+const ON_URL = [150, 200] as const;
+const ON_OSC_8_LINK = [50, 7] as const;
 const SCROLLBAR_X = 892;
 
 export const MORE_STEPS: readonly Step[] = [
-  [
-    'rows with links and wide text',
-    (p) => p.output(`${LINES}\x1b]8;id=1;https://blood.example/x\x07an OSC 8 link\x1b]8;;\x07 $ `),
-  ],
-  ['the mouse on a URL', (p) => p.move([30, 200], URL_PLACE)],
+  ['rows with links and wide text', (p) => p.output(`${LINES}$ ${OSC_8_LINK}`)],
+  ['the mouse on a URL', (p) => p.move([30, 200], ON_URL)],
   [
     'its pointer',
     async (p) => {
-      const at = `document.elementFromPoint(${URL_PLACE.join()})`;
+      const at = `document.elementFromPoint(${ON_URL.join()})`;
       await p.eval(`document.title = 'the pointer is ' + getComputedStyle(${at}).cursor`);
     },
   ],
   ['the mouse beside it', (p) => p.move([30, 200], [20, 201])],
-  ['the mouse on an OSC 8 link', (p) => p.move([50, LAST_ROW_Y], [52, LAST_ROW_Y])],
+  ['the mouse on an OSC 8 link', (p) => p.move([30, 7], ON_OSC_8_LINK)],
   ['text of an input method', (p) => p.compose('\u306b\u307b')],
   ['the text handed over', (p) => p.insert('\u65e5\u672c')],
   ['a word of a phone keyboard', (p) => p.insert('word ')],
