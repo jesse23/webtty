@@ -33,7 +33,7 @@ A second line names the way out, `webtty stop` and then `webtty start`, and that
 | `webtty ls [id]` | `GET /api/sessions` — list sessions; if `[id]` given, filter by substring match. Alias: `list` |
 | `webtty rm <id>` | `DELETE /api/sessions/:id` — destroy session and its PTY; stops server if last session. Alias: `remove` |
 | `webtty mv <id> <new-id>` | `PATCH /api/sessions/:id` — rename a session. Aliases: `move`, `rename` |
-| `webtty run <id> [cmd]` | Start the PTY without a browser, or run a command in the session |
+| `webtty run <id> [cmd]` | Start the PTY without a browser, or run a command in the folder of a running session and pass on its output and exit code. Only the first starts the server |
 | `webtty stop` | `POST /api/server/stop` — server cleans up and exits |
 | `webtty start` | Fork server, wait for `GET /api/sessions` to respond |
 | `webtty` | No-arg entry point — start server if not running, then delegate to `webtty go main` |

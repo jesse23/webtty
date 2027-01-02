@@ -83,10 +83,10 @@ spawn PTY with fresh: shell, shellIntegration, term, colorTerm, scrollback
 - **Unknown keys**: silently ignored (forward-compatibility — a config written by a newer version works with an older binary).
 - **One way to set the port**: `port` in the config file. The CLI hands it to the server it starts as the environment variable `PORT`, replacing any `PORT` of its own. Only tests and the scroll benchmark set `PORT`, when they start the server entry directly.
 - **Hot config reload**:
-  - `port` / `host` — locked at startup (server socket already bound; restart required).
+  - `port` / `host` — locked at startup (server socket already bound; restart required). Run `webtty stop` before you change the port: the CLI looks for the server on the port in the file, so afterwards it does not find the old one.
   - `allowedOrigins` — re-read by each request that needs it; an edit applies at once.
   - `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollbackLines`, `theme`, `lightTheme`, `darkTheme`, `colorScheme`, `copyOnSelect`, `rightClickBehavior`, `clipboardWrite`, `bellTitle`, `desktopNotifications`, `mouseScrollSpeed`, `padding`, `keyboardBindings` — re-read on every tab reload. `cursorStyle` and `cursorStyleBlink` set the terminal's default cursor; apps override it at runtime via DECSCUSR (mode 12 is ignored, as in Ghostty with `cursor-style-blink` set), and DECSCUSR 0 or a reset restores it.
-  - `shell`, `shellIntegration`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
+  - `shell`, `shellIntegration`, `env`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
   - An already-running session is never affected mid-flight.
 
 ## Schema
@@ -96,7 +96,7 @@ All keys are optional — omit any key to use the default value.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `port` | number | `2346` | HTTP listen port |
-| `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access |
+| `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access. webtty has no login: with another address than the default, whoever reaches the port can use your shell |
 | `allowedOrigins` | string[] | `[]` | Web origins outside this machine that may use the server, such as `"https://app.example.com"`. Loopback origins (`http://localhost:3000`) and the page's own IP address need no entry. Add one when webtty is reached by a DNS name (a proxy, a tunnel, `http://mybox.local:2346`) or used by a web app on another host. Each entry is an exact `scheme://host[:port]` with no path or trailing slash; `"*"`, wildcards, `"null"` and other invalid entries are dropped. Never sent to the client. See [ADR 071](../adrs/071.server.request-origin-checks.md). |
 | `shell` | string | `$SHELL` | Shell for new sessions |
 | `shellIntegration` | string | `"detect"` | Prompt marks (OSC 133) for the session's zsh or bash, used by Cmd+K at a prompt, the prompt jumps and output selection. `"detect"` adds them after your own startup files, unless something else already sends them; other shells are started as they are. `"none"` never adds them. Other values are ignored. See [ADR 074](../adrs/074.server.shell-integration.md). |

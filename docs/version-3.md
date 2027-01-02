@@ -1,14 +1,59 @@
-# What changes in the terminal with version 3
+# What changes with version 3
 
 webtty 3 has a new engine: the part that reads what programs print and keeps the screen, the scrollback and the cursor. Version 2 used [Ghostty](https://ghostty.org)'s; version 3 uses the terminal package of [Blood](https://blood-lang.org). What you see around it, the drawing, keys, selection, search, colours, links and images, is the same code as before. There is nothing to set, and your config keeps working.
 
 The two engines were compared with the same output: over a thousand written cases and tens of thousands of random ones, and a page in Chrome. This page lists what you may notice.
 
-## When you update
+## What stays, and what is gone
 
-Version 3 runs on macOS 15 or later and on Linux, on arm64 and x64. On Windows npm and Bun refuse it and leave version 2 in place. On an older macOS they install it, and it says that it needs macOS 15. `npx webtty@2` starts version 2 on both.
+- **The same:** your config file with all settings, the port, the commands and the URLs. `webtty --licenses` is new.
+- **New:** the server and the command line are one native program, written in Blood like the engine, and no longer need Node or Bun to run. The engine runs in the page, as WebAssembly.
+- **Gone:** Windows and macOS before 15, [with version 2 only](#windows-and-older-macos) for now.
 
-Run `webtty stop` before or after the update, then `webtty start`. This closes all open sessions. If you forget it, the old server keeps running without its page, and `webtty` tells you so instead of opening a page that is not found.
+Version 3 is tested on macOS 15 on Apple silicon and Intel, on Ubuntu 24.04 on arm64 and x64, and on Alpine on x64, with the page in Chrome.
+
+## Update
+
+Stop the old server first. This ends all sessions.
+
+```sh
+webtty stop
+npm install -g webtty@3    # or: bun add -g webtty@3
+webtty
+```
+
+If you forget the stop, `webtty` opens no page and says:
+
+```
+webtty: the running server has lost its page, probably because webtty was updated to 3.0.0.
+To change to this version: `webtty stop`, then `webtty start`. The stop closes all open sessions.
+```
+
+Do that, and reload tabs that were open.
+
+Without an install, run `npx webtty stop`, then `npx webtty@3`; or `bunx webtty stop`, then `bunx webtty@3`. Plain `bunx webtty` can go on starting version 2 for a while, as Bun keeps it in its cache. Plain `npx webtty` starts the installed version, if there is one.
+
+## Go back
+
+Your config works in both.
+
+```sh
+webtty stop
+npm install -g webtty@2    # or: bun add -g webtty@2
+webtty
+```
+
+## Windows and older macOS
+
+Stay on version 2. It needs [Node](https://nodejs.org):
+
+```sh
+npm install -g webtty@2    # or, without an install: npx webtty@2
+```
+
+On Windows, `npm install -g webtty` and `npx webtty` end with the error `EBADPLATFORM`, "Unsupported platform", and Bun skips the package as an "unsupported platform". An installed version 2 stays as it is.
+
+On an older macOS the install works, but `webtty` then says "version 3 needs macOS 15 or later". The command above brings version 2 back.
 
 ## You may notice
 
