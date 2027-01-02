@@ -33,7 +33,7 @@ export interface ClientEnv {
   cancelAnimationFrame(id: number): void;
   /** Loads the engine, its wasm from the URL the server serves it at (ADR 041, ADR 081). */
   loadEngine(wasmUrl: string): Promise<TerminalEngine>;
-  /** Opens the vendored terminal in `container`; a test returns a fake. */
+  /** Makes the terminal in `container`; a test returns a fake. */
   createTerminal(container: HTMLElement, options: ITerminalOptions): Terminal;
 }
 

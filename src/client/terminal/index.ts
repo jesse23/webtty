@@ -1,5 +1,5 @@
 // Derived from coder/ghostty-web lib/index.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The vendored layer's public barrel: the only path webtty's app code imports vendor code
+// The terminal's public barrel: the only path webtty's app code imports the terminal
 // through (ADR 060, ADR 061). It follows xterm.js' naming, and its runtime names are
 // pinned by barrel.test.ts.
 

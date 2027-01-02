@@ -5,7 +5,7 @@ import { bloodExports, loadEngine } from '../test-support/wasm';
 import { Blood } from './blood/blood';
 import type { EngineTerminal, TerminalEngine } from './engine-types';
 
-// The engine's terminal (ADR 042, ADR 061) on the vendored wasm: what the
+// The engine's terminal (ADR 042, ADR 061) on the real wasm: what the
 // facade itself does: the cursor and modes, resize, writes, prompt jumps and memory growth.
 // Its parts are tested beside it in engine/, through this facade and directly.
 

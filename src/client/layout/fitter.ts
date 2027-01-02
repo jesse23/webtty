@@ -7,7 +7,7 @@ import { fitGrid } from './fit-grid';
 import { computeInsets } from './fit-insets';
 import { terminalCanvas } from './terminal-canvas';
 
-/** What the fitter reads from and resizes: the vendored `Terminal` in production. */
+/** What the fitter reads from and resizes: the `Terminal` in production. */
 export interface FitterHost {
   readonly cols: number;
   readonly rows: number;

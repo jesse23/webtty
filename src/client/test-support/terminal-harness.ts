@@ -1,7 +1,7 @@
-// A whole vendored Terminal opened on fakes (test support, ADR 064): the fake document,
+// A whole Terminal opened on fakes (test support, ADR 064): the fake document,
 // window and container of the listener snapshot, the real wasm engine and a manual clock
 // for frames, timeouts and performance.now(), so a test drives the terminal through its
-// public API only. The vendored code reads globals; they are swapped in by openTerminal and
+// public API only. The terminal reads globals; they are swapped in by openTerminal and
 // put back by close().
 
 import { Terminal } from '../terminal/terminal';
@@ -37,7 +37,7 @@ const GLOBALS = [
   'performance',
 ] as const;
 
-/** The fakes in the vendored code's globals, and the call that puts the real ones back. */
+/** The fakes in the globals the terminal reads, and the call that puts the real ones back. */
 export interface StubbedGlobals {
   doc: FakeDocument;
   win: FakeWindow;
@@ -49,7 +49,7 @@ export interface StubbedGlobals {
 
 /**
  * Puts a fake document and window, and the clock's animation frames and time, in the
- * globals the vendored code reads; the window's timeouts run on the clock too.
+ * globals the terminal reads; the window's timeouts run on the clock too.
  */
 export function stubGlobals(): StubbedGlobals {
   const g = globalThis as Record<string, unknown>;

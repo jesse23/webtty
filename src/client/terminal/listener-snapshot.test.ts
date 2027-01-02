@@ -5,7 +5,7 @@ import type { ListenerRecord, RecordingTarget } from '../test-support/recording-
 import { loadEngine } from '../test-support/wasm';
 import { Terminal } from './terminal';
 
-// The baseline the vendor split (ADR 061) is held to: every listener a new Terminal adds,
+// The baseline the split of the terminal (ADR 061) is held to: every listener a new Terminal adds,
 // in order, with its target, type and flags, and whether dispose() removes it (ADR 064).
 // Since ADR 065 every row is removed, and upstream's empty compositionupdate listener is
 // gone; a split step leaves this unchanged.
@@ -87,7 +87,7 @@ describe('Terminal listener snapshot', () => {
     });
     win = new FakeWindow(timeline);
     container = new FakeElement('container', 'div', doc);
-    // The vendored code reads these globals; no frame ever runs.
+    // The terminal reads these globals; no frame ever runs.
     g.document = doc;
     g.window = win;
     frames = new Set();

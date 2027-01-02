@@ -5,7 +5,7 @@ import { scrollbackText } from '../../test-support/terminal-text';
 import { SmoothScroll } from './smooth-scroll';
 import { WheelStream } from './wheel-stream';
 
-// SmoothScroll over a whole vendored Terminal on the real engine (ADR 066): the view is
+// SmoothScroll over a whole Terminal on the real engine (ADR 066): the view is
 // kept by the terminal's own Viewport.pin and unpin, not a stand-in, and a glide running
 // through output shows the same text frame by frame as one without it.
 

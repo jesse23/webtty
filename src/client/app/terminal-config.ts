@@ -1,4 +1,4 @@
-// The vendored Terminal's options from the client config (util, pure; ADR 011, ADR 046,
+// The Terminal's options from the client config (util, pure; ADR 011, ADR 046,
 // ADR 051, ADR 052, ADR 056, ADR 078). The engine and the theme in use come in as arguments.
 
 import type { ITerminalOptions, TerminalEngine } from '../terminal';

@@ -1,4 +1,4 @@
-// A 2D canvas context that draws nothing (test fake, ADR 064), for vendor tests that open
+// A 2D canvas context that draws nothing (test fake, ADR 064), for tests that open
 // a whole Terminal and only care about what it wires up, not what it paints.
 
 /** The glyph box every `measureText` reports: an 8 px wide cell, 10 px ascent, 3 px descent. */

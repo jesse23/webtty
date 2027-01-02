@@ -110,7 +110,7 @@ Every other `.ts` file here, in `../lifecycle/` and in `../engine/` is derived f
 
 ## Moved out of `vendor/`
 
-The commit "refactor(client): the terminal moves out of vendor/" moved and renamed whole files and changed nothing in them but the paths of their imports (ADR 061). Above, and in the second column of the table below, files have their present names.
+The commit "refactor(client): the terminal moves out of vendor/" moved and renamed whole files; in the sources it changed only imports and comments (ADR 061). Above, and in the second column of the table below, files have their present names. Git does not see that this file moved too: `git log -- src/client/vendor/terminal/PROVENANCE.md` shows its history before.
 
 | From, below `src/client/` | To |
 |---|---|

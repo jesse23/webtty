@@ -4,7 +4,7 @@ import { screenCells } from '../test-support/engine-rows';
 import { WASM_URL } from '../test-support/wasm';
 import * as barrel from './index';
 
-// The vendored layer's public barrel is the only path app code imports it through
+// The terminal's public barrel is the only path app code imports it through
 // (ADR 060, ADR 061). Its runtime surface is pinned here so the splits behind the
 // facades cannot drop or rename an export by accident.
 

@@ -69,7 +69,7 @@ describe('browserEnv', () => {
     ]);
   });
 
-  test('loadEngine loads Blood and createTerminal builds the vendored Terminal', async () => {
+  test('loadEngine loads Blood and createTerminal builds the Terminal', async () => {
     const env = browserEnv(dom.window);
     const engine = await env.loadEngine(WASM_URL);
     expect(engine).toBeInstanceOf(Blood);

@@ -1,7 +1,7 @@
 /**
  * Shows IME / dictation composition text at the terminal cursor (view, ADR 038).
  *
- * The vendored terminal keeps focus on its hidden textarea and anchors the textarea at
+ * The terminal keeps focus on its hidden textarea and anchors the textarea at
  * the cursor cell, so the OS dictation and candidate panels follow the cursor. The
  * textarea is clipped, so the composition itself is invisible; an overlay shows it over
  * the cursor cell in the terminal's colours: the theme's, or the ones the app set (ADR 073). Committed text still reaches the PTY through

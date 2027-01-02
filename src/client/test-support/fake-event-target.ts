@@ -1,4 +1,4 @@
-// The smallest DOM a vendored Terminal can open on (test fake, ADR 064): an element, a
+// The smallest DOM a Terminal can open on (test fake, ADR 064): an element, a
 // document and a window, each a RecordingTarget that logs its listeners into one shared
 // timeline, so a test reads every listener a terminal adds, in order, and which dispose() removes.
 

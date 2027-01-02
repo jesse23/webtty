@@ -1,6 +1,6 @@
 // Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The engine's narrow interfaces (types): the terminal's creation config, the
-// `EngineTerminal` and `TerminalEngine` contracts the rest of the vendored layer uses, and the
+// `EngineTerminal` and `TerminalEngine` contracts the terminal uses, and the
 // values they take and return. Split parts import these instead of the engine's classes (ADR 061).
 
 import type { DirtyState, EngineRow, PlaceholderCell, RenderStateCursor } from './cell-types';
