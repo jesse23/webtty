@@ -229,7 +229,12 @@ export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise
       await mouse('mouseReleased', to, { ...rest, clickCount: 1 });
     },
     async size(width, height) {
-      const metrics = { width, height, deviceScaleFactor: scale, mobile: false };
+      const metrics = {
+        width,
+        height,
+        deviceScaleFactor: process.env.TRY_DSF0 ? 0 : scale,
+        mobile: false,
+      };
       await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
     },
   };

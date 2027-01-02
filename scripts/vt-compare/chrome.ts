@@ -28,6 +28,7 @@ export async function openChrome(profile: string, show: boolean, scale = 1): Pro
   // The same colours and letters on every screen, with a window or without. On Linux the scale
   // decides how letters are drawn, and one that is only emulated comes too late for some of them
   flags.push('--force-color-profile=srgb', `--force-device-scale-factor=${scale}`);
+  flags.push(...(process.env.TRY_FLAGS ?? '').split(' ').filter(Boolean));
   // Without these, loading a page waits for the user's keychain
   flags.push('--use-mock-keychain', '--password-store=basic');
   // A window that another one covers draws and answers all the same

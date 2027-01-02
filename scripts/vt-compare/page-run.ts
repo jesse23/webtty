@@ -42,7 +42,7 @@ export async function openPage(
   const session = await createSession(base, 'compared');
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     ...SIZE,
-    deviceScaleFactor: scale,
+    deviceScaleFactor: process.env.TRY_DSF0 ? 0 : scale,
     mobile: false,
   });
   await cdp.navigate(session.url);
