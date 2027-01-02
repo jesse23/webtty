@@ -6,14 +6,15 @@ How it works is in the [release process](../harness/specs/release-process.md). T
 |---|---|
 | Push or merge to `next` | Nothing |
 | `gh workflow run release.yml --ref next` | `3.0.0-beta.N`, as `webtty@next`. `npx webtty` stays as it is |
-| Merge `next` into `main` the first time | `3.0.0`, for everybody |
-| Merge to `main` after that | A release if a commit since the last one is a `fix`, `feat` or breaking change, else nothing |
+| Merge `next` into `main` | Nothing yet. The run stops and names the next command |
+| `gh workflow run release.yml --ref main -f major=3.0.0` | `3.0.0`, for everybody |
+| Push or merge to `main` after that | A release if a commit since the last one is a `fix`, `feat` or breaking change, else nothing |
 
 The button "Run workflow" on GitHub shows only once `release.yml` on `main` has it too. Until then, use the command.
 
 ## Once, before the first beta
 
-npm lets a workflow publish a package only if it exists. So you publish an empty first version of the four system packages by hand, and then name the workflow that may publish them. Do it right before the beta: npm wants the first release through the workflow within two days. `webtty` itself is set up already.
+npm lets a workflow publish a package only if it exists. So you publish an empty first version of the four system packages by hand, and then name the workflow that may publish them. Do it right before the beta: npm wants the first release through the workflow within two days. That counts for each package: if the beta stops after two of the four and stays so for longer, the other two have to be set up again with step 4 before you go on. `webtty` itself is set up already.
 
 You need Node 22.14 or later, npm 11.15 or later (`npm --version`), Bun, and two-factor login on your npm account.
 
@@ -63,6 +64,24 @@ gh run watch <id>
 ```
 
 The jobs are `plan`, which says the version, `ci`, `publish the system packages`, `git tag and GitHub release` and `publish webtty`. Then try it: `npx webtty@next --version`.
+
+## 3.0.0
+
+The first release of a new major version reaches everybody who has an older one, so it needs a command of its own. A push to `main` never does it, whatever its commits are called.
+
+1. Keep the tree of version 2 in a branch, [as below](#version-2-after-300).
+2. Merge `next` into `main`. The run that this starts fails in `plan`, and says the command of step 3. Nothing is published. Don't wait long with step 3: until 3.0.0 is out, `2.x` cannot release a repair of version 2.
+3. When you want it out:
+
+   ```sh
+   gh workflow run release.yml --ref main -f major=3.0.0
+   ```
+
+   The version has to be the one that comes next, else the run stops. Follow it as you do a beta.
+
+From then on, a `fix` or `feat` that is merged to `main` is released by itself. 4.0.0 will need its command again. So does 3.0.1 if you have taken `latest` back to version 2.
+
+If something was merged into `main` by mistake, revert it there.
 
 ## When it stops halfway
 

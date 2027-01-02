@@ -9,7 +9,7 @@ export interface Step {
   uses?: string;
   run?: string;
   if?: string;
-  with?: Record<string, string>;
+  with?: Record<string, string | boolean>;
   env?: Record<string, string>;
 }
 
@@ -44,7 +44,7 @@ export interface Ran {
 /** What a run was started with. */
 export interface Start {
   branch: string;
-  inputs?: { tag?: string; skip?: string };
+  inputs?: { tag?: string; skip?: string; major?: string };
 }
 
 /** Where the jobs run, and what stands in for the tests of ci.yml and for its artifact. */
@@ -91,7 +91,7 @@ export class Run {
   private value(text: string, steps: Record<string, { outputs: Record<string, string> }>): unknown {
     const scope = {
       github: { ref_name: this.start.branch, token: 'a-token' },
-      inputs: { tag: '', skip: '', ...this.start.inputs },
+      inputs: { tag: '', skip: '', major: '', ...this.start.inputs },
       needs: this.jobs,
       steps,
       cancelled: () => false,
@@ -128,7 +128,9 @@ export class Run {
     for (const step of job.steps ?? []) {
       if (!this.holds(step.if)) continue;
       if (step.uses?.startsWith('actions/download-artifact'))
-        fs.cpSync(this.packages, path.join(clone, step.with?.path ?? ''), { recursive: true });
+        fs.cpSync(this.packages, path.join(clone, String(step.with?.path ?? '')), {
+          recursive: true,
+        });
       if (!step.run) continue;
       const env = Object.entries(step.env ?? {}).map(([key, text]) => [key, this.fill(text)]);
       const output = path.join(clone, '.git/output');
