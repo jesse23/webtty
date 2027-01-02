@@ -24,7 +24,7 @@ webtty is one native program of about 2 MB, with the page built in. npm or Bun o
 |---|---|
 | The server and the command line | Blood, with its libraries for HTTP and terminals, and two small files in C |
 | The terminal engine, which reads what programs print and keeps the screen, the scrollback and the cursor | Blood: its own library [`pkg/vt`](https://github.com/anomalyco/blood/tree/v0.0.30/pkg/vt). It runs in the page, as WebAssembly |
-| The rest of the page, which draws the text and takes keys and mouse | TypeScript, as a browser needs JavaScript for that. The renderer and the input layer are derived from [ghostty-web](https://github.com/coder/ghostty-web) |
+| The rest of the page, which draws the text and takes keys and mouse | TypeScript, as a browser needs JavaScript for that |
 
 Ghostty's engine, which version 2 had, is gone.
 
