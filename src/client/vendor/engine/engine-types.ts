@@ -1,10 +1,10 @@
 // Derived from coder/ghostty-web lib/types.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The engine's narrow interfaces (types): the terminal's creation config, the
-// `EngineTerminal` and `KeyEncoder` contracts the rest of the vendored layer uses, and the
+// `EngineTerminal` and `TerminalEngine` contracts the rest of the vendored layer uses, and the
 // values they take and return. Split parts import these instead of the engine's classes (ADR 061).
 
 import type { DirtyState, EngineCell, PlaceholderCell, RenderStateCursor } from './cell-types';
-import type { KeyEncoderOption, KeyEvent } from './key-types';
+import type { KeyEventFields } from './key-types';
 
 /**
  * Terminal configuration, applied when the terminal is created. Colours are
@@ -331,17 +331,14 @@ export interface EngineTerminal {
 }
 
 /**
- * A loaded engine, which makes terminals and key encoders:
+ * A loaded engine, which makes terminals and encodes keys:
  * `Blood` on Blood's pkg/vt. (webtty, ADR 079)
  */
 export interface TerminalEngine {
   createTerminal(cols?: number, rows?: number, config?: EngineTerminalConfig): EngineTerminal;
-  createKeyEncoder(): KeyEncoder;
-}
-
-/** Converts keyboard events into terminal escape sequences. */
-export interface KeyEncoder {
-  setOption(option: KeyEncoderOption, value: boolean | number): void;
-  encode(event: KeyEvent): Uint8Array;
-  dispose(): void;
+  /**
+   * What a key press sends, '' for nothing, or null for a key that is not encoded at all.
+   * `cursorKeys` is DEC mode 1 (DECCKM), which picks SS3 over CSI for the cursor keys.
+   */
+  encodeKey(event: KeyEventFields, cursorKeys: boolean): string | null;
 }

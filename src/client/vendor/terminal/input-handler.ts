@@ -3,15 +3,8 @@
 // container, the input element and the document, and hands each event to the key encoding,
 // the text-input echo guard or the mouse reporter in input/ (ADR 047, ADR 049, ADR 061);
 // dispose() removes every listener (ADR 065).
-import type { KeyEncoder } from '../engine/engine-types';
 import type { TerminalEngine } from '../engine/engine-types';
-import {
-  encodeKeyPress,
-  isPrintableKey,
-  keyForCode,
-  keyMods,
-  plainKeySequence,
-} from './input/key-encoding';
+import { isPrintableKey, plainKeySequence } from './input/key-encoding';
 import { type MouseTrackingConfig, MouseReporter } from './input/mouse-report';
 import { beforeInputText, EchoGuard, removeCompositionText } from './input/text-input';
 import { DisposableStore, type ListenerTarget, listen } from './lifecycle/disposable-store';
@@ -23,15 +16,14 @@ export {
   motionButton,
   mouseMods,
 } from './input/mouse-report';
-export { plainKeySequence } from './input/key-encoding';
 
 /** What the terminal sends input through; mouseReport is true for a mouse report (webtty, ADR 051). */
 export type InputSink = (data: string, mouseReport?: boolean) => void;
 
 /** What an InputHandler is built from. */
 export interface InputHandlerOptions {
-  /** Creates the key encoder (the Ghostty factory). */
-  engine: Pick<TerminalEngine, 'createKeyEncoder'>;
+  /** Encodes the keys. */
+  engine: Pick<TerminalEngine, 'encodeKey'>;
   /** The element the keyboard, composition and press listeners go on. */
   container: HTMLElement;
   /** Receives terminal data (escape sequences to send to the PTY). */
@@ -53,7 +45,7 @@ export interface InputHandlerOptions {
  * to terminal input data.
  */
 export class InputHandler {
-  private readonly encoder: KeyEncoder;
+  private readonly engine: Pick<TerminalEngine, 'encodeKey'>;
   private readonly container: HTMLElement;
   private readonly onData: InputSink;
   private readonly getMode?: (mode: number) => boolean;
@@ -64,7 +56,7 @@ export class InputHandler {
   private isComposing = false;
 
   constructor(options: InputHandlerOptions) {
-    this.encoder = options.engine.createKeyEncoder();
+    this.engine = options.engine;
     this.container = options.container;
     this.onData = options.onData;
     this.getMode = options.getMode;
@@ -136,14 +128,10 @@ export class InputHandler {
       return;
     }
 
-    const key = keyForCode(event.code);
-    if (key === null) return;
-    const mods = keyMods(event);
-
     // The few keys the encoder does not send as xterm does; every other key, navigation
     // and function keys included, is encoded below, which follows the cursor key mode
     // and the modifiers (webtty)
-    const plain = plainKeySequence(key, mods);
+    const plain = plainKeySequence(event);
     if (plain !== null) {
       event.preventDefault();
       this.sendKey(plain);
@@ -151,7 +139,9 @@ export class InputHandler {
     }
 
     try {
-      const data = encodeKeyPress(this.encoder, key, mods, event.key, this.getMode?.(1));
+      const data = this.engine.encodeKey(event, this.getMode?.(1) ?? false);
+      // A key the engine does not know stays the browser's
+      if (data === null) return;
       event.preventDefault();
       event.stopPropagation();
       if (data.length > 0) this.sendKey(data);
