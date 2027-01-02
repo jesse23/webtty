@@ -36,7 +36,7 @@ From the version to the packages:
 
 - A breaking change is `!` after the type, as in `feat!:`, or a line `BREAKING CHANGE: …` in the text of the commit.
 - A beta never changes `latest`; the release fails if it did.
-- No version is released that is older than npm's `latest`, or a beta of one that is out. After a release on `main`, `main` has to be merged into `next`.
+- No version is released that is older than npm's `latest`, or a beta of one that is out. After a release on `main`, `main` has to be merged into `next`, not squashed: a beta looks for the tag of that release among the commits before it.
 - A version with a higher major than npm's `latest` needs the input `major` with just that version: `-f major=3.0.0`, or `-f tag=v3.0.0` to finish it. Else `plan` stops, says so, and nothing is published.
 - Other branches release nothing.
 
@@ -56,9 +56,10 @@ Until the last job is done, `npx webtty` gives the version before.
 
 - **The same files.** Each job compares the packages with the checksum from `ci`. It comes from the last job there, `all systems`, so without every job there is none, and nothing is published.
 - **Again after a fault.** What is there is skipped if it is the same file; if one of the five is another file, nothing is published. npm's answer does not count, only what npm then has.
-- **`plan` finishes first what is open.** If the last tag of the branch has no `webtty` on npm, the run publishes that one, with the files of its GitHub release, and nothing else. If there are packages of a version without a tag, it stops and names the run to start again.
-- **Never back.** If npm's tag is on a newer version, as when an old run is started again, nothing is published.
-- **One release at a time,** and none is ended by a newer one.
+- **`plan` does not go past what is open.** If the last tag of the branch has no `webtty` on npm, a run on the commit of the tag publishes that one, with the files of its GitHub release, and nothing else. On a later commit, which may be its repair, it stops and names the two ways: `-f tag=` finishes the version, `-f skip=` gives it up. If there are packages of a version without a tag, it stops and names the run to start again.
+- **Never back.** If npm's tag is on a newer version, as when an old run is started again, nothing is published, and no git tag or GitHub release is made.
+- **npm has to know `webtty`.** That it is not there, or has no `latest`, is an error and not an answer: these checks need it.
+- **One release at a time,** in their order. None is ended or left out for a newer one.
 - **No dependency is installed** in the jobs that may publish or write. They share no machine with `ci`, and take from it only the packages and their checksum. Bun comes from its own release each time, never from the cache, also in `ci.yml`: a dependency could have changed it there. The actions of `release.yml` are named by commit.
 
 ## Rehearsal

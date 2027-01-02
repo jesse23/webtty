@@ -26,7 +26,7 @@ export interface Job {
 export interface Workflow {
   on: Record<string, { branches?: string[]; inputs?: Record<string, object> } | null>;
   permissions: Record<string, string>;
-  concurrency: { group: string; 'cancel-in-progress': boolean };
+  concurrency: { group: string; queue?: string; 'cancel-in-progress': boolean };
   jobs: Record<string, Job>;
 }
 
@@ -90,7 +90,7 @@ export class Run {
   /** The expressions of GitHub that the workflow uses are JavaScript too. */
   private value(text: string, steps: Record<string, { outputs: Record<string, string> }>): unknown {
     const scope = {
-      github: { ref_name: this.start.branch, token: 'a-token' },
+      github: { ref: `refs/heads/${this.start.branch}`, token: 'a-token' },
       inputs: { tag: '', skip: '', major: '', ...this.start.inputs },
       needs: this.jobs,
       steps,

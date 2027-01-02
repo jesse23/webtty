@@ -70,7 +70,7 @@ The jobs are `plan`, which says the version, `ci`, `publish the system packages`
 The first release of a new major version reaches everybody who has an older one, so it needs a command of its own. A push to `main` never does it, whatever its commits are called.
 
 1. Keep the tree of version 2 in a branch, [as below](#version-2-after-300).
-2. Merge `next` into `main`. The run that this starts fails in `plan`, and says the command of step 3. Nothing is published. Don't wait long with step 3: until 3.0.0 is out, `2.x` cannot release a repair of version 2.
+2. Merge `next` into `main`. If you do it with a pull request, GitHub deletes the branch `next` after it, as the repository is set to. Press "Restore branch" on the pull request. The run that this starts fails in `plan`, and says the command of step 3. Nothing is published. Don't wait long with step 3: until 3.0.0 is out, `2.x` cannot release a repair of version 2.
 3. When you want it out:
 
    ```sh
@@ -78,10 +78,24 @@ The first release of a new major version reaches everybody who has an older one,
    ```
 
    The version has to be the one that comes next, else the run stops. Follow it as you do a beta.
+4. Merge `main` into `next`, [as below](#after-each-release-on-main).
 
 From then on, a `fix` or `feat` that is merged to `main` is released by itself. 4.0.0 will need its command again. So does 3.0.1 if you have taken `latest` back to version 2.
 
 If something was merged into `main` by mistake, revert it there.
+
+## After each release on `main`
+
+Before the next beta, `next` needs the tag of that release, or the beta is refused as older. It has to be a real merge, and the repository allows only squashed ones for pull requests. So push it by hand:
+
+```sh
+git fetch origin
+git checkout next && git merge --ff-only origin/next
+git merge origin/main
+git push origin next
+```
+
+Nothing is released by this.
 
 ## When it stops halfway
 
@@ -93,7 +107,8 @@ gh run rerun <id> --failed
 
 What is published already is skipped. This works for 30 days after the run was started.
 
-- **The tag is set, and only `webtty` is missing.** A new start finishes it too, from the files of the GitHub release, before anything newer. `-f tag=v3.0.0-beta.1` names the version if it is not the last one.
+- **The tag is set, and only `webtty` is missing.** A new start with `-f tag=v3.0.0-beta.1` finishes it too, from the files of the GitHub release. Without `-f tag` it does so only if nothing was added to the branch since.
+- **"has its tag, but is not on npm, and this is a later commit".** You decide: finish that version with `-f tag=…`, or give it up with `-f skip=…`. The run says both commands. A push to `main` stops in the same way, so merging a repair never publishes the version it repairs.
 - **The GitHub release is refused.** Make it yourself, then start the failed jobs again:
 
   ```sh
@@ -101,7 +116,7 @@ What is published already is skipped. This works for 30 days after the run was s
   bun scripts/release/tag.ts 3.0.0-beta.1 <commit> packages
   ```
 
-- **It cannot be finished,** as its code is broken. Repair it, then give the version up. The next number is taken: `gh workflow run release.yml --ref next -f skip=3.0.0-beta.1`.
+- **It cannot be finished,** as its code is broken. Repair it, then give the version up. The next number is taken: `gh workflow run release.yml --ref next -f skip=3.0.0-beta.1`. If that one has to be given up too, name both: `-f skip=3.0.0-beta.1,3.0.0-beta.2`. A new major version needs `-f major=…` as well; the run says it.
 - **"is another file".** npm has a package of this version that the run did not make. Nothing was published. Find out where it came from, then give the version up.
 
 ## Taking a bad version back
@@ -113,6 +128,8 @@ npm dist-tag add webtty@3.0.0 latest       # the last good one; for a beta: next
 npm deprecate webtty@3.0.1 'Broken: use 3.0.0'
 gh release edit v3.0.0 --latest            # not for a beta
 ```
+
+Before you move a tag, look at where it is: `npm dist-tag ls webtty`. A release of version 2 may have come out in the meantime.
 
 From then on `npx webtty` gives 3.0.0, and whoever installs 3.0.1 by its number sees the text. The system packages can stay as they are. Leave the git tag too: the next release counts on from it.
 
@@ -127,5 +144,3 @@ When 3.0.0 is out, and there is something to repair in version 2, a pull request
 - `.github/workflows/ci.yml`: `2.x` under `pull_request`
 
 A `fix` then gives 2.3.3 as `webtty@release-2.x`; `webtty@2` finds it, and `latest` stays. In the settings of `webtty` on npmjs.com, the trusted publisher must also be allowed `npm dist-tag`, as the first run there sets this tag for 2.3.2.
-
-Merge `main` into `next` after 3.0.0, or the next beta is refused as older.

@@ -12,15 +12,16 @@ on:
         description: Finish this version, such as v3.0.0. It has its tag, but webtty is not on npm
         required: false
       skip:
-        description: Give up this version, such as 3.0.0-beta.1, and take the next number
+        description: Give up this version, such as 3.0.0-beta.1, and take the next number. Several with commas
         required: false
       major:
         description: Release this new major version, such as 3.0.0, to everybody. Only from main
         required: false
 
-# One at a time, and none is ended halfway.
+# One at a time, in their order, and none is ended halfway.
 concurrency:
   group: release
+  queue: max
   cancel-in-progress: false
 
 permissions: {}
@@ -50,7 +51,7 @@ jobs:
       - id: plan
         run: bun scripts/release/plan.ts "$BRANCH" --tag "$TAG" --skip "$SKIP" --major "$MAJOR"
         env:
-          BRANCH: ${{ github.ref_name }}
+          BRANCH: ${{ github.ref }}
           TAG: ${{ inputs.tag }}
           SKIP: ${{ inputs.skip }}
           MAJOR: ${{ inputs.major }}

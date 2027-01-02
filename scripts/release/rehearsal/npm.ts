@@ -16,6 +16,10 @@ export type Fault = 'refused' | 'answer lost';
 export interface Npm {
   url: string;
   faults: Map<string, Fault>;
+  /** Called with a package that it has just taken, to change what it says from then on. */
+  after?: (found: Packument) => void;
+  /** What it says to the next question for a package, such as a 404 that is not true. */
+  wrong: Map<string, Response>;
   /** The uploads that it took, in their order. */
   uploads: string[];
   packument(name: string): Promise<Packument>;
@@ -58,6 +62,7 @@ export function startNpm(upstream?: string): Npm {
     // The first version of a package is its latest, whatever tag it came with
     has['dist-tags'].latest ??= version;
     uploads.push(id);
+    npm.after?.(has);
     if (fault === 'answer lost') return Response.json({ error: 'a fault' }, { status: 400 });
     return Response.json({ ok: true }, { status: 201 });
   };
@@ -90,11 +95,18 @@ export function startNpm(upstream?: string): Npm {
       const tags = /^-\/package\/(.+)\/dist-tags$/.exec(at)?.[1];
       if (tags) return Response.json((await packument(tags))['dist-tags']);
       if (at.startsWith('-/')) return new Response('not here', { status: 404 });
+      const wrong = npm.wrong.get(at);
+      npm.wrong.delete(at);
+      if (wrong) return wrong;
       const found = await packument(at);
       if (Object.keys(found.versions).length) return Response.json(found);
       return Response.json({ error: 'not found' }, { status: 404 });
     },
   });
   const url = `http://127.0.0.1:${server.port}/`;
-  return { url, faults, uploads, packument, stop: () => void server.stop(true) };
+  const npm: Npm = {
+    ...{ url, faults, uploads, packument, wrong: new Map() },
+    stop: () => void server.stop(true),
+  };
+  return npm;
 }

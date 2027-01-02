@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Rehearsal, SYSTEM_PACKAGES, standIns } from './rehearsal/place';
+import type { Run } from './rehearsal/workflow';
 
 const BUILT = fs.existsSync(path.resolve(import.meta.dir, '../../dist/THIRD_PARTY_LICENSES'));
 const BETA = '3.0.0-beta.1';
@@ -94,10 +95,14 @@ describe.skipIf(!BUILT)('a release', () => {
     // Begun on purpose, and stopped before webtty: a push does not finish it either
     here.npm.faults.set('webtty', 'refused');
     await here.release('main', { major: '3.0.0' });
+    const again = await here.release('main');
+    expect([again.story, again.jobs.plan.log]).toEqual([
+      REFUSED,
+      expect.stringContaining(`${command} -f tag=v3.0.0\n`),
+    ]);
     await here.commit('main', 'fix: later');
     const push = await here.release('main');
     expect([push.story, (await here.tags()).latest]).toEqual([REFUSED, '2.3.2']);
-    expect(push.jobs.plan.log).toContain(`${command} -f tag=v3.0.0\n`);
     expect((await here.release('main', { tag: 'v3.0.0' })).story).toBe(FINISHED);
     // After that, a fix goes out by itself
     expect((await here.release('main')).story).toBe(DONE);
@@ -156,15 +161,133 @@ describe.skipIf(!BUILT)('a release', () => {
     const run = await here.release('next');
     expect(run.story).toBe(DONE.replace('webtty success', 'webtty failure'));
     expect(await here.tags()).toEqual({ latest: '2.3.2' });
-    await here.commit('next', 'fix: a fault');
     // Its build would be another one: nothing may be built
     here.build = standIns('other');
     expect((await here.release('next')).story).toBe(FINISHED);
     expect(here.npm.uploads).toEqual(all(BETA));
+    await here.commit('next', 'fix: a fault');
     expect((await here.release('next', { tag: `v${BETA}` })).story).toBe(FINISHED);
     expect(here.npm.uploads).toEqual(all(BETA));
     expect((await here.release('next')).story).toBe(DONE);
     expect((await here.tags()).next).toBe('3.0.0-beta.2');
+  });
+
+  release('a repair on main does not publish the broken version', async (here) => {
+    await here.sh('git checkout -q main');
+    await here.release('main', { major: '3.0.0' });
+    await here.commit('main', 'fix: this one is broken');
+    here.npm.faults.set('webtty', 'refused');
+    await here.release('main');
+    await here.commit('main', 'fix: the repair');
+    const push = await here.release('main');
+    expect([push.story, (await here.tags()).latest]).toEqual([REFUSED, '3.0.0']);
+    expect(push.jobs.plan.log).toContain('--ref main -f tag=v3.0.1\n');
+    expect(push.jobs.plan.log).toContain('--ref main -f skip=3.0.1\n');
+    expect((await here.release('main', { skip: '3.0.1' })).story).toBe(DONE);
+    expect((await here.tags()).latest).toBe('3.0.2');
+    expect((await here.npm.packument('webtty')).versions['3.0.1']).toBeUndefined();
+  });
+
+  release('what was given up stays so, and several can be', async (here) => {
+    here.npm.faults.set('webtty', 'refused');
+    await here.release('next');
+    await here.commit('next', 'fix: the repair');
+    here.npm.faults.set(SYSTEM_PACKAGES[1], 'refused');
+    await here.release('next', { skip: BETA });
+    const forgot = await here.release('next');
+    expect([forgot.story, await here.tags()]).toEqual([REFUSED, { latest: '2.3.2' }]);
+    const one = await here.release('next', { skip: BETA });
+    expect(one.jobs.plan.log).toContain(`-f skip=${BETA},3.0.0-beta.2`);
+    const both = await here.release('next', { skip: `${BETA},3.0.0-beta.2` });
+    expect([both.story, (await here.tags()).next]).toEqual([DONE, '3.0.0-beta.3']);
+  });
+
+  release('no run takes npm or GitHub back to an older version', async (here) => {
+    await here.release('main', { major: '3.0.0' });
+    await here.commit('main', 'fix: this one is broken');
+    here.npm.faults.set(SYSTEM_PACKAGES[0], 'refused');
+    const old = await here.release('main');
+    here.npm.faults.set(SYSTEM_PACKAGES[0], 'refused');
+    await here.release('main', { skip: '3.0.1' });
+    await here.release('main', { skip: '3.0.1,3.0.2' });
+    expect((await here.tags()).latest).toBe('3.0.3');
+    // As if the packages of 3.0.1 were out already, and only the tag were missing
+    old.jobs.systems.result = 'success';
+    await old.go();
+    expect([old.story, await here.tag('v3.0.1')]).toEqual([
+      'plan success, ci success, systems success, tag failure, webtty skipped',
+      '',
+    ]);
+    expect(old.jobs.tag.log).toContain("npm's latest is 3.0.3 already");
+
+    // 3.5.0 came out some other way, and main does not know its tag
+    (await here.npm.packument('webtty'))['dist-tags'].latest = '3.5.0';
+    await here.commit('main', 'fix: another');
+    const older = await here.release('main');
+    expect([older.story, older.jobs.plan.log]).toEqual([
+      REFUSED,
+      expect.stringContaining("npm's latest is 3.5.0 already"),
+    ]);
+  });
+
+  release('that npm does not know webtty is an error', async (here) => {
+    here.npm.faults.set('webtty', 'refused');
+    const run = await here.release('next');
+    for (const answer of [
+      new Response('{}', { status: 404 }),
+      Response.json({ 'dist-tags': { dev: '0.0.0-development' }, versions: {} }),
+    ]) {
+      here.npm.wrong.set('webtty', answer);
+      expect((await run.go()).story).toBe(DONE.replace('webtty success', 'webtty failure'));
+      expect(here.npm.uploads).toEqual(all(BETA).slice(0, 4));
+    }
+    here.npm.wrong.set('webtty', new Response('{}', { status: 404 }));
+    expect((await here.release('next')).story).toBe(REFUSED);
+  });
+
+  release('webtty is not published without all system packages', async (here) => {
+    here.npm.faults.set('webtty', 'refused');
+    const run = await here.release('next');
+    delete (await here.npm.packument(SYSTEM_PACKAGES[1])).versions[BETA];
+    here.npm.uploads.length = 0;
+    await run.go();
+    expect(run.jobs.webtty.log).toContain(`not on npm yet: ${SYSTEM_PACKAGES[1]}`);
+    expect(here.npm.uploads).toEqual([]);
+  });
+
+  release('a beta that became latest is an alarm, another version 2 is not', async (here) => {
+    here.npm.after = ({ name, 'dist-tags': tags }) => {
+      if (name === 'webtty') tags.latest = '2.3.3';
+    };
+    expect((await here.release('next')).story).toBe(DONE);
+    here.npm.after = ({ name, 'dist-tags': tags }) => {
+      if (name === 'webtty') tags.latest = tags.next;
+    };
+    await here.commit('next', 'fix: a fault');
+    const run = await here.release('next');
+    expect(run.story).toBe(DONE.replace('webtty success', 'webtty failure'));
+    expect(run.jobs.webtty.log).toContain('npm dist-tag add webtty@2.3.3 latest');
+  });
+
+  release('a tag on another commit, or a release with other files, stops it', async (here) => {
+    here.breakGitHub();
+    const run = await here.release('next');
+    const tag = `v${BETA}`;
+    await here.sh(`git push -q -f origin main:refs/tags/${tag}`);
+    await run.go();
+    expect([run.jobs.tag.result, run.jobs.tag.log]).toEqual([
+      'failure',
+      expect.stringContaining(`${tag} is on `),
+    ]);
+    await here.sh(`git push -q -f origin next:refs/tags/${tag}`);
+    const folder = path.join(here.root, 'releases', tag);
+    fs.writeFileSync(path.join(folder, 'SHA256SUMS'), 'other\n');
+    fs.writeFileSync(path.join(folder, 'release.json'), JSON.stringify({ isDraft: false }));
+    await run.go();
+    expect([run.story, run.jobs.tag.log]).toEqual([
+      'plan success, ci success, systems success, tag failure, webtty skipped',
+      expect.stringContaining('has other files'),
+    ]);
   });
 
   release('an upload whose answer got lost is no fault', async (here) => {
@@ -185,16 +308,35 @@ describe.skipIf(!BUILT)('a release', () => {
   });
 
   release('packages that are not those of the tests are not published', async (here) => {
+    const untested = async (run: Run, job: string) => {
+      const { checksum } = run.jobs.ci.outputs;
+      run.jobs.ci.outputs.checksum = '0'.repeat(64);
+      await run.go();
+      expect([run.jobs[job].result, run.jobs[job].log]).toEqual([
+        'failure',
+        expect.stringContaining('is not the one that was tested'),
+      ]);
+      run.jobs.ci.outputs.checksum = checksum;
+    };
     here.npm.faults.set(SYSTEM_PACKAGES[0], 'refused');
     const run = await here.release('next');
-    run.jobs.ci.outputs.checksum = '0'.repeat(64);
-    await run.go();
-    expect(run.jobs.systems.log).toContain('is not the one that was tested');
+    await untested(run, 'systems');
     expect(here.npm.uploads).toEqual([]);
+    here.breakGitHub();
+    await run.go();
+    await untested(run, 'tag');
+    here.npm.faults.set('webtty', 'refused');
+    await run.go();
+    await untested(run, 'webtty');
+    expect(here.npm.uploads).toEqual(all(BETA).slice(0, 4));
+    expect((await run.go()).story).toBe(DONE);
   });
 
   release('no other branch releases', async (here) => {
     await here.sh('git checkout -q -b 2.x main && git push -q origin 2.x');
     expect((await here.release('2.x')).story).toBe(REFUSED);
+    // Nor does a tag that is called as one
+    const plan = 'bun scripts/release/plan.ts refs/tags/next 2>&1 || true';
+    expect(await here.sh(plan)).toContain('no releases from');
   });
 });

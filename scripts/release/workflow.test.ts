@@ -11,8 +11,8 @@ test('only a push to main starts it by itself', () => {
   expect(on.push).toEqual({ branches: ['main'] });
 });
 
-test('releases come one after the other, and none is ended halfway', () => {
-  expect(concurrency).toEqual({ group: 'release', 'cancel-in-progress': false });
+test('releases come one after the other, and none is ended halfway or left out', () => {
+  expect(concurrency).toEqual({ group: 'release', queue: 'max', 'cancel-in-progress': false });
 });
 
 test('each job may do no more than it needs', () => {
@@ -49,6 +49,14 @@ test('no Bun comes from a cache, and the actions of a release cannot change', ()
     if (file !== 'release.yml') continue;
     for (const { uses } of steps) if (uses) expect(uses).toMatch(/@[0-9a-f]{40}$/);
   }
+});
+
+test('no check may fail and be passed over', () => {
+  const folder = path.resolve(import.meta.dir, '../../.github/workflows');
+  for (const file of fs.readdirSync(folder))
+    expect(fs.readFileSync(path.join(folder, file), 'utf8')).not.toMatch(
+      /continue-on-error|\|\|\s*(true|:|echo|exit 0)|set \+e/,
+    );
 });
 
 test('a release goes on only if every job of ci.yml ran', () => {

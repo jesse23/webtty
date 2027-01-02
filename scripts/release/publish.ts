@@ -11,8 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkSums } from '../npm-packages/checksums';
 import { MAIN_PACKAGE, packageOf, SYSTEMS } from '../npm-packages/packages';
-import { distTags, integrityOf, published } from './npm-state';
-import { compareVersions, parseVersion } from './version';
+import { checkNotBack, integrityOf, mainTags, published } from './npm-state';
+import { parseVersion } from './version';
 
 /** How long npm may take to show a package that it has accepted. */
 const PATIENCE = Number(process.env.WEBTTY_NPM_PATIENCE ?? 300_000);
@@ -65,11 +65,10 @@ async function publish(name: string): Promise<void> {
 }
 
 checkSums(folder, process.env.WEBTTY_CHECKSUM);
-const tagsBefore = await distTags(MAIN_PACKAGE);
-// An old run that is started again must not take people back
-const [mine, current] = [version, tagsBefore[npmTag] ?? ''].map(parseVersion);
-if (mine && current && compareVersions(mine, current) < 0)
-  throw new Error(`npm's ${npmTag} is ${tagsBefore[npmTag]} already, newer than ${version}`);
+const parsed = parseVersion(version);
+if (!parsed) throw new Error(`not a version of a release: ${version}`);
+// An old run may be started again
+await checkNotBack(parsed, npmTag);
 
 const systems = SYSTEMS.map(packageOf);
 // All of them first: with one wrong file, nothing may go out
@@ -79,12 +78,13 @@ if (what === 'systems') {
 } else {
   const missing = systems.filter((_, i) => !there[i]);
   if (missing.length) throw new Error(`not on npm yet: ${missing.join(', ')}`);
-  const before = tagsBefore.latest;
+  const before = (await mainTags()).latest;
   await publish(MAIN_PACKAGE);
-  const tags = await distTags(MAIN_PACKAGE);
+  const tags = await mainTags();
   console.log(`npm's tags of ${MAIN_PACKAGE}: ${JSON.stringify(tags)}`);
-  if (npmTag !== 'latest' && tags.latest !== before)
+  // Another version there is a release of version 2 in the meantime, and right
+  if (npmTag !== 'latest' && tags.latest === version)
     throw new Error(
-      `latest was ${before} and is ${tags.latest} now: npm dist-tag add ${MAIN_PACKAGE}@${before} latest`,
+      `latest was ${before} and is this beta now: npm dist-tag add ${MAIN_PACKAGE}@${before} latest`,
     );
 }
