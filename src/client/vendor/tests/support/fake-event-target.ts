@@ -5,7 +5,7 @@
 import { type ListenerRecord, RecordingTarget } from '../../../test-support/recording-target';
 import { fakeContext2d } from './fake-canvas';
 
-/** An element: attributes, style, children and focus, on a recording target. */
+/** An element: attributes, style, children, focus and a text field's text, on a recording target. */
 export class FakeElement extends RecordingTarget {
   readonly style: Record<string, string> = {};
   readonly dataset: Record<string, string> = {};
@@ -15,6 +15,10 @@ export class FakeElement extends RecordingTarget {
   height = 0;
   offsetLeft = 0;
   offsetTop = 0;
+  /** What a text field holds. */
+  value = '';
+  /** Where the selected part of `value` starts and ends. */
+  selected: readonly [start: number, end: number] = [0, 0];
   /** Set on a canvas only: a context that draws nothing. */
   getContext?: () => CanvasRenderingContext2D;
   private readonly attributes = new Map<string, string>();
@@ -67,6 +71,14 @@ export class FakeElement extends RecordingTarget {
     this.ownerDocument.activeElement = this;
   }
 
+  select(): void {
+    this.selected = [0, this.value.length];
+  }
+
+  setSelectionRange(start: number, end: number): void {
+    this.selected = [start, end];
+  }
+
   contains(node: unknown): boolean {
     return node === this || this.children.some((child) => child.contains(node));
   }
@@ -86,6 +98,8 @@ export class FakeDocument extends RecordingTarget {
   visibilityState: DocumentVisibilityState = 'visible';
   /** Every element created, in order. */
   readonly created: FakeElement[] = [];
+  /** What was copied with `execCommand`, in order. */
+  readonly copied: string[] = [];
   private readonly made = new Map<string, number>();
 
   constructor(
@@ -106,6 +120,14 @@ export class FakeDocument extends RecordingTarget {
     }
     this.created.push(element);
     return element;
+  }
+
+  /** Copies what is selected in the focused text field; it knows no other command. */
+  execCommand(command: string): boolean {
+    const field = this.activeElement;
+    if (command !== 'copy' || !field) return false;
+    this.copied.push(field.value.slice(...field.selected));
+    return true;
   }
 }
 

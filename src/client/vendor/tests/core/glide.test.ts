@@ -171,6 +171,17 @@ describe('Glide', () => {
     expect(Math.min(...moved.slice(0, 12))).toBeGreaterThan(0.55 * 167);
   });
 
+  test('a spring that starts from rest under a steady stream starts at its speed', () => {
+    const g = new Glide();
+    const pace = { duration: 125, omega: 28 };
+    g.retarget(0, pace, 0);
+    g.jump(0);
+    g.retarget(100, pace, 20);
+    g.step(20 + FRAME_MS, 1e-3);
+    // 100 in 20 ms, so 87 after a frame. From a standstill it would be at 77.
+    expect(g.value).toBeGreaterThan(80);
+  });
+
   test('a spring settles on its target', () => {
     const g = new Glide();
     g.retarget(10, { duration: 100, omega: 28 }, 0);
