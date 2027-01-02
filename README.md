@@ -18,7 +18,15 @@ This starts the server and opens the session `main` in your browser.
 - [Why webtty?](docs/awesome-web.md#terminal)
 - [From version 2 to 3](#from-version-2-to-3)
 
-webtty is one native program of about 2 MB: the server, the command line and the page. npm or Bun only installs it, and it needs neither of them to run. The server and the terminal emulation are made with [Blood](https://github.com/anomalyco/blood). The renderer and the input layer of the page are derived from [ghostty-web](https://github.com/coder/ghostty-web).
+webtty is one native program of about 2 MB, with the page built in. npm or Bun only installs it, and it needs neither of them to run. The server, the command line and the terminal engine are written in [Blood](https://github.com/anomalyco/blood):
+
+| Part | Written in |
+|---|---|
+| The server and the command line | Blood, with its libraries for HTTP and terminals, and two small files in C |
+| The terminal engine, which reads what programs print and keeps the screen, the scrollback and the cursor | Blood: its own library [`pkg/vt`](https://github.com/anomalyco/blood/tree/v0.0.30/pkg/vt). It runs in the page, as WebAssembly |
+| The rest of the page, which draws the text and takes keys and mouse | TypeScript, as a browser needs JavaScript for that. The renderer and the input layer are derived from [ghostty-web](https://github.com/coder/ghostty-web) |
+
+Ghostty's engine, which version 2 had, is gone.
 
 ## Systems
 
