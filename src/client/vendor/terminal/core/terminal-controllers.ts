@@ -33,7 +33,6 @@ import { WritePipeline } from './write-pipeline';
 /** What the controllers read of Terminal's public surface, each read made when needed. */
 export interface ControllersHost {
   readonly options: {
-    readonly disableStdin: boolean;
     readonly rightClickBehavior: RightClickBehavior;
     readonly mouseScrollSpeed: number;
   };
@@ -98,7 +97,7 @@ export class TerminalControllers {
     clock?: ControllersClock,
   ) {
     this.sync = new SyncHold(syncHoldHost(inner), clock?.now);
-    this.focus = new FocusTracker(focusHost(term, inner), clock);
+    this.focus = new FocusTracker(focusHost(inner), clock);
     this.finder = new FindController(findHost(term, inner), clock?.now);
     this.writes = new WritePipeline(writeHost(term, inner, this), clock);
     this.renderLoop = new RenderLoop(renderLoopHost(inner, this), clock, clock?.now);
@@ -119,7 +118,6 @@ export class TerminalControllers {
    * hover and clicks. (webtty, ADR 051, ADR 055)
    */
   input(data: string, mouseReport = false): void {
-    if (this.term.options.disableStdin) return;
     if (!mouseReport) {
       this.inner.parts()?.selection.clearSelection();
       // Ghostty's `scroll-to-bottom = keystroke`, which output no longer does while a
@@ -183,12 +181,11 @@ export class TerminalControllers {
 type Inner = ControllersInternalsHost;
 
 /** The focus tracker's view of the container, the textarea and the engine. */
-export function focusHost(term: ControllersHost, inner: Inner): FocusHost {
+export function focusHost(inner: Inner): FocusHost {
   return {
     element: () => inner.parts()?.element,
     textarea: () => inner.parts()?.textarea,
     engine: () => inner.parts()?.engine,
-    disableStdin: () => term.options.disableStdin,
     send: (data) => inner.emit.data.fire(data),
   };
 }
@@ -210,7 +207,6 @@ export function findHost(term: ControllersHost, inner: Inner): FindHost {
 export function writeHost(term: ControllersHost, inner: Inner, core: TerminalControllers): WriteHost {
   return {
     engine: () => inner.parts()?.engine,
-    disableStdin: () => term.options.disableStdin,
     send: (data) => inner.emit.data.fire(data),
     followFocusMode: () => core.focus.followMode(),
     bell: () => inner.emit.bell.fire(),

@@ -154,7 +154,7 @@ describe('Terminal wires its selection', () => {
     harness.term.write('hello world');
     doubleClick(harness, 4, 4);
     expect(harness.term.getSelection()).toBe('hello');
-    harness.term.options.fontSize = 22;
+    harness.term.setFontSize(22);
     expect(harness.term.getSelection()).toBe('');
   });
 
@@ -256,7 +256,7 @@ describe('Terminal draws its frames', () => {
   test('at once after a font change, before the browser shows the blank canvas', async () => {
     const harness = await open();
     const drawn = frames(harness);
-    harness.term.options.fontSize = 22;
+    harness.term.setFontSize(22);
     expect(drawn.map(([, all]) => all)).toEqual([true]);
   });
 

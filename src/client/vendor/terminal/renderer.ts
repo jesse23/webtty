@@ -314,12 +314,6 @@ export class CanvasRenderer {
     this.remeasureFont();
   }
 
-  /** Sets the font family; the next frame repaints every row. */
-  public setFontFamily(family: string): void {
-    this.settings.fontFamily = family;
-    this.remeasureFont();
-  }
-
   /** The cell size and baseline, a copy. */
   public getMetrics(): FontMetrics {
     return { ...this.settings.metrics };

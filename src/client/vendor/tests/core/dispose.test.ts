@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { RecordingTarget } from '../../../test-support/recording-target';
 import { Terminal } from '../../terminal/terminal';
+import { terminalOptions } from '../support/plain-options';
 import { fire } from '../support/selection-fixture';
 import {
   openTerminal,
@@ -95,7 +96,7 @@ describe('Terminal.dispose()', () => {
       if (type === 'keydown') throw new Error('no keys');
       add(type, ...rest);
     };
-    const term = new Terminal({ engine, cols: 20, rows: 5, cursorBlink: true });
+    const term = new Terminal(terminalOptions({ engine, cols: 20, rows: 5 }));
     expect(() => term.open(container as unknown as HTMLElement)).toThrow('no keys');
     const targets = targetsOf(container, globals);
     expect(targets.some((target) => target.added.length > 0)).toBe(true);

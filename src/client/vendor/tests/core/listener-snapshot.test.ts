@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ListenerRecord, RecordingTarget } from '../../../test-support/recording-target';
 import { Terminal } from '../../terminal/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from '../support/fake-event-target';
+import { terminalOptions } from '../support/plain-options';
 import { loadEngine } from '../support/wasm';
 
 // The baseline the vendor split (ADR 061) is held to: every listener Terminal.open() adds,
@@ -104,15 +105,7 @@ describe('Terminal listener snapshot', () => {
 
   /** Opens a terminal as webtty does: copy on select, a blinking cursor, OSC 52 and OSC 9 reports on. */
   async function openTerminal(): Promise<Terminal> {
-    const term = new Terminal({
-      engine: await loadEngine(),
-      cols: 80,
-      rows: 24,
-      cursorBlink: true,
-      copyOnSelect: true,
-      clipboardWrite: true,
-      desktopNotifications: true,
-    });
+    const term = new Terminal(terminalOptions({ engine: await loadEngine(), cursorBlink: true }));
     term.open(container as unknown as HTMLElement);
     return term;
   }

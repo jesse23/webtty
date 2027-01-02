@@ -83,7 +83,7 @@ describe('startClient', () => {
     );
   });
 
-  test('auto changes the theme, then the scheme, on the terminal it has (ADR 078)', async () => {
+  test('auto changes the theme and its scheme on the terminal it has (ADR 078)', async () => {
     const light = { background: '#fafafa', purple: '#700070', padding: '#eeeeee' };
     await start({ config: { theme: { background: '#101010' }, lightTheme: light } });
     expect(fake.terminalOptions[0]).toMatchObject({
@@ -91,17 +91,14 @@ describe('startClient', () => {
       colorScheme: 'dark',
     });
     fake.term.attachRenderer();
-    const set: unknown[] = [];
-    fake.term.options = new Proxy(fake.term.options, {
-      set: (_target, key, value) => set.push([key, value]) > 0,
-    });
     const query = fake.win.queries.find((q) => q.media === DARK_QUERY);
     if (query) query.matches = false;
     query?.dispatch({ type: 'change' });
-    expect(set).toEqual([
-      ['theme', { background: '#fafafa', magenta: '#700070' }],
-      ['colorScheme', 'light'],
-    ]);
+    expect(fake.term.calls).toContain('setTheme');
+    expect(fake.term.options).toEqual({
+      theme: { background: '#fafafa', magenta: '#700070' },
+      colorScheme: 'light',
+    });
     expect(fake.sockets.sockets).toHaveLength(1);
     expect(fake.terminalOptions).toHaveLength(1);
     client?.dispose();

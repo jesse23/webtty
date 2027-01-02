@@ -15,18 +15,11 @@ import {
   unlabelContainer,
 } from './core/dom-setup';
 import { disposeParts, type OpenedParts, type PartsMade } from './core/opened-parts';
-import { applyOptionChange, type OptionChangeHost } from './core/option-changes';
-import {
-  createOptionsProxy,
-  rendererOptions,
-  type TerminalOptionValues,
-  toEngineConfig,
-  withDefaults,
-} from './core/options-proxy';
+import { rendererOptions, toEngineConfig, unfilledBackground } from './core/option-mapping';
 import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
-import type { DesktopNotification, TerminalEngine, EngineTerminal, SearchState } from '../engine/engine-types';
+import type { DesktopNotification, EngineTerminal, SearchState } from '../engine/engine-types';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
 import type {
@@ -34,6 +27,7 @@ import type {
   ITerminalAddon,
   ITerminalCore,
   ITerminalOptions,
+  ITheme,
 } from './interfaces';
 import { DisposableStore } from './lifecycle/disposable-store';
 import { LinkDetector } from './link-detector';
@@ -41,7 +35,6 @@ import { CanvasRenderer } from './renderer';
 import { SelectionManager } from './selection-manager';
 
 // The facade's former contents, re-exported so deep imports keep working (ADR 061)
-export { TERMINAL_DEFAULTS, toEngineConfig } from './core/options-proxy';
 export {
   cursorCellOffset,
   deviceCellPixels,
@@ -57,10 +50,9 @@ type TerminalParts = OpenedParts<CanvasRenderer, InputHandler, SelectionManager,
 export class Terminal implements ITerminalCore {
   public cols: number;
   public rows: number;
-  /** The options; a change after open() is applied (xterm.js compatibility). */
-  public readonly options: TerminalOptionValues;
+  /** The options as they are now: `setTheme` and `setFontSize` replace them. */
+  public options: Readonly<ITerminalOptions>;
 
-  private engine?: TerminalEngine;
   private parts?: TerminalParts;
   private isOpen = false;
   private isDisposed = false;
@@ -111,24 +103,10 @@ export class Terminal implements ITerminalCore {
     cellPixelSize: () => this.cellPixelSize(),
   });
 
-  // What an option set after open() reaches
-  private readonly optionChangeHost: OptionChangeHost = {
-    options: () => this.options,
-    engine: () => this.wasmTerm,
-    renderer: () => this.renderer,
-    drainReplies: () => this.core.writes.drainReplies(),
-    fontChanged: () => this.handleFontChange(),
-    resize: (cols, rows) => this.resize(cols, rows),
-  };
-
   constructor(options: ITerminalOptions) {
-    this.engine = options.engine;
-    // Options set after open() are applied (xterm.js compatibility)
-    this.options = createOptionsProxy(withDefaults(options), (key, value, oldValue) => {
-      if (this.isOpen) applyOptionChange(key, value, oldValue, this.optionChangeHost);
-    });
-    this.cols = this.options.cols;
-    this.rows = this.options.rows;
+    this.options = options;
+    this.cols = options.cols;
+    this.rows = options.rows;
   }
 
   /** The container open() was given; undefined before it and after dispose(). */
@@ -169,12 +147,30 @@ export class Terminal implements ITerminalCore {
   }
 
   /**
-   * After a font change: the selection's pixels are stale, so it is cleared; the canvas
-   * takes the new cell size and every row is drawn again.
+   * Changes the theme and the scheme it is for; the next frame paints it. A program told of
+   * a new scheme may ask for the colours at once, so the engine gets the theme before the
+   * scheme. (webtty, ADR 078)
    */
-  private handleFontChange(): void {
+  setTheme(theme: ITheme, colorScheme: ITerminalOptions['colorScheme']): void {
+    this.options = { ...this.options, theme, colorScheme };
     const parts = this.parts;
     if (!parts) return;
+    parts.renderer.appColors.setTheme(theme, unfilledBackground(this.options));
+    parts.engine.setColors(toEngineConfig(this.options));
+    parts.engine.setColorScheme(colorScheme);
+    this.core.writes.drainReplies();
+  }
+
+  /**
+   * Changes the font size. The selection's pixels are stale, so it is cleared; the canvas
+   * takes the new cell size and every row is drawn again at once.
+   */
+  setFontSize(fontSize: number): void {
+    if (fontSize === this.options.fontSize) return;
+    this.options = { ...this.options, fontSize };
+    const parts = this.parts;
+    if (!parts) return;
+    parts.renderer.setFontSize(fontSize);
     parts.selection.clearSelection();
     parts.renderer.resize(this.cols, this.rows);
     sizeCanvasElement(parts.canvas, parts.renderer.getMetrics(), this.cols, this.rows);
@@ -219,7 +215,7 @@ export class Terminal implements ITerminalCore {
     // Focus is followed, and kept on the textarea, by the focus tracker (webtty, ADR 053)
     this.core.focus.attach(parent);
     labelContainer(parent);
-    const engine = this.engine!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
+    const engine = this.options.engine.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
     made.engine = engine;
     const canvas = createTerminalCanvas(document);
     made.canvas = canvas;
@@ -237,7 +233,7 @@ export class Terminal implements ITerminalCore {
     const px = cellDevicePixels(renderer.getMetrics());
     engine.setCellPixelSize(px.width, px.height);
     const input = new InputHandler({
-      engine: this.engine!,
+      engine: this.options.engine,
       container: parent,
       onData: (data, mouseReport) => this.core.input(data, mouseReport),
       // Application cursor mode and the like, read from the engine as each key arrives
@@ -268,7 +264,6 @@ export class Terminal implements ITerminalCore {
    */
   paste(text: string): void {
     const parts = this.openParts();
-    if (this.options.disableStdin) return;
     // Ghostty always scrolls to the bottom on a paste (webtty, ADR 055)
     this.scrollToBottom();
     parts.engine.paste(text);
@@ -336,7 +331,6 @@ export class Terminal implements ITerminalCore {
   /** Writes output to the terminal; `callback` runs on the next frame, after its render. */
   write(data: string | Uint8Array, callback?: () => void): void {
     this.openParts();
-    if (this.options.convertEol && typeof data === 'string') data = data.replace(/\n/g, '\r\n');
     this.core.writes.write(data, callback);
   }
 
@@ -396,7 +390,7 @@ export class Terminal implements ITerminalCore {
   reset(): void {
     const parts = this.openParts();
     parts.engine.free();
-    parts.engine = this.engine!.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
+    parts.engine = this.options.engine.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
     parts.selection.engineReplaced(parts.engine);
     this.syncCellPixelSize();
     parts.renderer.clear();
@@ -536,7 +530,6 @@ export class Terminal implements ITerminalCore {
     if (parts?.element) unlabelContainer(parts.element);
     if (parts) disposeParts(parts);
     this.parts = undefined;
-    this.engine = undefined;
   }
 
   /** The parts of an open terminal; throws before open() and after dispose(). */

@@ -21,7 +21,7 @@ import type { ViewportLinkRange } from './terminal-geometry';
 export interface SelectionHost {
   readonly cols: number;
   readonly rows: number;
-  readonly options: { readonly copyOnSelect?: boolean };
+  readonly options: { readonly copyOnSelect: boolean };
   /** Lines scrolled into history; fractional while smooth scrolling. */
   getViewportY(): number;
   scrollLines(amount: number): void;
@@ -88,7 +88,6 @@ export interface FocusHost {
   element(): HTMLElement | undefined;
   textarea(): HTMLTextAreaElement | undefined;
   engine(): Pick<EngineTerminal, 'getMode' | 'encodeFocus'> | undefined;
-  disableStdin(): boolean;
   /** Sends bytes to the app, as onData. */
   send(data: string): void;
 }
@@ -139,7 +138,6 @@ export type WriteEngine = Pick<
  */
 export interface WriteHost {
   engine(): WriteEngine | undefined;
-  disableStdin(): boolean;
   /** Sends bytes to the app, as onData: replies, and FF after a clear at a prompt. */
   send(data: string): void;
   /** Reports the focus if the write turned mode 1004 on (FocusTracker.followMode). */

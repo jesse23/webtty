@@ -162,7 +162,7 @@ export class FocusTracker implements Disposable {
   /** Sends `CSI I` or `CSI O` for the current focus, encoded by the engine. */
   private report(): void {
     const engine = this.host.engine();
-    if (this.host.disableStdin() || !engine) return;
+    if (!engine) return;
     const report = new TextDecoder().decode(engine.encodeFocus(this.focused));
     if (report) this.host.send(report);
   }

@@ -21,12 +21,11 @@ import { TerminalEmitters } from '../../terminal/core/terminal-emitters';
 // detach() takes away, and the input route. Each controller has its own tests; the
 // wiring is exercised whole by vendor/tests/core/terminal.test.ts.
 
-function controllers(options: { disableStdin?: boolean } = {}) {
+function controllers() {
   const log: string[] = [];
   const clock = new ManualClock();
   const term: ControllersHost = {
     options: {
-      disableStdin: options.disableStdin ?? false,
       rightClickBehavior: 'contextMenu',
       mouseScrollSpeed: 1,
     },
@@ -116,12 +115,6 @@ describe('TerminalControllers input', () => {
     core.input('\x1b[M !!', true);
     expect(log).toEqual(['data "\\u001b[M !!"']);
   });
-
-  test('nothing goes out with stdin disabled', () => {
-    const { core, log } = controllers({ disableStdin: true });
-    core.input('a');
-    expect(log).toEqual([]);
-  });
 });
 
 describe('TerminalControllers wiring', () => {
@@ -173,7 +166,7 @@ function world() {
     selection: { id: 'selection' },
   };
   const term: ControllersHost = {
-    options: { disableStdin: true, rightClickBehavior: 'paste', mouseScrollSpeed: 3 },
+    options: { rightClickBehavior: 'paste', mouseScrollSpeed: 3 },
     cols: 20,
     rows: 5,
     viewportY: 2,
@@ -220,15 +213,14 @@ function world() {
 // Each host member is one forwarding call to the terminal, its parts, its emitters or
 // another controller; these pin where each one goes.
 describe('TerminalControllers hosts', () => {
-  test('focus: the parts, the stdin option and onData', () => {
-    const { log, parts, term, inner } = world();
-    const host = focusHost(term, inner);
-    expect<unknown[]>([
-      host.element(),
-      host.textarea(),
-      host.engine(),
-      host.disableStdin(),
-    ]).toEqual([parts.element, parts.textarea, parts.engine, true]);
+  test('focus: the parts and onData', () => {
+    const { log, parts, inner } = world();
+    const host = focusHost(inner);
+    expect<unknown[]>([host.element(), host.textarea(), host.engine()]).toEqual([
+      parts.element,
+      parts.textarea,
+      parts.engine,
+    ]);
     host.send('x');
     expect(log).toEqual(['data x']);
   });
@@ -251,9 +243,8 @@ describe('TerminalControllers hosts', () => {
   test('write: the engine, the emitters, the link cache, the view and the controllers', () => {
     const { log, parts, term, inner, core, sync } = world();
     const host = writeHost(term, inner, core);
-    expect<unknown[]>([host.engine(), host.disableStdin(), host.findAnchored()]).toEqual([
+    expect<unknown[]>([host.engine(), host.findAnchored()]).toEqual([
       parts.engine,
-      true,
       core.finder.anchored,
     ]);
     host.send('r');

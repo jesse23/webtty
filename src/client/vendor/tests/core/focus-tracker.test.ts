@@ -39,7 +39,6 @@ function hostOf(container: HTMLElement | undefined) {
     element: () => container,
     textarea: () => undefined,
     engine: () => undefined,
-    disableStdin: () => false,
     send: () => {},
   };
 }
@@ -47,7 +46,7 @@ function hostOf(container: HTMLElement | undefined) {
 /** A host with nothing open. */
 const noHost = () => hostOf(undefined);
 
-async function tracked(options: { disableStdin?: boolean } = {}) {
+async function tracked() {
   dom = createDomWindow();
   const { document, window } = dom;
   const container = document.createElement('div');
@@ -68,7 +67,6 @@ async function tracked(options: { disableStdin?: boolean } = {}) {
     element: () => element,
     textarea: () => textarea,
     engine: () => engine,
-    disableStdin: () => options.disableStdin ?? false,
     send: (data) => sent.push(data),
   });
   tracker.attach(container, env);
@@ -292,15 +290,6 @@ describe('FocusTracker mode 1004 reports', () => {
     tracker.reset();
     write('\x1b[?1004h');
     expect(sent).toEqual(['\x1b[I', '\x1b[I']);
-    engine.free();
-  });
-
-  test('sends nothing with stdin disabled', async () => {
-    const { sent, write, focusIn, focusOut, engine } = await tracked({ disableStdin: true });
-    write('\x1b[?1004h');
-    focusIn();
-    focusOut();
-    expect(sent).toEqual([]);
     engine.free();
   });
 });

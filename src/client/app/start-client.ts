@@ -141,14 +141,8 @@ async function bootstrap(env: ClientEnv, store: DisposableStore): Promise<Bootst
   // The config's theme, or its light or dark one as the scheme says (ADR 078)
   const theme = store.add(new ClientTheme(config, env.window));
   const term = store.add(env.createTerminal(toTerminalOptions(config, theme, engine)));
-  // The first to hear of a change: the terminal's next frame paints it, padding included.
-  // The scheme comes last, as a program told of it may ask for the colours
-  store.add(
-    theme.onChange(() => {
-      term.options.theme = theme.terminal;
-      term.options.colorScheme = theme.scheme;
-    }),
-  );
+  // The first to hear of a change: the terminal's next frame paints it, padding included
+  store.add(theme.onChange(() => term.setTheme(theme.terminal, theme.scheme)));
   const container = doc.getElementById('terminal') as HTMLElement;
   applyPaddingColor(container, theme.config);
   await term.open(container);

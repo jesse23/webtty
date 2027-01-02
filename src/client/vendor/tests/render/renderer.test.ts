@@ -90,7 +90,6 @@ describe('CanvasRenderer', () => {
 
   test.each([
     ['setFontSize', (r: CanvasRenderer) => r.setFontSize(20), '20px monospace'],
-    ['setFontFamily', (r: CanvasRenderer) => r.setFontFamily('serif'), '15px serif'],
     ['remeasureFont', (r: CanvasRenderer) => r.remeasureFont(), '15px monospace'],
   ])('%s marks every row stale for the next frame', async (_name, change, font) => {
     const term = await writtenTerminal();

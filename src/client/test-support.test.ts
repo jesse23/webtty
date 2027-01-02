@@ -16,6 +16,7 @@ import {
   recordListeners,
 } from './test-support/recording-target';
 import { AT_ONCE } from './vendor/terminal';
+import { terminalOptions } from './vendor/tests/support/plain-options';
 
 describe('ManualClock', () => {
   test('runs timeouts in due order when time advances, with now() at each due time', () => {
@@ -379,11 +380,12 @@ describe('fakeClientEnv', () => {
     const { env } = fake;
     expect(await (await env.fetch('/api/config')).json()).toMatchObject({ fontSize: 20 });
     const engine = await env.loadEngine('/engine.wasm');
-    expect(env.createTerminal({ engine }) as object).toBe(fake.term);
+    const options = terminalOptions({ engine });
+    expect(env.createTerminal(options) as object).toBe(fake.term);
     expect([fake.fetched, fake.engines, fake.terminalOptions]).toEqual([
       ['/api/config'],
       ['/engine.wasm'],
-      [{ engine }],
+      [options],
     ]);
     expect(env.navigator.platform).toBe('MacIntel');
     expect(env.document.getElementById('terminal')).toBe(fake.container);

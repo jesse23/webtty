@@ -24,7 +24,6 @@ interface Options {
   viewportY?: number;
   anchored?: boolean;
   alternate?: boolean;
-  disableStdin?: boolean;
   /** The engine write throws, as on a wasm trap. */
   throws?: boolean;
   /** Where SyncHold.paintPoint says to paint; -1 by default. */
@@ -80,7 +79,6 @@ function recordingHost(
 ): WriteHost {
   return {
     engine,
-    disableStdin: () => options.disableStdin ?? false,
     send: (data) => calls.push(`send ${JSON.stringify(data)}`),
     followFocusMode: () => calls.push('followFocusMode'),
     bell: () => calls.push('bell'),

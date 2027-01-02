@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { ITerminalAddon } from '../../terminal/interfaces';
 import { Terminal } from '../../terminal/terminal';
 import { screenCells } from '../support/engine-rows';
+import { terminalOptions } from '../support/plain-options';
 import {
   engineOf,
   openTerminal,
@@ -46,49 +47,45 @@ function keydown(key: string) {
 }
 
 describe('Terminal options', () => {
-  test('fills every option it is not given with its default', () => {
-    const term = new Terminal({ engine: {} as never, fontSize: 20 });
-    expect([term.options.fontSize, term.options.fontFamily, term.cols, term.rows]).toEqual([
-      20,
-      'monospace',
-      80,
-      24,
-    ]);
-    expect(term.options.rightClickBehavior).toBe('contextMenu');
-  });
-
-  test('a change before open() is kept and applied by nothing', () => {
-    const term = new Terminal({ engine: {} as never });
-    term.options.cursorStyle = 'bar';
-    term.options.cols = 100;
-    expect([term.options.cursorStyle, term.cols]).toEqual(['bar', 80]);
-  });
-
-  test('a cursor option change after open() sets the engine default', async () => {
-    // The configured shape is the engine's default, which DECSCUSR 0 and RIS restore (ADR 049)
-    const { term } = await open();
-    const defaults: unknown[] = [];
-    engineOf(term).setDefaultCursor = (style, blink) => void defaults.push([style, blink]);
-    term.options.cursorStyle = 'underline';
-    term.options.cursorBlink = true;
-    term.options.cursorBlink = true;
-    expect(defaults).toEqual([
-      ['underline', false],
-      ['underline', true],
-    ]);
-  });
-
-  test('a size change after open() resizes, a font change re-sizes the canvas element', async () => {
+  test('setFontSize sizes the canvas element to the new cells; the same size does nothing', async () => {
     const { term, canvas } = await open();
-    const width = rendererOf(term).getMetrics().width;
-    term.options.cols = 30;
-    expect([term.cols, canvas.style.width]).toEqual([30, `${width * 30}px`]);
     canvas.style.width = '';
-    term.options.fontFamily = 'serif';
-    expect(canvas.style.width).toBe(`${width * 30}px`);
+    term.setFontSize(20);
+    expect(term.options.fontSize).toBe(20);
+    expect(canvas.style.width).toBe(`${rendererOf(term).getMetrics().width * 20}px`);
     canvas.style.width = '';
-    term.options.fontSize = 20;
-    expect(canvas.style.width).toBe(`${rendererOf(term).getMetrics().width * 30}px`);
+    term.setFontSize(20);
+    expect(canvas.style.width).toBe('');
+  });
+
+  test('setTheme tells the engine the colours before the scheme, and sends its report (ADR 078)', async () => {
+    const { term, sent } = await open({ colorScheme: 'dark' });
+    // Mode 2031: the program hears of a change of the scheme
+    term.write('\x1b[?2031h');
+    sent.length = 0;
+    const log: string[] = [];
+    const engine = engineOf(term);
+    const { appColors } = rendererOf(term);
+    const setColors = engine.setColors.bind(engine);
+    const setColorScheme = engine.setColorScheme.bind(engine);
+    const setTheme = appColors.setTheme.bind(appColors);
+    engine.setColors = (config) => {
+      log.push(`colors ${config.bgColor} ${config.palette?.[1]}`);
+      setColors(config);
+    };
+    engine.setColorScheme = (scheme) => {
+      log.push(`scheme ${scheme}`);
+      setColorScheme(scheme);
+    };
+    appColors.setTheme = (theme, unfilled) => {
+      log.push(`theme ${theme.background} ${unfilled}`);
+      setTheme(theme, unfilled);
+    };
+    const theme = { background: '#fafafa', red: '#010203' };
+    term.setTheme(theme, 'light');
+    expect(log).toEqual(['theme #fafafa 16448250', 'colors 16448250 66051', 'scheme light']);
+    expect(sent).toEqual(['\x1b[?997;2n']);
+    expect([term.options.theme, term.options.colorScheme]).toEqual([theme, 'light']);
   });
 });
 
@@ -119,7 +116,7 @@ describe('Terminal lifecycle', () => {
     term.dispose();
     expect(() => term.open(parent)).toThrow('disposed');
     expect(() => term.write('x')).toThrow('disposed');
-    const closed = new Terminal({ engine: {} as never });
+    const closed = new Terminal(terminalOptions());
     expect(() => closed.write('x')).toThrow('must be opened');
     expect(() => closed.getMode(1)).toThrow('must be opened');
     expect(() => closed.scrollLines(1)).toThrow('Terminal not open');
@@ -129,13 +126,12 @@ describe('Terminal lifecycle', () => {
     const globals = stubGlobals();
     try {
       const container = globals.element();
-      const term = new Terminal({
-        engine: {
-          createTerminal: () => {
-            throw new Error('no engine');
-          },
-        } as never,
-      });
+      const engine = {
+        createTerminal: () => {
+          throw new Error('no engine');
+        },
+      } as never;
+      const term = new Terminal(terminalOptions({ engine }));
       expect(() => term.open(container as unknown as HTMLElement)).toThrow(
         'Failed to open terminal: Error: no engine',
       );
@@ -182,7 +178,7 @@ describe('Terminal lifecycle', () => {
   });
 
   test('before open() the read-only API answers empty', () => {
-    const term = new Terminal({ engine: {} as never });
+    const term = new Terminal(terminalOptions());
     expect(term.getScrollbackLength()).toBe(0);
     expect(term.getCursorCellOffset()).toBeUndefined();
     expect(term.getSelection()).toBe('');
@@ -194,10 +190,10 @@ describe('Terminal lifecycle', () => {
 });
 
 describe('Terminal write, resize and reset', () => {
-  test('write() converts LF to CRLF with convertEol and runs its callback after a frame', async () => {
-    const { term, clock } = await open({ convertEol: true });
+  test('write() runs its callback after a frame', async () => {
+    const { term, clock } = await open();
     let called = 0;
-    term.write('a\nb', () => called++);
+    term.write('a\r\nb', () => called++);
     expect(screenText(term).slice(0, 2)).toEqual(['a', 'b']);
     expect(called).toBe(0);
     clock.frame();
@@ -310,13 +306,6 @@ describe('Terminal paste', () => {
     term.paste('three');
     expect(sent).toEqual(['one\rtwo ', '\x1b[200~three\x1b[201~']);
   });
-
-  test('sends nothing with stdin disabled', async () => {
-    const { term, sent } = await open({ disableStdin: true });
-    term.paste('hello');
-    expect(sent).toEqual([]);
-    expect(engineOf(term).hasResponse()).toBe(false);
-  });
 });
 
 describe('Terminal clearScreen', () => {
@@ -358,13 +347,6 @@ describe('Terminal clearScreen', () => {
     expect(screenText(term)).toEqual(['', '', '', '', '']);
     expect(scrollbackLines(term)).toEqual([]);
     expect(sent).toEqual(['\x0c']);
-  });
-
-  test('sends no FF with stdin disabled', async () => {
-    const { term, sent } = await open({ disableStdin: true });
-    term.write('\x1b]133;A\x07$ \x1b]133;B\x07');
-    expect(term.clearScreen()).toBe(true);
-    expect(sent).toEqual([]);
   });
 
   test('does nothing on the alternate screen, where the key goes to the app', async () => {

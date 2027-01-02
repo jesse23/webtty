@@ -199,7 +199,7 @@ export class WritePipeline {
     if (engine.cursorAtPrompt()) {
       // ED 2 at a prompt moves the screen into the scrollback, so ED 3 comes after it
       engine.write('\x1b[2J\x1b[3J');
-      if (!this.host.disableStdin()) this.host.send('\x0c');
+      this.host.send('\x0c');
     } else {
       const y = engine.getCursor().y;
       engine.write(`${y > 0 ? `\x1b[${y}S\x1b[${y}A` : ''}\x1b[3J`);

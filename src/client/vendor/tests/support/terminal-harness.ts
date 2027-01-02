@@ -11,6 +11,7 @@ import type { ITerminalOptions } from '../../terminal/interfaces';
 import type { CanvasRenderer } from '../../terminal/renderer';
 import { Terminal } from '../../terminal/terminal';
 import { FakeDocument, FakeElement, FakeWindow } from './fake-event-target';
+import { terminalOptions } from './plain-options';
 import { rowText, scrollbackText } from './terminal-text';
 import { loadEngine } from './wasm';
 
@@ -80,12 +81,12 @@ export function stubGlobals(): StubbedGlobals {
 
 /** Opens a terminal on fakes with `options` over a fresh engine; 20 × 5 cells by default. */
 export async function openTerminal(
-  options: Omit<ITerminalOptions, 'engine'> = {},
+  options: Omit<Partial<ITerminalOptions>, 'engine'> = {},
 ): Promise<TerminalHarness> {
   const loaded = await loadEngine();
   const globals = stubGlobals();
   const container = globals.element();
-  const term = new Terminal({ engine: loaded, cols: 20, rows: 5, ...options });
+  const term = new Terminal(terminalOptions({ engine: loaded, cols: 20, rows: 5, ...options }));
   const sent: string[] = [];
   term.onData((data) => sent.push(data));
   try {

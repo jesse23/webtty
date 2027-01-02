@@ -130,6 +130,15 @@ export class FakeTerminal {
     this.calls.push('endFind');
   }
 
+  setTheme(theme: object, colorScheme: string | undefined): void {
+    this.calls.push('setTheme');
+    Object.assign(this.options, { theme, colorScheme });
+  }
+
+  setFontSize(fontSize: number): void {
+    this.options.fontSize = fontSize;
+  }
+
   focus(): void {
     this.calls.push('focus');
   }

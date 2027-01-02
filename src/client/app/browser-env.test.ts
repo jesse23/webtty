@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { Blood } from '../vendor/blood/blood';
 import { Terminal } from '../vendor/terminal';
+import { terminalOptions } from '../vendor/tests/support/plain-options';
 import { WASM_URL } from '../vendor/tests/support/wasm';
 import { browserEnv, frameWindow } from './browser-env';
 
@@ -71,7 +72,7 @@ describe('browserEnv', () => {
     const env = browserEnv(dom.window);
     const engine = await env.loadEngine(WASM_URL);
     expect(engine).toBeInstanceOf(Blood);
-    const term = env.createTerminal({ engine, cols: 40, rows: 10 });
+    const term = env.createTerminal(terminalOptions({ engine, cols: 40, rows: 10 }));
     expect(term).toBeInstanceOf(Terminal);
     expect([term.cols, term.rows]).toEqual([40, 10]);
     term.dispose();
