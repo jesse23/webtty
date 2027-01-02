@@ -55,7 +55,7 @@ export class SelectionManager {
   constructor(
     private readonly terminal: SelectionHost,
     private readonly renderer: SelectionCanvasSource,
-    private readonly wasmTerm: SelectionEngineSource,
+    private wasmTerm: SelectionEngineSource,
     textarea: HTMLTextAreaElement,
     deps: SelectionDeps = {},
   ) {
@@ -122,6 +122,17 @@ export class SelectionManager {
   }
 
   /**
+   * Terminal.reset() replaced the engine: reads the new one from now on. The selection and a
+   * press that is still down go, as their rows are those of the old one. (webtty)
+   */
+  engineReplaced(engine: SelectionEngineSource): void {
+    this.wasmTerm = engine;
+    this.selectionStart = null;
+    this.selectionEnd = null;
+    this.gestures.endDrag();
+  }
+
+  /**
    * The selection in viewport rows, not clamped to the viewport: rows above it are
    * negative. The renderer also draws rows out of view. (webtty, ADR 043)
    */
@@ -178,7 +189,7 @@ export class SelectionManager {
 
   /** The gestures' view of the grid and the selection. */
   private gestureHost(): GestureHost {
-    const { terminal, renderer, wasmTerm } = this;
+    const { terminal, renderer } = this;
     return {
       pointAt: (x, y) => {
         const metrics = renderer.getMetrics();
@@ -193,11 +204,11 @@ export class SelectionManager {
       },
       cellWidth: () => renderer.getMetrics().width,
       // The app takes a press while it tracks the mouse and Shift is up (webtty, ADR 051)
-      appTakesPress: (e) => pressToApp(wasmTerm.hasMouseTracking(), e.shiftKey),
+      appTakesPress: (e) => pressToApp(this.wasmTerm.hasMouseTracking(), e.shiftKey),
       clickRange: (clicks, at, e) => this.clickRange(clicks, at, e),
       scrollLines: (amount) => terminal.scrollLines(amount),
       visibleRows: () => {
-        const dims = wasmTerm.getDimensions();
+        const dims = this.wasmTerm.getDimensions();
         return {
           top: this.toAbsolute(0),
           bottom: this.toAbsolute(dims.rows - 1),

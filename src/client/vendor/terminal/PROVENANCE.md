@@ -75,6 +75,8 @@ webtty edits to these files are tracked in git from the commit that added them; 
 - `../engine/cell-types.ts`, `../engine/row-ref.ts`, `engine/render-state.ts`, `engine/official-layout.ts`, `engine/official-terminal.ts`, `../engine/engine-types.ts`, `render/cell-painter.ts`: kitty graphics' Unicode placeholders (ADR 075). A decoded row lists its U+10EEEE cells with their marks and their foreground and underline colours as set; `GhosttyTerminal` gains `placeholderCells` and `contentVersion`; the cell painter draws only the background of such a cell.
 - `core/option-changes.ts`, `core/options-proxy.ts`, `terminal.ts`, `interfaces.ts`, `renderer.ts`, `render/renderable.ts`, `render/app-colors.ts`, `engine/engine-config.ts`, `engine/engine-effects.ts`, `engine/official-terminal.ts`, `../engine/engine-types.ts`, `engine/official-layout.ts`: the `theme` option can change after open(), where upstream only warned, and a new `colorScheme` option answers `CSI ? 996 n` and reports changes under mode 2031. In the light scheme a black cell is filled (ADR 078).
 - `../engine/engine-types.ts`, `ghostty.ts`, `index.ts`, `interfaces.ts`, `input-handler.ts`, `terminal.ts` (ADR 079): they take a `TerminalEngine`, which `Ghostty` and `Blood` implement, instead of the `Ghostty` class.
+- `selection-manager.ts`, `terminal.ts`: `reset()` hands the new engine to the selection (`engineReplaced`), which drops what was selected. It kept the freed one, so nothing could be copied after a reset.
+- `input/key-encoding.ts`: Alt alone with a character that is not ASCII sends the character, as Option types it on a Mac. Upstream sent nothing.
 
 ## webtty-original files
 
