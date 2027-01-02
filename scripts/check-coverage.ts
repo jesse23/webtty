@@ -83,7 +83,6 @@ export const NOT_LOADED: readonly string[] = [
   'src/client/vendor/terminal/core/terminal-context.ts',
   'src/client/vendor/engine/engine-types.ts',
   'src/client/vendor/terminal/interfaces.ts',
-  'src/client/vendor/terminal/link-types.ts',
   'src/client/vendor/terminal/render/renderable.ts',
 ];
 

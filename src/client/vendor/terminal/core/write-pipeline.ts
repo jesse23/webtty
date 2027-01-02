@@ -7,7 +7,6 @@
 // callbacks still waiting (ADR 065).
 
 import type { TerminalEffects } from '../../engine/engine-types';
-import type { LinkDetector } from '../link-detector';
 import { browserClock, type Clock } from './clock';
 import type { FindController } from './find-controller';
 import type { FocusTracker } from './focus-tracker';
@@ -23,7 +22,6 @@ export interface WriteSteps {
   readonly sync: Pick<SyncHold, 'wrote' | 'inUpdate' | 'paintPoint' | 'held'>;
   readonly wheel: Pick<WheelController, 'answered'>;
   readonly focus: Pick<FocusTracker, 'followMode'>;
-  readonly links: Pick<LinkDetector, 'invalidateCache'>;
   /** The bell, title, clipboard writes and notifications in the output. */
   effects(effects: TerminalEffects): void;
   /** Renders what changed. */
@@ -88,9 +86,6 @@ export class WritePipeline {
     // Bell, title (OSC 0/2), clipboard writes (OSC 52) and desktop notifications (OSC 9,
     // OSC 777) as Ghostty reported them (webtty, ADR 042, ADR 052, ADR 056)
     steps.effects(engine.readEffects());
-
-    // The content changed, so cached links are stale
-    steps.links.invalidateCache();
 
     // The alternate screen has no scrollback to keep a view in, and its matches are its
     // own: output that is on it, or turned it on, shows its bottom, without a smooth

@@ -32,10 +32,6 @@ export { EventEmitter } from './event-emitter';
 export type { IEvent } from './event-emitter';
 export { SelectionManager } from './selection-manager';
 
-// Links
-export { LinkDetector } from './link-detector';
-export type { ILink, IBufferCellPosition } from './link-types';
-
 // webtty's scrolling motion (ADR 045), DPR tracking (ADR 039) and teardown (ADR 065)
 export { AT_ONCE, easeOutCubic, FRAME_MS, Glide, linear } from './glide';
 export type { Ease, Pace } from './glide';

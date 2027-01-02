@@ -3,7 +3,6 @@ import {
   cellDevicePixels,
   cursorCellOffset,
   deviceCellPixels,
-  linkViewportRange,
   mouseCursorFor,
   mouseSurface,
   pageDevicePixelRatio,
@@ -11,23 +10,16 @@ import {
   setStylePx,
   viewportRowToBufferRow,
 } from '../../terminal/core/terminal-geometry';
-import type { ILink } from '../../terminal/link-types';
 
 // Terminal's pixel and row maths: one mapping for the mouse, the links and the textarea.
 
 describe('mouseCursorFor', () => {
-  const link: ILink = {
-    text: 'https://example.com',
-    range: { start: { x: 0, y: 0 }, end: { x: 18, y: 0 } },
-    activate: () => {},
-  };
-
   test('uses the default arrow when no link is hovered', () => {
     expect(mouseCursorFor(undefined)).toBe('default');
   });
 
   test('uses the pointer over a link', () => {
-    expect(mouseCursorFor(link)).toBe('pointer');
+    expect(mouseCursorFor({ url: 'https://example.com', startCol: 0, endCol: 18 })).toBe('pointer');
   });
 });
 
@@ -79,44 +71,6 @@ describe('viewportRowToBufferRow', () => {
       expect(viewportRowToBufferRow(row, scrollback, view)).toBe(expected);
     },
   );
-});
-
-describe('linkViewportRange', () => {
-  const range = (startY: number, endY: number) => ({
-    start: { x: 3, y: startY },
-    end: { x: 8, y: endY },
-  });
-
-  test('maps a link on screen to its viewport rows', () => {
-    expect(linkViewportRange(range(101, 101), 100, 0, 24)).toEqual({
-      startX: 3,
-      startY: 1,
-      endX: 8,
-      endY: 1,
-    });
-  });
-
-  test('follows the view into the scrollback, floored', () => {
-    expect(linkViewportRange(range(95, 96), 100, 10.5, 24)).toEqual({
-      startX: 3,
-      startY: 5,
-      endX: 8,
-      endY: 6,
-    });
-  });
-
-  test('clamps a link that runs off the top or the bottom of the view', () => {
-    expect(linkViewportRange(range(99, 101), 100, 0, 24)).toMatchObject({ startY: 0, endY: 1 });
-    expect(linkViewportRange(range(122, 130), 100, 0, 24)).toMatchObject({
-      startY: 22,
-      endY: 23,
-    });
-  });
-
-  test('is null when none of the link is in view', () => {
-    expect(linkViewportRange(range(90, 99), 100, 0, 24)).toBeNull();
-    expect(linkViewportRange(range(124, 125), 100, 0, 24)).toBeNull();
-  });
 });
 
 describe('cursorCellOffset', () => {

@@ -5,8 +5,8 @@
 
 import type { EngineTerminal } from '../../engine/engine-types';
 import type { ITerminalOptions } from '../interfaces';
+import type { CellRange } from '../render/cell-range';
 import type { SearchHighlights } from '../search';
-import type { ViewportLinkRange } from './terminal-geometry';
 
 /** What the parts reach of the CanvasRenderer. */
 export interface RendererView {
@@ -18,7 +18,7 @@ export interface RendererView {
   readonly scrollOffset: number;
   /** The scroll offset asked for, which shows from the next frame on (ADR 066). */
   readonly requestedOffset: number;
-  setHoveredLinkRange(range: ViewportLinkRange | null): void;
+  setHoveredLinkRange(range: CellRange | null): void;
   setSearchHighlights(highlights: SearchHighlights | null): void;
 }
 

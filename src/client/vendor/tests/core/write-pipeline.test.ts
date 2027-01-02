@@ -106,7 +106,6 @@ function pipelineOn(
     },
     wheel: { answered: () => calls.push('answered') },
     focus: { followMode: () => calls.push('followFocusMode') },
-    links: { invalidateCache: () => calls.push('outputChanged') },
     effects: ({ title }) => {
       if (title !== null) calls.push(`effects of ${title}`);
     },
@@ -145,7 +144,6 @@ describe('WritePipeline order', () => {
       'followFocusMode',
       'readEffects',
       'effects of vim',
-      'outputChanged',
       'paint',
     ]);
     // The callback waits for the next frame
@@ -164,7 +162,6 @@ describe('WritePipeline order', () => {
       'answered',
       'followFocusMode',
       'readEffects',
-      'outputChanged',
     ]);
     expect(clock.pending.frames).toBe(0);
   });

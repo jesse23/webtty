@@ -194,7 +194,7 @@ describe('Terminal wires its links', () => {
     expect(await opened(harness, 8 * 25, 4)).toEqual(['https://two.example']);
   });
 
-  test('output over a link makes the remembered one stale', async () => {
+  test('output over a link: the click opens what is there now', async () => {
     const harness = await open({ cols: 60 });
     for (const url of ['https://first.example', 'https://other.example']) {
       harness.term.write(`\x1b[H${url}`);
@@ -207,7 +207,7 @@ describe('Terminal wires its links', () => {
     for (let i = 0; i < 20; i++) term.write(`https://row${i}.example\r\n`);
     term.scrollLines(-3);
     const rows: unknown[] = [];
-    rendererOf(term).setHoveredLinkRange = (range) => void rows.push(range?.startY);
+    rendererOf(term).setHoveredLinkRange = (range) => void rows.push(range?.startRow);
     container.dispatch(event({ type: 'mousemove', clientX: 20, clientY: 20 }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(rows).toEqual([1]);

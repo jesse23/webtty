@@ -36,7 +36,6 @@ import { InputHandler } from './input-handler';
 import { EventEmitter } from './event-emitter';
 import type { ITerminalOptions, ITheme } from './interfaces';
 import { DisposableStore, toDisposable } from './lifecycle/disposable-store';
-import { LinkDetector } from './link-detector';
 import { CanvasRenderer } from './renderer';
 import { SelectionManager } from './selection-manager';
 
@@ -77,7 +76,6 @@ export class Terminal implements TerminalContext {
     (viewportY) => this.scrolled.fire(viewportY),
     () => this.scrollbar.show(),
   );
-  private readonly links = new LinkDetector(() => this.wasmTerm);
   /** Focus kept off the container and reported to the app under mode 1004 (ADR 053). */
   private readonly focusTracker: FocusTracker;
   private readonly selection: SelectionManager;
@@ -177,10 +175,9 @@ export class Terminal implements TerminalContext {
       this.scrollbar = disposables.add(
         new ScrollbarController(this, (opacity) => this.renderFrame(false, opacity)),
       );
-      const { finder, links, scrollbar, selection, sync, viewport } = this;
+      const { finder, scrollbar, selection, sync, viewport } = this;
       this.mouse = disposables.add(
         new MouseController(this, {
-          links,
           selection,
           scrollbar,
           requestPaste: () => this.pasteRequest.fire(),
@@ -196,7 +193,6 @@ export class Terminal implements TerminalContext {
           sync,
           wheel: this.wheel,
           focus: this.focusTracker,
-          links,
           effects: (effects) => this.report(effects),
           paint: () => this.paint(),
           updatePainted: () => this.updatePainted.fire(),

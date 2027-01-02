@@ -1,15 +1,13 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import type { EngineTerminal } from '../../engine/engine-types';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
 import {
   type MenuSelection,
   MouseController,
   type MouseTargets,
 } from '../../terminal/core/mouse-controller';
 import type { RendererView } from '../../terminal/core/terminal-context';
-import { LinkDetector } from '../../terminal/link-detector';
-import type { ILink } from '../../terminal/link-types';
 import type { RightClickBehavior } from '../../terminal/mouse-route';
 import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
@@ -18,18 +16,34 @@ import { loadEngine } from '../support/wasm';
 // the mouse report encoder (ADR 049) and the right-click route (ADR 051), on a recording
 // container, a hand-run clock and, where the engine matters, a real one.
 
-/** A link over columns 2-5 of buffer row 1; `log` records its activation. */
-function fakeLink(log: string[], name = 'link'): ILink {
-  return {
-    text: name,
-    range: { start: { x: 2, y: 1 }, end: { x: 5, y: 1 } },
-    activate: () => log.push(`activate ${name}`),
+let engine: TerminalEngine;
+beforeAll(async () => {
+  engine = await loadEngine();
+});
+
+const open: EngineTerminal[] = [];
+afterEach(() => {
+  for (const term of open.splice(0)) term.free();
+});
+
+/** An engine terminal of the grid's 30 x 4 with `output` in it; `log` records the rows read. */
+function screen(output = '', log: string[] = []): EngineTerminal {
+  const term = engine.createTerminal(30, 4);
+  open.push(term);
+  term.write(output);
+  const rowAt = term.rowAt.bind(term);
+  term.rowAt = (row) => {
+    log.push(`row ${row}`);
+    return rowAt(row);
   };
+  return term;
 }
+
+/** A link over columns 2-5 of row 1. */
+const LINK = '\r\n  \x1b]8;;https://a.example/\x1b\\link\x1b]8;;\x1b\\';
 
 interface Options {
   engine?: Partial<EngineTerminal>;
-  links?: MouseTargets['links'];
   selection?: MenuSelection;
   rightClickBehavior?: RightClickBehavior;
   dragging?: boolean;
@@ -58,13 +72,16 @@ function mouse(options: Options = {}) {
     element: container,
     canvas,
     renderer,
-    wasmTerm: options.engine ?? { getScrollbackLength: () => 0, hasMouseTracking: () => false },
+    wasmTerm: options.engine ?? {
+      getScrollbackLength: () => 0,
+      hasMouseTracking: () => false,
+      rowAt: () => null,
+    },
     cols: 30,
     rows: 4,
     options: { rightClickBehavior: options.rightClickBehavior ?? 'contextMenu' },
   });
   const targets: MouseTargets = {
-    links: options.links ?? { getLinkAt: async () => undefined },
     selection: options.selection ?? ({} as MenuSelection),
     scrollbar: {
       drag: () => {
@@ -80,18 +97,6 @@ function mouse(options: Options = {}) {
     container.dispatch({ type: 'mousemove', clientX, clientY } as unknown as Event);
   return { controller, container, clock, log, canvas, move };
 }
-
-/** A LinkSource whose every lookup is logged and finds `link`. */
-function lookups(log: string[], link?: ILink): MouseTargets['links'] {
-  return {
-    getLinkAt: async (col, row) => {
-      log.push(`lookup ${col},${row}`);
-      return link;
-    },
-  };
-}
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('MouseController listeners', () => {
   test('attach adds the six listeners in open() order; dispose removes them, once', () => {
@@ -112,100 +117,104 @@ describe('MouseController listeners', () => {
     expect(container.removed).toHaveLength(6);
   });
 
-  test('dispose drops a throttled move', async () => {
+  test('dispose drops a throttled move', () => {
     const log: string[] = [];
-    const t = mouse({ links: lookups(log) });
+    const t = mouse({ engine: screen('', log) });
     t.move(1, 1);
-    t.move(9, 1);
+    t.move(1, 17);
     expect(t.clock.pending.timers).toBe(1);
     t.controller.dispose();
     expect(t.clock.pending.timers).toBe(0);
     t.clock.advance(100);
-    expect(log).toEqual(['lookup 0,0']);
+    expect(log).toEqual(['row 0']);
   });
 });
 
 describe('MouseController link hover', () => {
   test('looks a link up at once, then at most once per 16 ms, for the last move', () => {
     const log: string[] = [];
-    const t = mouse({ links: lookups(log) });
+    const t = mouse({ engine: screen('', log) });
     t.move(1, 1);
-    t.move(9, 1);
-    t.move(17, 1);
-    expect(log).toEqual(['lookup 0,0']);
+    t.move(1, 17);
+    t.move(1, 33);
+    expect(log).toEqual(['row 0']);
     t.clock.advance(15);
-    expect(log).toEqual(['lookup 0,0']);
+    expect(log).toEqual(['row 0']);
     t.clock.advance(1);
-    expect(log).toEqual(['lookup 0,0', 'lookup 2,0']);
+    expect(log).toEqual(['row 0', 'row 2']);
     t.clock.advance(16);
-    t.move(25, 17);
-    expect(log).toEqual(['lookup 0,0', 'lookup 2,0', 'lookup 3,1']);
+    t.move(1, 49);
+    expect(log).toEqual(['row 0', 'row 2', 'row 3']);
   });
 
   test('a scrollbar drag takes the move: no link is looked up', () => {
     const log: string[] = [];
-    const dragging = mouse({ links: lookups(log), dragging: true });
+    const dragging = mouse({ engine: screen('', log), dragging: true });
     dragging.move(1, 1);
     expect(dragging.log).toEqual(['drag']);
     expect(log).toEqual([]);
   });
 
-  test('a new link gets the hover, the pointer and its underline; leaving clears them', async () => {
-    const log: string[] = [];
-    const t = mouse({ links: lookups(log, fakeLink(log)) });
-    t.move(17, 17);
-    await settle();
-    expect(t.container.style.cursor).toBe('pointer');
-    expect(t.canvas.style.cursor).toBe('pointer');
-    expect(log).toEqual(['lookup 2,1']);
-    expect(t.log).toEqual(['underline {"startX":2,"startY":1,"endX":5,"endY":1}']);
-    // The same link again changes nothing
+  test('a link gets the pointer and its underline; leaving it or the container clears them', () => {
+    const t = mouse({ engine: screen(LINK) });
+    const cursors = () => [t.container.style.cursor, t.canvas.style.cursor];
+    const underline = 'underline {"startCol":2,"startRow":1,"endCol":5,"endRow":1}';
+    t.move(17, 1);
+    // No link yet: nothing is touched
+    expect([cursors(), t.log]).toEqual([['', ''], []]);
     t.clock.advance(16);
-    t.move(25, 17);
-    await settle();
-    expect(t.log).toHaveLength(1);
+    t.move(17, 17);
+    expect([cursors(), t.log]).toEqual([['pointer', 'pointer'], [underline]]);
+    t.clock.advance(16);
+    t.move(49, 17);
+    expect([cursors(), t.log.at(-1)]).toEqual([['default', 'default'], 'underline null']);
+    t.clock.advance(16);
+    t.move(17, 17);
+    expect([cursors(), t.log.at(-1)]).toEqual([['pointer', 'pointer'], underline]);
     t.container.dispatch({ type: 'mouseleave' });
-    expect(t.log.at(-1)).toBe('underline null');
-    expect(t.container.style.cursor).toBe('default');
-    expect(t.canvas.style.cursor).toBe('default');
+    expect([cursors(), t.log.at(-1)]).toEqual([['default', 'default'], 'underline null']);
   });
 
-  test('a failed lookup is logged, not thrown', async () => {
-    const warn = console.warn;
-    const warned: unknown[] = [];
-    console.warn = (...args: unknown[]) => warned.push(args[0]);
-    try {
-      const t = mouse({ links: { getLinkAt: () => Promise.reject(new Error('no')) } });
-      t.move(1, 1);
-      await settle();
-      expect(warned).toEqual(['Link detection error:']);
-    } finally {
-      console.warn = warn;
-    }
+  test('a link on a row out of view, under the padding, gets no underline', () => {
+    const t = mouse({ engine: screen(`${LINK}\r\n\r\n\r\n`) });
+    // One row of scrollback, then the link on row 0: the pointer one row above it finds none,
+    // and below the grid there is no row
+    t.move(17, 1);
+    expect(t.log).toEqual(['underline {"startCol":2,"startRow":0,"endCol":5,"endRow":0}']);
+    const above = mouse({ engine: screen(`${LINK}\r\n\r\n\r\n\r\n`) });
+    above.move(17, -1);
+    expect(above.container.style.cursor).toBe('pointer');
+    expect(above.log).toEqual(['underline null']);
   });
 
   // The engine's hyperlink_id is a 1-bit "has a link" flag, so every OSC 8 cell carries
   // the same value: the hover is the hovered link's range, never an id.
-  test('hovering an OSC 8 link gives the renderer that link range only', async () => {
-    const loaded = await loadEngine();
-    const wasmTerm = loaded.createTerminal(30, 4);
-    wasmTerm.write('\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\n');
-    wasmTerm.write('xx \x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\');
-    const links = new LinkDetector(() => wasmTerm);
-    const t = mouse({ links, engine: wasmTerm });
+  test('hovering an OSC 8 link gives the renderer that link range only', () => {
+    const first = '\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\n';
+    const second = 'xx \x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\';
+    const t = mouse({ engine: screen(first + second) });
     // Over "second", on row 1
     t.move(5 * 8 + 1, 16 + 1);
-    await settle();
-    expect(t.log).toEqual(['underline {"startX":3,"startY":1,"endX":8,"endY":1}']);
-    wasmTerm.free();
+    expect(t.log).toEqual(['underline {"startCol":3,"startRow":1,"endCol":8,"endRow":1}']);
   });
 });
 
 describe('MouseController link clicks', () => {
-  /** Clicks at a cell with `mods`; whether the click was cancelled. */
-  async function click(t: ReturnType<typeof mouse>, mods: object = {}) {
+  const g = globalThis as Record<string, unknown>;
+  const saved = g.window;
+  let opened: unknown[][];
+  beforeEach(() => {
+    opened = [];
+    g.window = { open: (...args: unknown[]) => opened.push(args) };
+  });
+  afterEach(() => {
+    g.window = saved;
+  });
+
+  /** Clicks at a cell of row 1 with `mods`; whether the click was cancelled. */
+  function click(output: string, mods: object = {}): boolean {
     let cancelled = false;
-    t.container.dispatch({
+    mouse({ engine: screen(output) }).container.dispatch({
       type: 'click',
       clientX: 17,
       clientY: 17,
@@ -216,23 +225,29 @@ describe('MouseController link clicks', () => {
         cancelled = true;
       },
     } as unknown as Event);
-    await settle();
     return cancelled;
   }
 
-  test('activates the link under the click, cancelling it with Ctrl or Cmd', async () => {
-    const log: string[] = [];
-    const t = mouse({ links: lookups(log, fakeLink(log)) });
-    expect(await click(t)).toBe(false);
-    expect(await click(t, { ctrlKey: true })).toBe(true);
-    expect(await click(t, { metaKey: true })).toBe(true);
-    expect(log.filter((l) => l.startsWith('activate'))).toHaveLength(3);
-  });
+  test.each([
+    ['a hyperlink', LINK, 'https://a.example/'],
+    ['a URL', '\r\nhttps://b.example', 'https://b.example'],
+  ])(
+    '%s opens in a new tab only with Ctrl or Cmd held, and cancels that click',
+    (_, output, url) => {
+      expect(click(output)).toBe(false);
+      expect(opened).toEqual([]);
+      expect(click(output, { ctrlKey: true })).toBe(true);
+      expect(click(output, { metaKey: true })).toBe(true);
+      expect(opened).toEqual([
+        [url, '_blank', 'noopener,noreferrer'],
+        [url, '_blank', 'noopener,noreferrer'],
+      ]);
+    },
+  );
 
-  test('a click on no link does nothing', async () => {
-    const log: string[] = [];
-    expect(await click(mouse({ links: lookups(log) }), { ctrlKey: true })).toBe(false);
-    expect(await click(mouse(), { ctrlKey: true })).toBe(false);
+  test('a click on no link does nothing', () => {
+    expect(click('', { ctrlKey: true })).toBe(false);
+    expect(opened).toEqual([]);
   });
 });
 

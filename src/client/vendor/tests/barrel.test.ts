@@ -20,7 +20,6 @@ describe('the terminal barrel', () => {
       'FRAME_MS',
       'Glide',
       'InputHandler',
-      'LinkDetector',
       'Mods',
       'SelectionManager',
       'Terminal',

@@ -5,8 +5,7 @@
 
 import { type MouseEventReport, mouseReportText } from '../input/mouse-report';
 import { type Disposable, DisposableStore, listen } from '../lifecycle/disposable-store';
-import type { LinkDetector } from '../link-detector';
-import type { ILink } from '../link-types';
+import { findLink, type Link } from '../link-detector';
 import { MenuSource, rightClickAction } from '../mouse-route';
 import { browserClock, type Clock } from './clock';
 import type { ScrollbarController } from './scrollbar-controller';
@@ -14,7 +13,6 @@ import { MOUSE_MOVE_THROTTLE_MS } from './terminal-constants';
 import type { TerminalContext } from './terminal-context';
 import {
   cellDevicePixels,
-  linkViewportRange,
   mouseCursorFor,
   mouseSurface,
   pointerCell,
@@ -32,7 +30,6 @@ export interface MenuSelection {
 
 /** Where the mouse's events go, besides the app. */
 export interface MouseTargets {
-  readonly links: Pick<LinkDetector, 'getLinkAt'>;
   readonly selection: MenuSelection;
   /** A drag in progress takes a move first. */
   readonly scrollbar: Pick<ScrollbarController, 'drag'>;
@@ -46,7 +43,7 @@ export interface MouseTargets {
  * press, key and contextmenu.
  */
 export class MouseController implements Disposable {
-  private hoveredLink?: ILink;
+  private overLink = false;
   private throttle?: number;
   private pendingMove?: MouseEvent;
   // Whether a contextmenu came from a button or the keyboard (webtty, ADR 051)
@@ -131,61 +128,52 @@ export class MouseController implements Disposable {
     }, MOUSE_MOVE_THROTTLE_MS);
   };
 
-  /** The link under the pointer, looked up by its absolute buffer row. */
-  private linkAt(e: MouseEvent): Promise<ILink | undefined> {
+  /** The link under the pointer, and the viewport row it is on. */
+  private linkAt(e: MouseEvent): { link: Link | undefined; row: number } {
     const { canvas, renderer, wasmTerm, viewportY } = this.terminal;
     const rect = canvas.getBoundingClientRect();
     const { x, y } = pointerCell(e.clientX, e.clientY, rect, renderer);
-    const row = viewportRowToBufferRow(y, wasmTerm.getScrollbackLength(), viewportY);
-    return this.targets.links.getLinkAt(x, row);
+    const bufferRow = viewportRowToBufferRow(y, wasmTerm.getScrollbackLength(), viewportY);
+    return { link: findLink(wasmTerm, x, bufferRow), row: y };
   }
 
-  /**
-   * Looks for a link under the pointer without waiting for it; a new one gets the hover,
-   * the pointer cursor and the renderer's underline.
-   */
+  /** Shows the link under the pointer, or that there is none any more. */
   private hover(e: MouseEvent): void {
-    this.linkAt(e)
-      .then((link) => {
-        if (link !== this.hoveredLink) this.setHovered(link);
-      })
-      .catch((err) => {
-        console.warn('Link detection error:', err);
-      });
+    const { link, row } = this.linkAt(e);
+    if (link || this.overLink) this.setHovered(link, row);
   }
 
-  private setHovered(link: ILink | undefined): void {
-    const { element, canvas, renderer, wasmTerm, viewportY, rows } = this.terminal;
-    this.hoveredLink = link;
+  /** The pointer cursor and the underline of a link on viewport row `row`, or of none. */
+  private setHovered(link?: Link, row = 0): void {
+    const { element, canvas, renderer, rows } = this.terminal;
+    this.overLink = link !== undefined;
     // The cursor on both the container and the canvas
     const cursorStyle = mouseCursorFor(link);
     element.style.cursor = cursorStyle;
     canvas.style.cursor = cursorStyle;
-    // The underline: the link's own range, OSC 8 or regex, while any of it is in view (webtty)
+    // The link's own range, OSC 8 or regex (webtty). In the padding the pointer can be on a
+    // row that is out of view.
+    const inView = link && row >= 0 && row < rows;
     renderer.setHoveredLinkRange(
-      link ? linkViewportRange(link.range, wasmTerm.getScrollbackLength(), viewportY, rows) : null,
+      inView ? { startCol: link.startCol, startRow: row, endCol: link.endCol, endRow: row } : null,
     );
   }
 
   /** The pointer left the container: no link is hovered. */
   private readonly leave = (): void => {
-    const { element, canvas, renderer } = this.terminal;
-    renderer.setHoveredLinkRange(null);
-    if (!this.hoveredLink) return;
-    this.hoveredLink = undefined;
-    element.style.cursor = mouseCursorFor(undefined);
-    canvas.style.cursor = mouseCursorFor(undefined);
+    if (this.overLink) this.setHovered();
   };
 
   /**
-   * Activates the link under a click, looked up at click time rather than taken from the
-   * hover, which may not have settled; with Ctrl or Cmd held the click does nothing else.
+   * Opens the link under a Ctrl or Cmd click in a new tab, without an opener; the click
+   * does nothing else then. A plain click opens nothing.
    */
-  private readonly click = async (e: MouseEvent): Promise<void> => {
-    const link = await this.linkAt(e);
+  private readonly click = (e: MouseEvent): void => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const { link } = this.linkAt(e);
     if (!link) return;
-    link.activate(e);
-    if (e.ctrlKey || e.metaKey) e.preventDefault();
+    window.open(link.url, '_blank', 'noopener,noreferrer');
+    e.preventDefault();
   };
 
   private readonly menuPress = (e: MouseEvent): void => {
