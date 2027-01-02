@@ -3,9 +3,13 @@ import { CHARACTERS, KEY_CODES, KEYPAD } from '../../blood/blood-key-codes';
 import type { TerminalEngine } from '../../engine/engine-types';
 import type { KeyEventFields } from '../../engine/key-types';
 import { loadGhostty } from '../support/ghostty';
+import { GHOSTTY_KEYS } from '../support/ghostty-keys';
 import { loadEngine } from '../support/wasm';
 
-const CODES = [...CHARACTERS.keys(), ...KEYPAD.keys(), ...KEY_CODES.keys()];
+/** Every key of either side, so that one missing on a side differs. */
+const CODES = [
+  ...new Set([...GHOSTTY_KEYS, ...CHARACTERS, ...KEYPAD, ...KEY_CODES].map(([code]) => code)),
+];
 
 /** What Shift makes of the characters of a US keyboard that are no letters. */
 const SHIFTED = new Map(

@@ -17,6 +17,7 @@ describe('isPrintableKey', () => {
     ['a', [], true],
     ['A', ['shiftKey'], true],
     ['€', ['ctrlKey', 'altKey'], true], // AltGr
+    ['@', ['ctrlKey', 'altKey'], true],
     ['€', ['altKey'], true], // Option on a Mac
     ['Å', ['altKey', 'shiftKey'], true],
     ['å', ['altKey', 'metaKey'], false],
