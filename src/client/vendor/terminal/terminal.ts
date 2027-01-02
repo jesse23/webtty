@@ -188,15 +188,16 @@ export class Terminal implements TerminalContext {
           updatePainted: () => this.updatePainted.fire(),
         }),
       );
-      this.renderLoop = new RenderLoop(this, {
-        beforeRender: (now) => this.beforeRender?.(now),
-        finder,
-        sync,
-        paint: () => this.paint(),
-        writes: this.writes,
-        anchorTextarea: () => this.anchorTextarea(),
-      });
-      disposables.add(toDisposable(() => this.renderLoop.cancel()));
+      this.renderLoop = disposables.add(
+        new RenderLoop(this, {
+          beforeRender: (now) => this.beforeRender?.(now),
+          finder,
+          sync,
+          paint: () => this.paint(),
+          writes: this.writes,
+          anchorTextarea: () => this.anchorTextarea(),
+        }),
+      );
       this.renderFrame(true);
       this.renderLoop.start();
       this.focus();
@@ -209,6 +210,11 @@ export class Terminal implements TerminalContext {
   /** An event's emitter, which drops its listeners with the terminal. */
   private emitter<T>(): EventEmitter<T> {
     return this.disposables.add(new EventEmitter<T>());
+  }
+
+  /** Throws after dispose(): the engine is freed, and nobody would free a new one (ADR 065). */
+  private checkNotDisposed(): void {
+    if (this.disposables.isDisposed) throw new Error('Terminal has been disposed');
   }
 
   private createEngine(): EngineTerminal {
@@ -283,6 +289,7 @@ export class Terminal implements TerminalContext {
    * as it was, and only with 2004 on; ADR 049)
    */
   paste(text: string): void {
+    this.checkNotDisposed();
     // Ghostty always scrolls to the bottom on a paste (webtty, ADR 055)
     this.scrollToBottom();
     this.engine.paste(text);
@@ -330,6 +337,7 @@ export class Terminal implements TerminalContext {
    * it. (webtty, ADR 054)
    */
   clearScreen(): boolean {
+    this.checkNotDisposed();
     if (this.engine.isAlternateScreen()) return false;
     this.clearSelection();
     this.writes.clearAtGround();
@@ -343,6 +351,7 @@ export class Terminal implements TerminalContext {
 
   /** Writes output to the terminal; `callback` runs on the next frame, after its render. */
   write(data: string | Uint8Array, callback?: () => void): void {
+    this.checkNotDisposed();
     this.writes.write(data, callback);
   }
 
@@ -353,6 +362,7 @@ export class Terminal implements TerminalContext {
 
   /** Resizes the grid, the engine and the canvas, fires onResize and renders every row. */
   resize(cols: number, rows: number): void {
+    this.checkNotDisposed();
     if (cols === this.cols && rows === this.rows) return;
     // The loop stops while the engine reallocates its buffers, which detaches the typed
     // array views a frame reads, and starts again after. A flag cleared by an animation
@@ -397,6 +407,7 @@ export class Terminal implements TerminalContext {
 
   /** Starts over on a new engine: the title, the selection and the controllers' engine state reset. */
   reset(): void {
+    this.checkNotDisposed();
     this.engine.free();
     this.engine = this.createEngine();
     this.selection.engineReplaced();
@@ -475,7 +486,10 @@ export class Terminal implements TerminalContext {
     this.viewport.scrollToLine(line);
   }
 
-  /** Releases everything the terminal made and added. Calling it again does nothing. */
+  /**
+   * Releases everything the terminal made and added. Calling it again does nothing; a
+   * listener may call it too. Output, a paste, a resize or a reset after it throws.
+   */
   dispose(): void {
     this.disposables.dispose();
   }

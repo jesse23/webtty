@@ -100,6 +100,40 @@ describe('RenderLoop', () => {
     expect(calls).toContain('render');
   });
 
+  test('dispose stops it for good: start does nothing any more (ADR 065)', () => {
+    const { calls, clock, renderLoop } = loop();
+    renderLoop.start();
+    renderLoop.dispose();
+    expect(clock.pending.frames).toBe(0);
+    calls.length = 0;
+    renderLoop.start();
+    expect(calls).toEqual([]);
+    expect(clock.pending.frames).toBe(0);
+  });
+
+  test.each([
+    ['the before-render callback', 'beforeRender 16', ['beforeRender 16']],
+    ['a find step', 'stepFind 16', ['beforeRender 16', 'stepFind 16']],
+    [
+      'a reply on its way out',
+      'drainReplies',
+      ['beforeRender 16', 'stepFind 16', 'render', 'drainReplies'],
+    ],
+  ])('disposed by %s, the frame ends there and is the last (ADR 065)', (_what, at, ran) => {
+    const { calls, clock, state, renderLoop } = loop(0);
+    renderLoop.start();
+    calls.length = 0;
+    state.replies = true;
+    const push = calls.push.bind(calls);
+    calls.push = (call) => {
+      if (call === at) renderLoop.dispose();
+      return push(call);
+    };
+    clock.frame(16);
+    expect(calls).toEqual(ran);
+    expect(clock.pending.frames).toBe(0);
+  });
+
   test('every frame requests the same callback: a frame allocates no closure', () => {
     const { clock, callbacks, renderLoop } = loop();
     renderLoop.start();
