@@ -86,6 +86,26 @@ describe('Terminal.dispose()', () => {
     expect(targets.map((target) => target.removed.length)).toEqual(removed);
   });
 
+  test('the engine is freed, also the one that a reset made', async () => {
+    h = await openTerminal();
+    const { term } = h;
+    const freed: string[] = [];
+    const watch = (name: string) => {
+      const { engine } = term;
+      const free = engine.free.bind(engine);
+      engine.free = () => {
+        freed.push(name);
+        free();
+      };
+    };
+    watch('first');
+    term.reset();
+    watch('second');
+    expect(freed).toEqual(['first']);
+    term.dispose();
+    expect(freed).toEqual(['first', 'second']);
+  });
+
   test('a terminal that fails part way leaves nothing behind', async () => {
     const engine = await loadEngine();
     globals = stubGlobals();

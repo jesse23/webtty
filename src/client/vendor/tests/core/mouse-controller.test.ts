@@ -47,6 +47,8 @@ interface Options {
   selection?: MenuSelection;
   rightClickBehavior?: RightClickBehavior;
   dragging?: boolean;
+  /** How far row 0 is below the canvas top, in px. */
+  scrollOffset?: number;
 }
 
 /**
@@ -62,7 +64,7 @@ function mouse(options: Options = {}) {
   });
   const canvas = { style: { cursor: '' }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   const renderer: Partial<RendererView> = {
-    scrollOffset: 0,
+    scrollOffset: options.scrollOffset ?? 0,
     getMetrics: () => ({ width: 8, height: 16 }),
     setHoveredLinkRange: (range) => void log.push(`underline ${JSON.stringify(range)}`),
   };
@@ -171,6 +173,16 @@ describe('MouseController link hover', () => {
     expect([cursors(), t.log.at(-1)]).toEqual([['pointer', 'pointer'], underline]);
     t.container.dispatch({ type: 'mouseleave' });
     expect([cursors(), t.log.at(-1)]).toEqual([['default', 'default'], 'underline null']);
+  });
+
+  test('with a part of a row scrolled it is the row under the pointer that counts (ADR 043)', () => {
+    const t = mouse({ engine: screen(LINK), scrollOffset: 6 });
+    // Row 1 is at 22 to 38 px
+    t.move(17, 20);
+    expect(t.log).toEqual([]);
+    t.clock.advance(16);
+    t.move(17, 36);
+    expect(t.log).toEqual(['underline {"startCol":2,"startRow":1,"endCol":5,"endRow":1}']);
   });
 
   test('a link on a row out of view, under the padding, gets no underline', () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { Terminal } from '../../terminal/terminal';
 import { screenCells } from '../support/engine-rows';
 import { terminalOptions } from '../support/plain-options';
@@ -189,6 +189,14 @@ describe('Terminal write, resize and reset', () => {
     expect(titles).toEqual(['vim', 'vim']);
   });
 
+  test('reset() empties the canvas at once, not with the next frame', async () => {
+    const { term } = await open();
+    term.write('old');
+    const clear = spyOn(term.renderer, 'clear');
+    term.reset();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   test('after reset() a selection is of the new engine', async () => {
     const { term, canvas, doc } = await open({ copyOnSelect: false });
     const { width, height } = term.renderer.getMetrics();
@@ -222,6 +230,15 @@ describe('Terminal write, resize and reset', () => {
     term.write('\x1b[?1000h');
     drag(4);
     expect(term.getSelection()).toBe('');
+  });
+
+  test('after reset() an app that turns mode 1004 on hears the focus again (ADR 053)', async () => {
+    const { term, sent } = await open();
+    term.write('\x1b[?1004h');
+    term.reset();
+    sent.length = 0;
+    term.write('\x1b[?1004h');
+    expect(sent).toHaveLength(1);
   });
 
   test('the cursor cell offset follows the cursor and the view', async () => {
