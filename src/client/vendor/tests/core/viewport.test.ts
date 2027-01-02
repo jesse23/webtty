@@ -1,21 +1,32 @@
 import { describe, expect, test } from 'bun:test';
+import type { EngineTerminal } from '../../engine/engine-types';
 import { Viewport } from '../../terminal/core/viewport';
+import { terminalContext } from '../support/fake-terminal-context';
 
 // The view's place in the scrollback: clamped moves, each announced, the scrollbar shown,
 // and the view kept on its text across a write with the engine's viewport pin (ADR 066).
 
-function viewport(scrollback = 100) {
+function viewport(scrollback = 100, engine: Partial<EngineTerminal> = {}) {
   const calls: string[] = [];
   const host = {
     length: scrollback,
     /** Whether a smooth scroll's sub-line offset shows part of the row above. */
     partRow: false,
-    getScrollbackLength: () => host.length,
-    partRowShown: () => host.partRow,
-    scrolled: (y: number) => calls.push(`scroll ${y}`),
-    showScrollbar: () => calls.push('show'),
   };
-  return { view: new Viewport(host), host, calls };
+  const terminal = terminalContext({
+    wasmTerm: { getScrollbackLength: () => host.length, ...engine },
+    renderer: {
+      get requestedOffset() {
+        return host.partRow ? 4 : 0;
+      },
+    },
+  });
+  const view = new Viewport(
+    terminal,
+    (y) => calls.push(`scroll ${y}`),
+    () => calls.push('show'),
+  );
+  return { view, host, calls };
 }
 
 describe('Viewport', () => {
@@ -98,9 +109,9 @@ describe('Viewport', () => {
 describe('Viewport.jumpToPrompt', () => {
   // Ghostty's jump_to_prompt (ADR 057): the engine finds the row, the view puts it on top.
   /** An engine whose prompts are on buffer rows `rows`, as promptJumpRow reports them. */
-  const engine = (rows: number[], calls: string[]) => ({
+  const engine = (rows: number[], asked: string[] = []) => ({
     promptJumpRow: (top: number, delta: number) => {
-      calls.push(`from ${top} by ${delta}`);
+      asked.push(`from ${top} by ${delta}`);
       const above = rows.filter((r) => (delta < 0 ? r < top : r > top));
       const target = delta < 0 ? above[above.length + delta] : above[delta - 1];
       return target ?? top;
@@ -108,18 +119,20 @@ describe('Viewport.jumpToPrompt', () => {
   });
 
   test('moves a prompt to the top row, from the whole row the view starts on', () => {
-    const { view, calls } = viewport(17);
+    const asked: string[] = [];
+    const { view, calls } = viewport(17, engine([0, 7, 14], asked));
     view.y = 2.5;
-    view.jumpToPrompt(-1, engine([0, 7, 14], calls));
+    view.jumpToPrompt(-1);
     // The top row is 17 - floor(2.5) = 15; prompt 14 is two rows of scrollback further back
-    expect(calls).toEqual(['from 15 by -1', 'scroll 3', 'show']);
+    expect([asked, calls]).toEqual([['from 15 by -1'], ['scroll 3', 'show']]);
     expect(view.y).toBe(3);
   });
 
   test('stays where it is with no prompt to go to', () => {
-    const { view, calls } = viewport(17);
-    view.jumpToPrompt(1, engine([0, 7, 14], calls));
-    expect(calls).toEqual(['from 17 by 1']);
+    const asked: string[] = [];
+    const { view, calls } = viewport(17, engine([0, 7, 14], asked));
+    view.jumpToPrompt(1);
+    expect([asked, calls]).toEqual([['from 17 by 1'], []]);
     expect(view.y).toBe(0);
   });
 });

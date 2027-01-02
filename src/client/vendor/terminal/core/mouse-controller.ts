@@ -4,17 +4,16 @@
 // (ADR 051). Moved out of terminal.ts (ADR 061).
 
 import { type MouseEventReport, mouseReportText } from '../input/mouse-report';
-import {
-  type Disposable,
-  DisposableStore,
-  listen,
-} from '../lifecycle/disposable-store';
+import { type Disposable, DisposableStore, listen } from '../lifecycle/disposable-store';
+import type { LinkDetector } from '../link-detector';
 import type { ILink } from '../link-types';
 import { MenuSource, rightClickAction } from '../mouse-route';
 import { browserClock, type Clock } from './clock';
-import type { MouseHost } from './host-types';
+import type { ScrollbarController } from './scrollbar-controller';
 import { MOUSE_MOVE_THROTTLE_MS } from './terminal-constants';
+import type { TerminalContext } from './terminal-context';
 import {
+  cellDevicePixels,
   linkViewportRange,
   mouseCursorFor,
   mouseSurface,
@@ -22,9 +21,28 @@ import {
   viewportRowToBufferRow,
 } from './terminal-geometry';
 
+/** The selection calls a right-click makes (SelectionManager, ADR 051). */
+export interface MenuSelection {
+  getSelection(): string;
+  copySelection(): boolean;
+  clearSelection(): void;
+  /** Readies the textarea under the pointer so the browser menu offers Copy. */
+  prepareContextMenu(e: MouseEvent): void;
+}
+
+/** Where the mouse's events go, besides the app. */
+export interface MouseTargets {
+  readonly links: Pick<LinkDetector, 'getLinkAt'>;
+  readonly selection: MenuSelection;
+  /** A drag in progress takes a move first. */
+  readonly scrollbar: Pick<ScrollbarController, 'drag'>;
+  /** A right-click asks to paste (onPasteRequest). */
+  requestPaste(): void;
+}
+
 /**
  * Link hover and click, the mouse report encoder and the context menu, on the listeners
- * Terminal.open() adds after its scrollbar press: move, leave, click, then the menu's
+ * the terminal adds after its scrollbar press: move, leave, click, then the menu's
  * press, key and contextmenu.
  */
 export class MouseController implements Disposable {
@@ -33,17 +51,16 @@ export class MouseController implements Disposable {
   private pendingMove?: MouseEvent;
   // Whether a contextmenu came from a button or the keyboard (webtty, ADR 051)
   private readonly menuSource = new MenuSource();
-  private listeners?: DisposableStore;
+  private readonly listeners = new DisposableStore();
 
+  /** Adds the container's listeners, in their fixed order. */
   constructor(
-    private readonly host: MouseHost,
+    private readonly terminal: TerminalContext,
+    private readonly targets: MouseTargets,
     private readonly clock: Clock = browserClock,
-  ) {}
-
-  /** Adds the container's listeners, in the order Terminal.open() always added them. */
-  attach(container: HTMLElement): void {
-    const listeners = new DisposableStore();
-    this.listeners = listeners;
+  ) {
+    const { listeners } = this;
+    const container = terminal.element;
     listeners.add(listen(container, 'mousemove', this.move));
     listeners.add(listen(container, 'mouseleave', this.leave));
     listeners.add(listen(container, 'click', this.click));
@@ -60,7 +77,7 @@ export class MouseController implements Disposable {
       this.throttle = undefined;
     }
     this.pendingMove = undefined;
-    this.listeners?.dispose();
+    this.listeners.dispose();
   }
 
   /**
@@ -69,11 +86,9 @@ export class MouseController implements Disposable {
    * not get one. (webtty, ADR 049)
    */
   encode(event: MouseEventReport): string {
-    const host = this.host;
-    const engine = host.engine();
-    const renderer = host.renderer();
+    const { canvas, element, renderer, wasmTerm: engine, cols, rows } = this.terminal;
     const metrics = renderer.getMetrics();
-    const rect = host.canvas().getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     const { geometry, x, y } = mouseSurface(
       event.clientX,
       event.clientY,
@@ -81,13 +96,13 @@ export class MouseController implements Disposable {
         left: rect.left,
         // Viewport row 0 starts the scroll offset below the canvas top (ADR 043)
         top: rect.top + renderer.scrollOffset,
-        cols: host.cols(),
-        rows: host.rows(),
+        cols,
+        rows,
         cellWidth: metrics.width,
         cellHeight: metrics.height,
       },
-      host.element().getBoundingClientRect(),
-      host.cellPixelSize(),
+      element.getBoundingClientRect(),
+      cellDevicePixels(metrics),
     );
     engine.setMouseGeometry(geometry);
     const { clientX: _x, clientY: _y, ...input } = event;
@@ -100,7 +115,7 @@ export class MouseController implements Disposable {
    * move inside the period is looked at when it ends.
    */
   private readonly move = (e: MouseEvent): void => {
-    if (this.host.dragScrollbar(e)) return;
+    if (this.targets.scrollbar.drag(e)) return;
     if (this.throttle) {
       this.pendingMove = e;
       return;
@@ -118,11 +133,11 @@ export class MouseController implements Disposable {
 
   /** The link under the pointer, looked up by its absolute buffer row. */
   private linkAt(e: MouseEvent): Promise<ILink | undefined> {
-    const host = this.host;
-    const rect = host.canvas().getBoundingClientRect();
-    const { x, y } = pointerCell(e.clientX, e.clientY, rect, host.renderer());
-    const scrollback = host.engine().getScrollbackLength();
-    return host.links().getLinkAt(x, viewportRowToBufferRow(y, scrollback, host.viewportY()));
+    const { canvas, renderer, wasmTerm, viewportY } = this.terminal;
+    const rect = canvas.getBoundingClientRect();
+    const { x, y } = pointerCell(e.clientX, e.clientY, rect, renderer);
+    const row = viewportRowToBufferRow(y, wasmTerm.getScrollbackLength(), viewportY);
+    return this.targets.links.getLinkAt(x, row);
   }
 
   /**
@@ -140,35 +155,26 @@ export class MouseController implements Disposable {
   }
 
   private setHovered(link: ILink | undefined): void {
-    const host = this.host;
+    const { element, canvas, renderer, wasmTerm, viewportY, rows } = this.terminal;
     this.hoveredLink = link;
     // The cursor on both the container and the canvas
     const cursorStyle = mouseCursorFor(link);
-    host.element().style.cursor = cursorStyle;
-    host.canvas().style.cursor = cursorStyle;
+    element.style.cursor = cursorStyle;
+    canvas.style.cursor = cursorStyle;
     // The underline: the link's own range, OSC 8 or regex, while any of it is in view (webtty)
-    host
-      .renderer()
-      .setHoveredLinkRange(
-        link
-          ? linkViewportRange(
-              link.range,
-              host.engine().getScrollbackLength(),
-              host.viewportY(),
-              host.rows(),
-            )
-          : null,
-      );
+    renderer.setHoveredLinkRange(
+      link ? linkViewportRange(link.range, wasmTerm.getScrollbackLength(), viewportY, rows) : null,
+    );
   }
 
   /** The pointer left the container: no link is hovered. */
   private readonly leave = (): void => {
-    const host = this.host;
-    host.renderer().setHoveredLinkRange(null);
+    const { element, canvas, renderer } = this.terminal;
+    renderer.setHoveredLinkRange(null);
     if (!this.hoveredLink) return;
     this.hoveredLink = undefined;
-    host.element().style.cursor = mouseCursorFor(undefined);
-    host.canvas().style.cursor = mouseCursorFor(undefined);
+    element.style.cursor = mouseCursorFor(undefined);
+    canvas.style.cursor = mouseCursorFor(undefined);
   };
 
   /**
@@ -198,11 +204,10 @@ export class MouseController implements Disposable {
    * always showed the menu, from the selection manager, ADR 051)
    */
   private readonly contextMenu = (e: MouseEvent): void => {
-    const host = this.host;
-    const selection = host.selection();
-    const behavior = host.rightClickBehavior();
+    const { selection } = this.targets;
+    const behavior = this.terminal.options.rightClickBehavior;
     const action = rightClickAction({
-      tracking: host.engine().hasMouseTracking(),
+      tracking: this.terminal.wasmTerm.hasMouseTracking(),
       shiftKey: e.shiftKey,
       fromKeyboard: this.menuSource.fromKeyboard(e),
       behavior,
@@ -217,7 +222,7 @@ export class MouseController implements Disposable {
       selection.copySelection();
       selection.clearSelection();
     } else if (action === 'paste') {
-      host.requestPaste();
+      this.targets.requestPaste();
     }
   };
 }

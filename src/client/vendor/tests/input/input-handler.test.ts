@@ -3,7 +3,8 @@ import { createDomWindow, type DomWindow } from '../../../test-support/dom-windo
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { TerminalEngine } from '../../engine/engine-types';
 import type { MouseEventReport, MouseTrackingConfig } from '../../terminal/input/mouse-report';
-import { InputHandler, type InputHandlerOptions } from '../../terminal/input-handler';
+import { InputHandler, type InputSink } from '../../terminal/input-handler';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,
@@ -32,24 +33,38 @@ beforeEach(() => {
 
 afterEach(() => dom.close());
 
+/** What a test gives an InputHandler, each with a default that does nothing. */
+interface Options {
+  /** Application cursor keys (DECCKM) are on. */
+  appCursor?: boolean;
+  encodeKey?: TerminalEngine['encodeKey'];
+  onData?: InputSink;
+  onCopy?: () => boolean;
+  mouseConfig?: MouseTrackingConfig;
+  clock?: ManualClock;
+}
+
 /** An InputHandler on the test's container and textarea, recording what it sends. */
-function handler(
-  options: Partial<InputHandlerOptions> & { appCursor?: boolean } = {},
-): InputHandler {
-  const { appCursor, ...rest } = options;
-  return new InputHandler({
-    engine,
-    container,
-    onData: (data, mouseReport) => {
-      sent.push(data);
-      reports.push(mouseReport ?? false);
+function handler({ appCursor = false, mouseConfig, ...options }: Options = {}): InputHandler {
+  const terminal = terminalContext({
+    element: container,
+    textarea,
+    options: { engine: options.encodeKey ? { ...engine, encodeKey: options.encodeKey } : engine },
+    wasmTerm: {
+      getMode: (mode) => mode === 1 && appCursor,
+      hasMouseTracking: () => mouseConfig?.hasMouseTracking() ?? false,
     },
-    getMode: (mode) => mode === 1 && !!appCursor,
-    onCopy: () => false,
-    inputElement: textarea,
-    mouseConfig: { hasMouseTracking: () => false, encode: () => '' },
-    ...rest,
   });
+  const record: InputSink = (data, mouseReport) => {
+    sent.push(data);
+    reports.push(mouseReport ?? false);
+  };
+  const targets = {
+    send: options.onData ?? record,
+    copySelection: options.onCopy ?? (() => false),
+    mouse: { encode: (event: MouseEventReport) => mouseConfig?.encode(event) ?? '' },
+  };
+  return new InputHandler(terminal, targets, options.clock);
 }
 
 /** Fires a keydown on the container; returns whether it was prevented and whether it propagated. */
@@ -186,11 +201,10 @@ describe('InputHandler keys', () => {
 
   test('an encoding failure is logged, not thrown, and the key is not prevented', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
-    handler({
-      getMode: () => {
-        throw new Error('freed');
-      },
-    });
+    const encodeKey = () => {
+      throw new Error('freed');
+    };
+    handler({ encodeKey });
     expect(keydown('ArrowUp', 'ArrowUp').prevented).toBe(false);
     expect(sent).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -206,10 +220,10 @@ describe('InputHandler key encoder', () => {
       asked.push([code, key, cursorKeys]);
       return '<key>';
     };
-    handler({ engine: { encodeKey }, appCursor: true });
+    handler({ encodeKey, appCursor: true });
     keydown('F1', 'F1');
     expect(sent).toEqual(['<key>']);
-    handler({ engine: { encodeKey } });
+    handler({ encodeKey });
     keydown('F1', 'F1');
     expect(asked).toEqual([
       ['F1', 'F1', true],

@@ -12,13 +12,14 @@ import {
   toDisposable,
 } from '../lifecycle/disposable-store';
 import { browserClock, type Clock } from './clock';
-import type { FocusHost } from './host-types';
 import { FOCUS_EVENT_MODE } from './terminal-constants';
+import type { TerminalContext } from './terminal-context';
 
 /** The window and document the tracker listens on and reads, injected so tests pass fakes. */
 export interface FocusEnv {
   readonly window: ListenerTarget;
-  readonly document: ListenerTarget & Pick<Document, 'activeElement' | 'visibilityState' | 'hasFocus'>;
+  readonly document: ListenerTarget &
+    Pick<Document, 'activeElement' | 'visibilityState' | 'hasFocus'>;
 }
 
 /** The page's own window and document, read when the terminal opens. */
@@ -34,23 +35,19 @@ export class FocusTracker implements Disposable {
   private focused = false;
   // Whether mode 1004 was on after the last write
   private reporting = false;
-  private env?: FocusEnv;
-  private listeners?: DisposableStore;
-
-  /** `clock` runs focusContainer()'s second try. */
-  constructor(
-    private readonly host: FocusHost,
-    private readonly clock: Clock = browserClock,
-  ) {}
+  private readonly listeners = new DisposableStore();
 
   /**
-   * Adds the focus listeners, in the order Terminal.open() always added them: the
-   * container's redirect, the window's, then the four that follow focus.
+   * Adds the focus listeners in their fixed order: the container's redirect, the window's,
+   * then the four that follow focus. `clock` runs focusContainer()'s second try.
    */
-  attach(container: HTMLElement, env: FocusEnv = browserFocusEnv()): void {
-    this.env = env;
-    const listeners = new DisposableStore();
-    this.listeners = listeners;
+  constructor(
+    private readonly terminal: TerminalContext,
+    private readonly env: FocusEnv = browserFocusEnv(),
+    private readonly clock: Clock = browserClock,
+  ) {
+    const { listeners } = this;
+    const container = terminal.element;
     // Never let the container hold focus, or the browser writes IME composition
     // text into it; input goes to the textarea. This covers clicks in the padding,
     // tab focus and focus(). (webtty)
@@ -72,7 +69,7 @@ export class FocusTracker implements Disposable {
    * pending refocus (ADR 065). Calling it again does nothing.
    */
   dispose(): void {
-    this.listeners?.dispose();
+    this.listeners.dispose();
   }
 
   /**
@@ -80,21 +77,20 @@ export class FocusTracker implements Disposable {
    * need for the focus to stick. The container passes it on to the textarea.
    */
   focusContainer(): void {
-    const listeners = this.listeners;
-    if (!listeners) return;
-    this.host.element().focus();
+    const { listeners } = this;
+    this.terminal.element.focus();
     // The second try is cancelled by dispose(), and forgets itself once it has run
     let pending: Disposable | undefined;
     const id = this.clock.setTimeout(() => {
       if (pending) listeners.delete(pending);
-      this.host.element().focus();
+      this.terminal.element.focus();
     }, 0);
     pending = listeners.add(toDisposable(() => this.clock.clearTimeout(id)));
   }
 
   /** After a write: Ghostty reports the focus when the app turns mode 1004 on. */
   followMode(): void {
-    const reporting = this.host.engine().getMode(FOCUS_EVENT_MODE);
+    const reporting = this.terminal.wasmTerm.getMode(FOCUS_EVENT_MODE);
     if (reporting && !this.reporting) this.report();
     this.reporting = reporting;
   }
@@ -109,16 +105,16 @@ export class FocusTracker implements Disposable {
    * sent while there was none were dropped.
    */
   resync(): void {
-    if (this.host.engine().getMode(FOCUS_EVENT_MODE)) this.report();
+    if (this.terminal.wasmTerm.getMode(FOCUS_EVENT_MODE)) this.report();
   }
 
   /** Sends focus that lands on the container itself to the textarea. (webtty) */
   private readonly redirect = (e: FocusEvent): void => {
-    if (e.target === this.host.element()) this.host.textarea().focus();
+    if (e.target === this.terminal.element) this.terminal.textarea.focus();
   };
 
   private readonly windowFocused = (): void => {
-    if (this.env!.document.activeElement === this.host.element()) this.host.textarea().focus();
+    if (this.env.document.activeElement === this.terminal.element) this.terminal.textarea.focus();
   };
 
   /** Focus came into the container, or its window got focus back. */
@@ -132,7 +128,7 @@ export class FocusTracker implements Disposable {
    */
   private readonly lost = (e: FocusEvent): void => {
     const next = e.relatedTarget as Node | null;
-    if (next && this.host.element().contains(next)) return;
+    if (next && this.terminal.element.contains(next)) return;
     this.setFocused(false);
   };
 
@@ -146,20 +142,20 @@ export class FocusTracker implements Disposable {
    * focus is read again here.
    */
   private readonly visibilityChanged = (): void => {
-    const doc = this.env!.document;
+    const doc = this.env.document;
     const shown = doc.visibilityState === 'visible' && doc.hasFocus();
-    this.setFocused(shown && !!this.host.element().contains(doc.activeElement));
+    this.setFocused(shown && !!this.terminal.element.contains(doc.activeElement));
   };
 
   private setFocused(focused: boolean): void {
     if (focused === this.focused) return;
     this.focused = focused;
-    if (this.host.engine().getMode(FOCUS_EVENT_MODE)) this.report();
+    if (this.terminal.wasmTerm.getMode(FOCUS_EVENT_MODE)) this.report();
   }
 
   /** Sends `CSI I` or `CSI O` for the current focus, encoded by the engine. */
   private report(): void {
-    const report = new TextDecoder().decode(this.host.engine().encodeFocus(this.focused));
-    if (report) this.host.send(report);
+    const report = new TextDecoder().decode(this.terminal.wasmTerm.encodeFocus(this.focused));
+    if (report) this.terminal.send(report);
   }
 }

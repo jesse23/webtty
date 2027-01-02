@@ -1,15 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import type { EngineTerminal } from '../../engine/engine-types';
-import type {
-  LinkSource,
-  MenuSelection,
-  WheelEngine,
-  WheelHost,
-} from '../../terminal/core/host-types';
-import { MouseController } from '../../terminal/core/mouse-controller';
+import { MouseController, type MouseTargets } from '../../terminal/core/mouse-controller';
 import { WheelController } from '../../terminal/core/wheel-controller';
 import { AT_ONCE, type Pace } from '../../terminal/glide';
+import type { MouseEventReport } from '../../terminal/input/mouse-report';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that
@@ -17,7 +13,7 @@ import { loadEngine } from '../support/wasm';
 // (ADR 045), with a recording pacer and container.
 
 interface Options {
-  engine?: WheelEngine;
+  engine?: Partial<EngineTerminal>;
   /** What the mouse encoder returns, `<button>` by default. */
   encoded?: string;
 }
@@ -27,22 +23,20 @@ function wheelOn(options: Options = {}) {
   const pushed: [string, number, number, Pace][] = [];
   const log: string[] = [];
   const container = new RecordingTarget('container');
-  const host: WheelHost = {
-    engine: () => options.engine ?? engineIn({}),
-    cellHeight: () => 20,
-    rows: () => 10,
-    mouseScrollSpeed: () => 1,
-    encodeMouse: (event) => options.encoded ?? `<${event.button}>`,
-    send: (data) => log.push(data),
-  };
+  const terminal = terminalContext({
+    element: container,
+    wasmTerm: options.engine ?? engineIn({}),
+    renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
+    rows: 10,
+  });
+  const mouse = { encode: ({ button }: MouseEventReport) => options.encoded ?? `<${button}>` };
   const pacer = {
     push: (seq: string, dir: number, count: number, pace: Pace) =>
       pushed.push([seq, dir, count, pace]),
     cancel: () => log.push('cancel'),
     answered: () => log.push('answered'),
   };
-  const controller = new WheelController(host, pacer);
-  controller.attach(container as unknown as HTMLElement);
+  const controller = new WheelController(terminal, mouse, pacer);
   return { controller, container, pushed, log };
 }
 
@@ -71,12 +65,16 @@ function wheelEvent(deltaY: number, mods: object = {}) {
 }
 
 /** An engine stand-in in one state. */
-function engineIn(state: { tracking?: boolean; alternate?: boolean; appCursor?: boolean }) {
+function engineIn(state: {
+  tracking?: boolean;
+  alternate?: boolean;
+  appCursor?: boolean;
+}): Partial<EngineTerminal> {
   return {
     hasMouseTracking: () => state.tracking ?? false,
     isAlternateScreen: () => state.alternate ?? false,
     getMode: (mode: number) => mode === 1 && (state.appCursor ?? false),
-  } as WheelEngine;
+  };
 }
 
 describe('WheelController listener', () => {
@@ -92,16 +90,15 @@ describe('WheelController listener', () => {
     expect(container.removed).toHaveLength(1);
   });
 
-  test('the default pacer sends through the host', () => {
+  test('the default pacer sends to the app', () => {
     const sent: string[] = [];
-    const controller = new WheelController({
-      engine: () => engineIn({ alternate: true }),
-      cellHeight: () => 20,
-      rows: () => 10,
-      mouseScrollSpeed: () => 1,
-      encodeMouse: () => '',
-      send: (data) => sent.push(data),
+    const terminal = terminalContext({
+      element: new RecordingTarget('container'),
+      wasmTerm: engineIn({ alternate: true }),
+      renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
+      send: (data) => void sent.push(data),
     });
+    const controller = new WheelController(terminal, { encode: () => '' });
     controller.handle(wheelEvent(2).event);
     expect(sent).toEqual(['\x1b[B\x1b[B']);
     controller.dispose();
@@ -187,39 +184,21 @@ describe('WheelController in mouse-tracking apps', () => {
     const loaded = await loadEngine();
     const wasmTerm: EngineTerminal = loaded.createTerminal(40, 10);
     wasmTerm.write(modes);
-    const mouse = new MouseController({
-      element: () =>
-        ({
-          getBoundingClientRect: () => ({ left: 0, top: 0, right: 410, bottom: 210 }),
-        }) as HTMLElement,
-      canvas: () => ({ getBoundingClientRect: () => ({ left: 5, top: 5 }) }) as HTMLCanvasElement,
-      engine: () => wasmTerm,
-      renderer: () => ({
-        charWidth: 10,
-        charHeight: 20,
-        scrollOffset: 0,
-        getMetrics: () => ({ width: 10, height: 20 }),
-        setHoveredLinkRange: () => {},
-      }),
-      links: () => ({}) as LinkSource,
-      selection: () => ({}) as MenuSelection,
-      rows: () => 10,
-      cols: () => 40,
-      viewportY: () => 0,
-      cellPixelSize: () => ({ width: 10, height: 20 }),
-      rightClickBehavior: () => 'contextMenu',
-      dragScrollbar: () => false,
-      requestPaste: () => {},
-    });
     const sent: string[] = [];
-    const wheel = new WheelController({
-      engine: () => wasmTerm,
-      cellHeight: () => 20,
-      rows: () => 10,
-      mouseScrollSpeed: () => 1,
-      encodeMouse: (event) => mouse.encode(event),
-      send: (data) => sent.push(data),
+    const element = Object.assign(new RecordingTarget('container'), {
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 410, bottom: 210 }),
     });
+    const terminal = terminalContext({
+      element,
+      canvas: { getBoundingClientRect: () => ({ left: 5, top: 5 }) },
+      wasmTerm,
+      renderer: { scrollOffset: 0, getMetrics: () => ({ width: 10, height: 20 }) },
+      cols: 40,
+      rows: 10,
+      send: (data) => void sent.push(data),
+    });
+    const mouse = new MouseController(terminal, {} as MouseTargets);
+    const wheel = new WheelController(terminal, mouse);
     // The app answers each event's ticks at once, so the next ones go (ADR 069)
     const send = (deltaY: number, clientX: number, clientY: number, mods: object = {}) => {
       wheel.handle(wheelEvent(deltaY, { clientX, clientY, ...mods }).event);

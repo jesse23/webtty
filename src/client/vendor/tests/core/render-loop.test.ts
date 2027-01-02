@@ -1,23 +1,29 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { RenderLoopHost } from '../../terminal/core/host-types';
-import { RenderLoop } from '../../terminal/core/render-loop';
+import { type FrameSteps, RenderLoop } from '../../terminal/core/render-loop';
+import { terminalContext } from '../support/fake-terminal-context';
 
 // The render loop on a manual clock: each frame's fixed order (ADR 061), the first frame
 // run at once, stopping and restarting, and one frame callback reused for every frame.
 
-/** A loop whose host logs each step; `replies` says whether replies are waiting. */
+/** A loop whose steps are logged; `replies` says whether replies are waiting. */
 function loop(start = 100) {
   const clock = new ManualClock(start);
   const calls: string[] = [];
+  /** When the sync hold was asked to end an update past its time. */
+  const expired: number[] = [];
   const state = { replies: false, held: false };
-  const host: RenderLoopHost = {
+  const terminal = terminalContext({ wasmTerm: { hasResponse: () => state.replies } });
+  const steps: FrameSteps = {
     beforeRender: (now) => calls.push(`beforeRender ${now}`),
-    stepFind: (now) => calls.push(`stepFind ${now}`),
-    renderHeld: () => state.held,
-    render: () => calls.push('render'),
-    hasReplies: () => state.replies,
-    drainReplies: () => calls.push('drainReplies'),
+    finder: { step: (now) => calls.push(`stepFind ${now}`) },
+    sync: {
+      expire: (now) => expired.push(now),
+      held: () => state.held,
+      frameHeld: () => calls.push('frameHeld'),
+    },
+    paint: () => calls.push('render'),
+    writes: { drainReplies: () => calls.push('drainReplies') },
     anchorTextarea: () => calls.push('anchorTextarea'),
   };
   const callbacks = new Set<unknown>();
@@ -28,7 +34,8 @@ function loop(start = 100) {
       return clock.requestAnimationFrame(callback);
     },
   };
-  return { clock, calls, state, callbacks, renderLoop: new RenderLoop(host, counted) };
+  const renderLoop = new RenderLoop(terminal, steps, counted);
+  return { clock, calls, expired, state, callbacks, renderLoop };
 }
 
 describe('RenderLoop', () => {
@@ -54,14 +61,21 @@ describe('RenderLoop', () => {
     ]);
   });
 
-  test("a frame inside the app's synchronized update skips only the render (ADR 067)", () => {
-    const { calls, clock, state, renderLoop } = loop(0);
+  test("a frame inside the app's synchronized update skips only the render, and says so (ADR 067)", () => {
+    const { calls, clock, expired, state, renderLoop } = loop(0);
     renderLoop.start();
     calls.length = 0;
     state.held = true;
     state.replies = true;
     clock.frame(16);
-    expect(calls).toEqual(['beforeRender 16', 'stepFind 16', 'drainReplies', 'anchorTextarea']);
+    expect(calls).toEqual([
+      'beforeRender 16',
+      'stepFind 16',
+      'frameHeld',
+      'drainReplies',
+      'anchorTextarea',
+    ]);
+    expect(expired).toEqual([0, 16]);
     expect(clock.pending.frames).toBe(1);
   });
 

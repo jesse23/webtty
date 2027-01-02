@@ -13,8 +13,8 @@ import {
   scrollbarTrackHeight,
 } from '../render/scrollbar-geometry';
 import { browserClock, type Clock } from './clock';
-import type { ScrollbarHost } from './host-types';
 import { SCROLLBAR_FADE_DURATION_MS, SCROLLBAR_HIDE_DELAY_MS } from './terminal-constants';
+import type { TerminalContext } from './terminal-context';
 
 /**
  * The scrollbar's press, drag and visibility. The press listener is added in the capture
@@ -29,31 +29,30 @@ export class ScrollbarController {
   private hideTimeout?: number;
   // The next frame of each fade still running
   private readonly fadeFrames = new Set<number>();
-  private listeners?: DisposableStore;
+  private readonly listeners = new DisposableStore();
 
+  /**
+   * Adds the container's capture press. `render` renders a frame with the scrollbar at an
+   * opacity.
+   */
   constructor(
-    private readonly host: ScrollbarHost,
+    private readonly terminal: TerminalContext,
+    private readonly render: (opacity: number) => void,
     private readonly clock: Clock = browserClock,
-  ) {}
+  ) {
+    this.listeners.add(listen(terminal.element, 'mousedown', this.press, { capture: true }));
+  }
 
   /** The opacity every render paints the scrollbar at: 0 hidden, 1 shown. */
   get opacity(): number {
     return this.shownOpacity;
   }
 
-  /** Adds the container's capture press, at the position Terminal.open() always added it. */
-  attach(container: HTMLElement): void {
-    const listeners = new DisposableStore();
-    this.listeners = listeners;
-    listeners.add(listen(container, 'mousedown', this.press, { capture: true }));
-  }
-
   /**
    * Adds the document's mouseup, so a drag ends even when released outside the canvas;
-   * open() adds it after the mouse controller's listeners, and dispose() removes it.
+   * the terminal adds it after the mouse controller's listeners, and dispose() removes it.
    */
   watchRelease(doc: ListenerTarget): void {
-    if (!this.listeners || this.listeners.isDisposed) this.listeners = new DisposableStore();
     this.listeners.add(listen(doc, 'mouseup', this.release));
   }
 
@@ -62,7 +61,7 @@ export class ScrollbarController {
    * it again does nothing.
    */
   dispose(): void {
-    this.listeners?.dispose();
+    this.listeners.dispose();
     this.cancelHide();
     for (const id of this.fadeFrames) this.clock.cancelAnimationFrame(id);
     this.fadeFrames.clear();
@@ -92,14 +91,13 @@ export class ScrollbarController {
 
   /** A press in the scrollbar's column: on the thumb it starts a drag, on the track it jumps. */
   private readonly press = (e: MouseEvent): void => {
-    const canvas = this.host.canvas();
-    const scrollOffset = this.host.scrollOffset();
-    const scrollbackLength = this.host.getScrollbackLength();
+    const { canvas, renderer, rows, viewportY } = this.terminal;
+    const scrollbackLength = this.terminal.wasmTerm.getScrollbackLength();
     if (scrollbackLength === 0) return;
 
     const rect = canvas.getBoundingClientRect();
     // The scrollbar is painted over the rows in view (webtty, ADR 043)
-    const mouseY = e.clientY - rect.top - scrollOffset;
+    const mouseY = e.clientY - rect.top - renderer.scrollOffset;
     if (!inScrollbarColumn(e.clientX - rect.left, rect.width)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -107,8 +105,7 @@ export class ScrollbarController {
     e.stopImmediatePropagation();
 
     const trackHeight = scrollbarTrackHeight(rect.height);
-    const thumbHeight = scrollbarThumbHeight(this.host.rows(), scrollbackLength, trackHeight);
-    const viewportY = this.host.viewportY();
+    const thumbHeight = scrollbarThumbHeight(rows, scrollbackLength, trackHeight);
     const thumbY = scrollbarThumbY(viewportY, scrollbackLength, trackHeight, thumbHeight);
     if (mouseY >= thumbY && mouseY <= thumbY + thumbHeight) {
       this.dragging = true;
@@ -121,7 +118,7 @@ export class ScrollbarController {
       // The track: top is the start of the scrollback, bottom the current output
       const scrollFraction = 1 - (mouseY - SCROLLBAR_PADDING) / trackHeight;
       const target = Math.round(scrollFraction * scrollbackLength);
-      this.host.scrollToLine(Math.max(0, Math.min(scrollbackLength, target)));
+      this.terminal.scrollToLine(Math.max(0, Math.min(scrollbackLength, target)));
     }
   };
 
@@ -130,28 +127,27 @@ export class ScrollbarController {
     if (!this.dragging) return;
     this.dragging = false;
     this.dragStartY = null;
-    const canvas = this.host.canvas();
+    const { canvas } = this.terminal;
     canvas.style.userSelect = '';
     canvas.style.webkitUserSelect = '';
-    if (this.visible && this.host.getScrollbackLength() > 0) this.show();
+    if (this.visible && this.terminal.wasmTerm.getScrollbackLength() > 0) this.show();
   };
 
   /** Moves the view by the thumb's travel since the press, in proportion to the scrollback. */
   private dragTo(e: MouseEvent): void {
     if (this.dragStartY === null) return;
-    const canvas = this.host.canvas();
-    const scrollOffset = this.host.scrollOffset();
-    const scrollbackLength = this.host.getScrollbackLength();
+    const { canvas, renderer, rows } = this.terminal;
+    const scrollbackLength = this.terminal.wasmTerm.getScrollbackLength();
     if (scrollbackLength === 0) return;
 
     const rect = canvas.getBoundingClientRect();
-    const deltaY = e.clientY - rect.top - scrollOffset - this.dragStartY;
+    const deltaY = e.clientY - rect.top - renderer.scrollOffset - this.dragStartY;
     const trackHeight = scrollbarTrackHeight(rect.height);
-    const thumbHeight = scrollbarThumbHeight(this.host.rows(), scrollbackLength, trackHeight);
+    const thumbHeight = scrollbarThumbHeight(rows, scrollbackLength, trackHeight);
     // The thumb moves against the view: thumb down is viewportY down
     const scrollFraction = -deltaY / (trackHeight - thumbHeight);
     const target = this.dragStartViewportY + Math.round(scrollFraction * scrollbackLength);
-    this.host.scrollToLine(Math.max(0, Math.min(scrollbackLength, target)));
+    this.terminal.scrollToLine(Math.max(0, Math.min(scrollbackLength, target)));
   }
 
   private hide(): void {
@@ -179,14 +175,14 @@ export class ScrollbarController {
       this.fadeFrames.delete(frame);
       const progress = Math.min((this.clock.now() - start) / SCROLLBAR_FADE_DURATION_MS, 1);
       this.shownOpacity = direction === 'in' ? progress : from * (1 - progress);
-      this.host.render(this.shownOpacity);
+      this.render(this.shownOpacity);
       if (progress < 1) {
         frame = this.clock.requestAnimationFrame(animate);
         this.fadeFrames.add(frame);
       } else if (direction === 'out') {
         this.visible = false;
         this.shownOpacity = 0;
-        this.host.render(0);
+        this.render(0);
       }
     };
     animate();

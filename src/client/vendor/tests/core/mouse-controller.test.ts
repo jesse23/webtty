@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import type {
-  LinkSource,
-  MenuSelection,
-  MouseEngine,
-  MouseHost,
-  MouseRenderer,
-} from '../../terminal/core/host-types';
-import { MouseController } from '../../terminal/core/mouse-controller';
+import type { EngineTerminal } from '../../engine/engine-types';
+import {
+  type MenuSelection,
+  MouseController,
+  type MouseTargets,
+} from '../../terminal/core/mouse-controller';
+import type { RendererView } from '../../terminal/core/terminal-context';
 import { LinkDetector } from '../../terminal/link-detector';
 import type { ILink } from '../../terminal/link-types';
 import type { RightClickBehavior } from '../../terminal/mouse-route';
+import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';
 
 // The terminal's mouse: the link hover, throttled to one lookup per 16 ms, link clicks,
@@ -28,8 +28,8 @@ function fakeLink(log: string[], name = 'link'): ILink {
 }
 
 interface Options {
-  engine?: MouseEngine;
-  links?: LinkSource;
+  engine?: Partial<EngineTerminal>;
+  links?: MouseTargets['links'];
   selection?: MenuSelection;
   rightClickBehavior?: RightClickBehavior;
   dragging?: boolean;
@@ -42,50 +42,47 @@ interface Options {
 function mouse(options: Options = {}) {
   const log: string[] = [];
   const clock = new ManualClock();
-  const container = new RecordingTarget('container');
-  const element = {
+  const container = Object.assign(new RecordingTarget('container'), {
     style: { cursor: '' },
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 240, bottom: 64 }),
-  };
+  });
   const canvas = { style: { cursor: '' }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-  const renderer: MouseRenderer = {
+  const renderer: Partial<RendererView> = {
     charWidth: 8,
     charHeight: 16,
     scrollOffset: 0,
     getMetrics: () => ({ width: 8, height: 16 }),
-    setHoveredLinkRange: (range) => log.push(`underline ${JSON.stringify(range)}`),
+    setHoveredLinkRange: (range) => void log.push(`underline ${JSON.stringify(range)}`),
   };
-  const engine =
-    options.engine ??
-    ({ getScrollbackLength: () => 0, hasMouseTracking: () => false } as MouseEngine);
-  const host: MouseHost = {
-    element: () => element as unknown as HTMLElement,
-    canvas: () => canvas as unknown as HTMLCanvasElement,
-    engine: () => engine,
-    renderer: () => renderer,
-    links: () => options.links ?? { getLinkAt: async () => undefined },
-    selection: () => options.selection ?? ({} as MenuSelection),
-    rows: () => 4,
-    cols: () => 30,
-    viewportY: () => 0,
-    cellPixelSize: () => ({ width: 8, height: 16 }),
-    rightClickBehavior: () => options.rightClickBehavior ?? 'contextMenu',
-    dragScrollbar: () => {
-      if (!options.dragging) return false;
-      log.push('drag');
-      return true;
+  const terminal = terminalContext({
+    element: container,
+    canvas,
+    renderer,
+    wasmTerm: options.engine ?? { getScrollbackLength: () => 0, hasMouseTracking: () => false },
+    cols: 30,
+    rows: 4,
+    options: { rightClickBehavior: options.rightClickBehavior ?? 'contextMenu' },
+  });
+  const targets: MouseTargets = {
+    links: options.links ?? { getLinkAt: async () => undefined },
+    selection: options.selection ?? ({} as MenuSelection),
+    scrollbar: {
+      drag: () => {
+        if (!options.dragging) return false;
+        log.push('drag');
+        return true;
+      },
     },
     requestPaste: () => log.push('paste'),
   };
-  const controller = new MouseController(host, clock);
-  controller.attach(container as unknown as HTMLElement);
+  const controller = new MouseController(terminal, targets, clock);
   const move = (clientX: number, clientY: number) =>
     container.dispatch({ type: 'mousemove', clientX, clientY } as unknown as Event);
-  return { controller, container, clock, log, element, canvas, move };
+  return { controller, container, clock, log, canvas, move };
 }
 
 /** A LinkSource whose every lookup is logged and finds `link`. */
-function lookups(log: string[], link?: ILink): LinkSource {
+function lookups(log: string[], link?: ILink): MouseTargets['links'] {
   return {
     getLinkAt: async (col, row) => {
       log.push(`lookup ${col},${row}`);
@@ -158,7 +155,7 @@ describe('MouseController link hover', () => {
     const t = mouse({ links: lookups(log, fakeLink(log)) });
     t.move(17, 17);
     await settle();
-    expect(t.element.style.cursor).toBe('pointer');
+    expect(t.container.style.cursor).toBe('pointer');
     expect(t.canvas.style.cursor).toBe('pointer');
     expect(log).toEqual(['lookup 2,1']);
     expect(t.log).toEqual(['underline {"startX":2,"startY":1,"endX":5,"endY":1}']);
@@ -169,7 +166,7 @@ describe('MouseController link hover', () => {
     expect(t.log).toHaveLength(1);
     t.container.dispatch({ type: 'mouseleave' });
     expect(t.log.at(-1)).toBe('underline null');
-    expect(t.element.style.cursor).toBe('default');
+    expect(t.container.style.cursor).toBe('default');
     expect(t.canvas.style.cursor).toBe('default');
   });
 

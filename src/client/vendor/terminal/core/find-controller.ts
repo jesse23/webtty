@@ -6,7 +6,7 @@
 import type { SearchState } from '../../engine/engine-types';
 import { type FindAnchor, keptViewportY, viewportYToShow } from '../search';
 import { browserClock, type Clock } from './clock';
-import type { FindHost } from './host-types';
+import type { TerminalContext } from './terminal-context';
 import { FIND_READ_BACKOFF, FIND_STEP_MS } from './terminal-constants';
 
 /**
@@ -24,9 +24,13 @@ export class FindController {
   // The count last reported
   private state: SearchState = { total: 0, selected: null };
 
-  /** `clock` times a read of the matches, for its backoff. */
+  /**
+   * `changed` hears of a new count or selected match (onFindChange); `clock` times a read
+   * of the matches, for its backoff.
+   */
   constructor(
-    private readonly host: FindHost,
+    private readonly terminal: TerminalContext,
+    private readonly changed: (state: SearchState) => void,
     private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
@@ -46,11 +50,11 @@ export class FindController {
   /** Starts a search for `needle`, every match highlighted and none selected; '' ends it. */
   find(needle: string): void {
     this.needle = needle;
-    this.host.engine().setSearch(needle);
+    this.terminal.wasmTerm.setSearch(needle);
     this.anchor = null;
     this.stale = !!needle;
     this.readAt = 0;
-    this.host.highlight(null);
+    this.terminal.renderer.setSearchHighlights(null);
     this.report();
   }
 
@@ -65,19 +69,19 @@ export class FindController {
    */
   select(direction: 'next' | 'previous'): boolean {
     if (!this.needle) return false;
-    const engine = this.host.engine();
+    const engine = this.terminal.wasmTerm;
     engine.searchSelect(direction);
     const match = engine.searchSelectedMatch();
     if (match) {
       const y = viewportYToShow(
         match,
-        this.host.getScrollbackLength(),
-        this.host.viewportY(),
-        this.host.rows(),
+        engine.getScrollbackLength(),
+        this.terminal.viewportY,
+        this.terminal.rows,
       );
-      if (y !== null) this.host.scrollToLine(y);
+      if (y !== null) this.terminal.scrollToLine(y);
     }
-    this.anchor = match && { row: match.start.row, scrollback: this.host.getScrollbackLength() };
+    this.anchor = match && { row: match.start.row, scrollback: engine.getScrollbackLength() };
     this.stale = true;
     this.readAt = 0;
     this.report();
@@ -92,7 +96,7 @@ export class FindController {
    */
   step(now: number): void {
     if (!this.needle) return;
-    const engine = this.host.engine();
+    const engine = this.terminal.wasmTerm;
     if (engine.searchStep(FIND_STEP_MS)) {
       this.stale = true;
       this.report();
@@ -100,22 +104,24 @@ export class FindController {
     if (!this.stale || now < this.readAt) return;
     const started = this.clock.now();
     const selected = engine.searchSelectedMatch();
-    this.host.highlight({ matches: engine.searchMatches(), selected });
+    this.terminal.renderer.setSearchHighlights({ matches: engine.searchMatches(), selected });
     this.stale = false;
     this.readAt = now + (this.clock.now() - started) * FIND_READ_BACKOFF;
-    const scrollback = this.host.getScrollbackLength();
-    const viewportY = this.host.viewportY();
+    const scrollback = engine.getScrollbackLength();
+    const viewportY = this.terminal.viewportY;
     if (selected && this.anchor && viewportY > 0) {
-      this.host.scrollToLine(keptViewportY(viewportY, this.anchor, selected.start.row, scrollback));
+      this.terminal.scrollToLine(
+        keptViewportY(viewportY, this.anchor, selected.start.row, scrollback),
+      );
     }
     this.anchor = selected && { row: selected.start.row, scrollback };
   }
 
-  /** Reports through the host if the count or the selected match changed. */
+  /** Reports if the count or the selected match changed. */
   private report(): void {
-    const state = this.host.engine().searchState();
+    const state = this.terminal.wasmTerm.searchState();
     if (state.total === this.state.total && state.selected === this.state.selected) return;
     this.state = state;
-    this.host.changed(state);
+    this.changed(state);
   }
 }

@@ -552,6 +552,17 @@ describe('Terminal output effects', () => {
     expect(shown).toHaveLength(2);
   });
 
+  test('the effects of one write go out in a fixed order: bell, title, clipboard, notification', async () => {
+    const { term } = await open({ clipboardWrite: true });
+    const log: string[] = [];
+    term.onDesktopNotification(() => log.push('notification'));
+    term.onClipboardWrite(() => log.push('clipboard'));
+    term.onTitleChange(() => log.push('title'));
+    term.onBell(() => log.push('bell'));
+    term.write('\x1b]9;done\x07\x1b]52;c;aGk=\x07\x1b]2;vim\x07\x07');
+    expect(log).toEqual(['bell', 'title', 'clipboard', 'notification']);
+  });
+
   test('reports when a write sets mode 1004, and on resyncFocus, the focus it has', async () => {
     // The focus tracker's own tests are in core/focus-tracker.test.ts (ADR 053)
     const { term, sent, doc } = await open();
@@ -566,14 +577,33 @@ describe('Terminal output effects', () => {
 });
 
 describe('Terminal input', () => {
-  // The input route's own tests are in core/terminal-controllers.test.ts (ADR 051).
-  test('a key goes to onData and scrolls to the bottom', async () => {
-    const { term, sent, container } = await open();
+  // Keys and text clear the selection and scroll to the bottom; a mouse report leaves both,
+  // so a Shift selection outlives the app's hover and clicks (ADR 051, ADR 055).
+  /** A view scrolled back whose selection clears, scrolls and input are logged. */
+  async function scrolledBack() {
+    const { term, container } = await open();
     term.write('x\r\n'.repeat(10));
     term.scrollToLine(3);
+    const log: string[] = [];
+    term.clearSelection = () => void log.push('clear selection');
+    term.onScroll((y) => log.push(`scroll ${y}`));
+    term.onData((data) => log.push(data));
+    return { term, container, log };
+  }
+
+  test('a key clears the selection, scrolls to the bottom, then goes to onData', async () => {
+    const { container, log } = await scrolledBack();
     container.dispatch(keydown('a'));
-    expect(sent).toContain('a');
-    expect(term.viewportY).toBe(0);
+    expect(log).toEqual(['clear selection', 'scroll 0', 'a']);
+  });
+
+  test('a mouse report only goes to onData', async () => {
+    const { term, container, log } = await scrolledBack();
+    term.write('\x1b[?1000h\x1b[?1006h');
+    const press = { type: 'mousedown', button: 0, buttons: 1, clientX: 1, clientY: 1 };
+    container.dispatch(press);
+    expect(log).toEqual(['\x1b[<0;1;1M']);
+    expect(term.viewportY).toBe(3);
   });
 
   test('Cmd+C copies through the terminal; with nothing selected the browser keeps the key', async () => {

@@ -18,7 +18,7 @@ const TREE = [
   file('src/client/vendor/engine/engine-types.ts'),
   file('src/client/vendor/blood/blood.ts'),
   file('src/client/vendor/blood/blood-context.ts'),
-  file('src/client/vendor/terminal/core/host-types.ts'),
+  file('src/client/vendor/terminal/core/terminal-context.ts'),
   file('src/client/features/find/find-bar.ts'),
   file('src/helpers.test.ts'),
 ];
@@ -185,9 +185,9 @@ describe('checkImports', () => {
       [],
     ],
     [
-      'split part imports a host type',
+      'split part imports the context',
       'src/client/vendor/terminal/core/a.ts',
-      "import type { TerminalHost } from './host-types';",
+      "import type { TerminalContext } from './terminal-context';",
       [],
     ],
     ['source imports a test', 'src/a.ts', "import { h } from './helpers.test';", ['test-import']],

@@ -1,8 +1,8 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // Terminal (facade): the xterm.js-compatible terminal over an engine (`TerminalEngine`).
-// It holds the options and the emitters, builds the DOM, the engine, the renderer, input,
-// selection and links on its container, composes them with the controllers in core/, and
-// dispose() releases all of it (ADR 061, ADR 065). webtty creates it with
+// It holds the options and the emitters, makes the engine, the DOM and the parts on its
+// container, which see it as their context (core/terminal-context.ts), and dispose() releases
+// all of it (ADR 061, ADR 065). webtty creates it with
 // `new Terminal(container, { engine: await Blood.load(url), ... })`.
 
 import {
@@ -13,21 +13,28 @@ import {
   prepareContainer,
   sizeCanvasElement,
 } from './core/dom-setup';
+import { FindController } from './core/find-controller';
+import { FocusTracker } from './core/focus-tracker';
+import { MouseController } from './core/mouse-controller';
 import { rendererOptions, toEngineConfig, unfilledBackground } from './core/option-mapping';
+import { RenderLoop } from './core/render-loop';
+import { ScrollbarController } from './core/scrollbar-controller';
+import { SyncHold } from './core/sync-hold';
 import type { TerminalContext } from './core/terminal-context';
-import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
-import type { DesktopNotification, EngineTerminal, SearchState } from '../engine/engine-types';
+import { Viewport } from './core/viewport';
+import { WheelController } from './core/wheel-controller';
+import { WritePipeline } from './core/write-pipeline';
+import type {
+  DesktopNotification,
+  EngineTerminal,
+  SearchState,
+  TerminalEffects,
+} from '../engine/engine-types';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
-import type {
-  IEvent,
-  ITerminalAddon,
-  ITerminalCore,
-  ITerminalOptions,
-  ITheme,
-} from './interfaces';
+import type { IEvent, ITerminalAddon, ITerminalCore, ITerminalOptions, ITheme } from './interfaces';
 import { DisposableStore, toDisposable } from './lifecycle/disposable-store';
 import { LinkDetector } from './link-detector';
 import { CanvasRenderer } from './renderer';
@@ -60,8 +67,30 @@ export class Terminal implements ITerminalCore, TerminalContext {
   /** The renderer, public for FitAddon and webtty's features. */
   public readonly renderer: CanvasRenderer;
 
+  /** Find in the scrollback, stepped by the render loop (ADR 055). */
+  private readonly finder = new FindController(this, (state) => this.emit.findChange.fire(state));
+  /** Painting held while the app sends a synchronized update (mode 2026, ADR 067). */
+  private readonly sync = new SyncHold(this);
+  /** Where the view is in the scrollback; each move fires onScroll and shows the scrollbar. */
+  private readonly viewport = new Viewport(
+    this,
+    (viewportY) => this.emit.scroll.fire(viewportY),
+    () => this.scrollbar.show(),
+  );
+  private readonly links = new LinkDetector(() => this.wasmTerm);
+  /** Focus kept off the container and reported to the app under mode 1004 (ADR 053). */
+  private readonly focusTracker: FocusTracker;
   private readonly selection: SelectionManager;
-  private readonly links: LinkDetector;
+  /** The scrollbar's press, drag and fade (ADR 043). */
+  private readonly scrollbar: ScrollbarController;
+  /** Link hover and clicks, the mouse reports and the right-click route (ADR 049, ADR 051). */
+  private readonly mouse: MouseController;
+  /** Output into the engine and every step after it, in a fixed order. */
+  private readonly writes: WritePipeline;
+  /** One frame after another, each in a fixed order. */
+  private readonly renderLoop: RenderLoop;
+  /** Wheel events to the embedder, or to the app as ticks or arrows (ADR 045, ADR 049). */
+  private readonly wheel: WheelController;
   /** All there is to release, newest first: the listeners before the DOM, the engine after it. */
   private readonly disposables = new DisposableStore();
   // The title last reported through onTitleChange
@@ -98,18 +127,6 @@ export class Terminal implements ITerminalCore, TerminalContext {
   /** A synchronized update was painted as it ended, between frames (webtty, ADR 067) */
   public readonly onUpdatePainted: IEvent<void> = this.emit.updatePainted.event;
 
-  // Focus, find, writes, the render loop, the view, the scrollbar, the mouse and the wheel
-  private readonly core = new TerminalControllers(this, {
-    emit: this.emit,
-    selection: () => this.selection,
-    links: () => this.links,
-    beforeRender: (now) => this.beforeRender?.(now),
-    setTitle: (title) => this.setTitle(title),
-    render: (force, opacity) => this.renderFrame(force, opacity),
-    anchorTextarea: () => this.anchorTextarea(),
-    cellPixelSize: () => this.cellPixelSize(),
-  });
-
   /**
    * Opens the terminal in `container`: builds its parts, adds the listeners in their fixed
    * order, renders the first frame and starts the render loop. One that fails half way
@@ -131,9 +148,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
         container.appendChild(node);
         disposables.add(toDisposable(() => node.remove()));
       }
-      disposables.add(toDisposable(() => this.core.detach()));
-      // Focus is followed, and kept on the textarea, by the focus tracker (webtty, ADR 053)
-      this.core.focus.attach(container);
+      this.focusTracker = disposables.add(new FocusTracker(this));
       disposables.add(focusTextareaOnPress(this.canvas, this.textarea));
       this.renderer = disposables.add(new CanvasRenderer(this.canvas, rendererOptions(options)));
       // Sized with the renderer's resize, for its device-pixel scaling
@@ -142,15 +157,55 @@ export class Terminal implements ITerminalCore, TerminalContext {
       // says 0 px. Mode 2048 cannot be on yet, so there is no reply to drain. (webtty, ADR 042)
       const px = this.cellPixelSize();
       this.wasmTerm.setCellPixelSize(px.width, px.height);
-      disposables.add(this.createInput());
-      this.selection = disposables.add(
-        new SelectionManager(this),
-      );
+      const input = new InputHandler(this, {
+        send: (data, mouseReport) => this.input(data, mouseReport),
+        copySelection: () => this.copySelection(),
+        // Made later: its listeners come after the selection's
+        mouse: { encode: (event) => this.mouse.encode(event) },
+      });
+      disposables.add(input);
+      this.selection = disposables.add(new SelectionManager(this));
       this.renderer.setSelectionManager(this.selection);
-      this.links = new LinkDetector(() => this.wasmTerm);
-      this.core.attach(container, document);
+      // Its press comes first, so that the selection never sees one on the scrollbar
+      this.scrollbar = disposables.add(
+        new ScrollbarController(this, (opacity) => this.renderFrame(false, opacity)),
+      );
+      const { finder, links, scrollbar, selection, sync, viewport } = this;
+      this.mouse = disposables.add(
+        new MouseController(this, {
+          links,
+          selection,
+          scrollbar,
+          requestPaste: () => this.emit.pasteRequest.fire(),
+        }),
+      );
+      // A scrollbar drag ends wherever the button is released
+      scrollbar.watchRelease(document);
+      this.wheel = disposables.add(new WheelController(this, this.mouse));
+      this.writes = disposables.add(
+        new WritePipeline(this, {
+          viewport,
+          finder,
+          sync,
+          wheel: this.wheel,
+          focus: this.focusTracker,
+          links,
+          effects: (effects) => this.report(effects),
+          paint: () => this.paint(),
+          updatePainted: () => this.emit.updatePainted.fire(),
+        }),
+      );
+      this.renderLoop = new RenderLoop(this, {
+        beforeRender: (now) => this.beforeRender?.(now),
+        finder,
+        sync,
+        paint: () => this.paint(),
+        writes: this.writes,
+        anchorTextarea: () => this.anchorTextarea(),
+      });
+      disposables.add(toDisposable(() => this.renderLoop.cancel()));
       this.renderFrame(true);
-      this.core.renderLoop.start();
+      this.renderLoop.start();
       this.focus();
     } catch (error) {
       disposables.dispose();
@@ -162,27 +217,25 @@ export class Terminal implements ITerminalCore, TerminalContext {
     return this.options.engine.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
   }
 
-  private createInput(): InputHandler {
-    return new InputHandler({
-      engine: this.options.engine,
-      container: this.element,
-      onData: (data, mouseReport) => this.core.input(data, mouseReport),
-      // Application cursor mode and the like, read from the engine as each key arrives
-      getMode: (mode) => this.wasmTerm.getMode(mode, false),
-      // Cmd+C copies the selection; true when there was one
-      onCopy: () => this.copySelection(),
-      inputElement: this.textarea,
-      // Reports are encoded by the engine (webtty, ADR 049)
-      mouseConfig: {
-        hasMouseTracking: () => this.wasmTerm.hasMouseTracking(),
-        encode: (event) => this.core.mouse.encode(event),
-      },
-    });
+  /**
+   * Input from the InputHandler. Keys and text clear the selection and scroll to the
+   * bottom; a mouse report leaves both alone, so a Shift selection outlives the app's
+   * hover and clicks. (webtty, ADR 051, ADR 055)
+   */
+  private input(data: string, mouseReport = false): void {
+    if (!mouseReport) {
+      this.clearSelection();
+      // Ghostty's `scroll-to-bottom = keystroke`, which output no longer does while a
+      // match is selected (webtty, ADR 055)
+      this.scrollToBottom();
+    }
+    this.writes.awaitEcho();
+    this.send(data);
   }
 
   /** Whether painting at `now` waits for the app's synchronized update (mode 2026, ADR 067). */
   renderHeld(now: number): boolean {
-    return this.core.sync.held(now);
+    return this.sync.held(now);
   }
 
   /**
@@ -190,11 +243,11 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * while smooth scrolling. Setting it moves the view without firing onScroll.
    */
   get viewportY(): number {
-    return this.core.viewport.y;
+    return this.viewport.y;
   }
 
   set viewportY(y: number) {
-    this.core.viewport.y = y;
+    this.viewport.y = y;
   }
 
   /**
@@ -207,7 +260,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
     this.renderer.appColors.setTheme(theme, unfilledBackground(this.options));
     this.wasmTerm.setColors(toEngineConfig(this.options));
     this.wasmTerm.setColorScheme(colorScheme);
-    this.core.writes.drainReplies();
+    this.writes.drainReplies();
   }
 
   /**
@@ -236,7 +289,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
     // Ghostty always scrolls to the bottom on a paste (webtty, ADR 055)
     this.scrollToBottom();
     this.wasmTerm.paste(text);
-    this.core.writes.drainReplies();
+    this.writes.drainReplies();
   }
 
   /**
@@ -246,7 +299,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * (webtty, ADR 055)
    */
   find(needle: string): void {
-    this.core.finder.find(needle);
+    this.finder.find(needle);
   }
 
   /** Ends the search and clears its highlights (Ghostty's `end_search`). */
@@ -256,7 +309,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
 
   /** Whether a search is open. */
   get finding(): boolean {
-    return this.core.finder.finding;
+    return this.finder.finding;
   }
 
   /**
@@ -264,12 +317,12 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * scrolls to it if none of its rows is in view. False with no search open.
    */
   findNext(): boolean {
-    return this.core.finder.select('next');
+    return this.finder.select('next');
   }
 
   /** Selects the previous match, toward newer output. False with no search open. */
   findPrevious(): boolean {
-    return this.core.finder.select('previous');
+    return this.finder.select('previous');
   }
 
   /**
@@ -278,7 +331,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * (webtty, ADR 057)
    */
   jumpToPrompt(delta: number): void {
-    this.core.viewport.jumpToPrompt(delta, this.wasmTerm);
+    this.viewport.jumpToPrompt(delta);
   }
 
   /**
@@ -292,7 +345,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
   clearScreen(): boolean {
     if (this.wasmTerm.isAlternateScreen()) return false;
     this.clearSelection();
-    this.core.writes.clearAtGround();
+    this.writes.clearAtGround();
     return true;
   }
 
@@ -303,12 +356,12 @@ export class Terminal implements ITerminalCore, TerminalContext {
 
   /** Writes output to the terminal; `callback` runs on the next frame, after its render. */
   write(data: string | Uint8Array, callback?: () => void): void {
-    this.core.writes.write(data, callback);
+    this.writes.write(data, callback);
   }
 
   /** Runs `writes`, with engine resizes between, as one write that keeps the view (webtty, ADR 077). */
   keepView(writes: () => void): void {
-    this.core.writes.keepView(writes);
+    this.writes.keepView(writes);
   }
 
   /** Resizes the grid, the engine and the canvas, fires onResize and renders every row. */
@@ -317,7 +370,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
     // The loop stops while the engine reallocates its buffers, which detaches the typed
     // array views a frame reads, and starts again after. A flag cleared by an animation
     // frame would stall in background tabs, where frames are throttled.
-    this.core.renderLoop.cancel();
+    this.renderLoop.cancel();
     try {
       this.cols = cols;
       this.rows = rows;
@@ -330,13 +383,13 @@ export class Terminal implements ITerminalCore, TerminalContext {
       this.emit.resize.fire({ cols, rows });
       // A mode 2048 size report from the resize, sent after the PTY resize message
       // (webtty, ADR 042)
-      this.core.writes.drainReplies();
+      this.writes.drainReplies();
       // Every row, the scrollbar at its current opacity (webtty, ADR 043)
       this.renderFrame(true);
     } catch (e) {
       console.error('Terminal resize failed:', e);
     }
-    this.core.renderLoop.start();
+    this.renderLoop.start();
   }
 
   /**
@@ -348,7 +401,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
   syncCellPixelSize(): void {
     const px = this.cellPixelSize();
     this.wasmTerm.setCellPixelSize(px.width, px.height);
-    this.core.writes.drainReplies();
+    this.writes.drainReplies();
   }
 
   /** The renderer's cell in whole device pixels. (webtty) */
@@ -364,7 +417,14 @@ export class Terminal implements ITerminalCore, TerminalContext {
     this.syncCellPixelSize();
     this.renderer.clear();
     this.currentTitle = '';
-    this.core.engineReplaced();
+    // The new engine starts with mode 1004 off (webtty, ADR 053)
+    this.focusTracker.reset();
+    // A clear waiting for the old engine's output is not for the new one (webtty, ADR 054)
+    this.writes.reset();
+    // Nor is its synchronized update (webtty, ADR 067)
+    this.sync.reset();
+    // A search goes on in the new engine (webtty, ADR 055)
+    this.finder.restart();
   }
 
   /**
@@ -372,7 +432,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * settles, which some browsers need for the focus to stick.
    */
   focus(): void {
-    this.core.focus.focusContainer();
+    this.focusTracker.focusContainer();
   }
 
   /** Activates an addon; dispose() disposes it. */
@@ -405,7 +465,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
   public attachCustomWheelEventHandler(
     customWheelEventHandler?: (event: WheelEvent) => boolean,
   ): void {
-    this.core.wheel.setCustomHandler(customWheelEventHandler);
+    this.wheel.setCustomHandler(customWheelEventHandler);
   }
 
   /**
@@ -414,7 +474,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * Called once for each such event. (webtty, ADR 045)
    */
   public attachWheelPace(pace?: (event: WheelEvent) => Pace): void {
-    this.core.wheel.setPace(pace);
+    this.wheel.setPace(pace);
   }
 
   /**
@@ -427,17 +487,17 @@ export class Terminal implements ITerminalCore, TerminalContext {
 
   /** Scrolls the view by `amount` lines: positive is down, negative up into history. */
   public scrollLines(amount: number): void {
-    this.core.viewport.scrollLines(amount);
+    this.viewport.scrollLines(amount);
   }
 
   /** Scrolls the view to the bottom, the current output. */
   public scrollToBottom(): void {
-    this.core.viewport.scrollToBottom();
+    this.viewport.scrollToBottom();
   }
 
   /** Scrolls the view to `line` lines back from the bottom (the scrollback length is the top). */
   public scrollToLine(line: number): void {
-    this.core.viewport.scrollToLine(line);
+    this.viewport.scrollToLine(line);
   }
 
   /** Releases everything the terminal made and added. Calling it again does nothing. */
@@ -450,7 +510,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * sent while there was none were dropped. (webtty, ADR 053)
    */
   resyncFocus(): void {
-    this.core.focus.resync();
+    this.focusTracker.resync();
   }
 
   /**
@@ -481,15 +541,29 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * Renders the current view now, with the scrollbar at `opacity` (its current
    * one by default); `force` repaints every row.
    */
-  private renderFrame(force: boolean, opacity = this.core.scrollbar.opacity): void {
+  private renderFrame(force: boolean, opacity = this.scrollbar.opacity): void {
     this.renderer.render(this.wasmTerm, force, this.viewportY, opacity);
   }
 
-  /** Fires onTitleChange when the title differs from the current one. */
-  private setTitle(title: string): void {
-    if (title === this.currentTitle) return;
-    this.currentTitle = title;
-    this.emit.titleChange.fire(title);
+  /** Renders what changed, which ends any wait for an update's end (SyncHold.painted). */
+  private paint(): void {
+    this.renderFrame(false);
+    this.sync.painted();
+  }
+
+  /**
+   * Bell, title (OSC 0/2), clipboard writes (OSC 52) and desktop notifications (OSC 9,
+   * OSC 777) as Ghostty reported them (webtty, ADR 042, ADR 052, ADR 056). A title is
+   * reported when it differs from the last one.
+   */
+  private report({ bell, title, clipboard, notifications }: TerminalEffects): void {
+    if (bell) this.emit.bell.fire();
+    if (title !== null && title !== this.currentTitle) {
+      this.currentTitle = title;
+      this.emit.titleChange.fire(title);
+    }
+    if (clipboard !== null) this.emit.clipboardWrite.fire(clipboard);
+    for (const notification of notifications) this.emit.desktopNotification.fire(notification);
   }
 
   /** Whether a mode is on: `isAnsi` for an ANSI mode, else DEC private (2004: bracketed paste). */

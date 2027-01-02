@@ -1,5 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { SYNC_HOLD_MAX_MS, SyncHold } from '../../terminal/core/sync-hold';
+import {
+  SYNC_HOLD_MAX_MS,
+  SYNCHRONIZED_OUTPUT_MODE,
+  SyncHold,
+} from '../../terminal/core/sync-hold';
+import { terminalContext } from '../support/fake-terminal-context';
 import { engineOf, openTerminal, rendererOf } from '../support/terminal-harness';
 
 // The hold on painting during a synchronized update (DEC mode 2026, ADR 067): its timing
@@ -10,13 +15,16 @@ function standIn() {
   const mode = { on: false, ends: 0 };
   let now = 0;
   const hold = new SyncHold(
-    {
-      active: () => mode.on,
-      end: () => {
-        mode.on = false;
-        mode.ends++;
+    terminalContext({
+      wasmTerm: {
+        getMode: (id) => id === SYNCHRONIZED_OUTPUT_MODE && mode.on,
+        setMode: (id, on) => {
+          if (id !== SYNCHRONIZED_OUTPUT_MODE || on) return;
+          mode.on = false;
+          mode.ends++;
+        },
       },
-    },
+    }),
     { now: () => now },
   );
   /** Writes `data` at `at` ms, the mode following its last 2026 set or reset. */

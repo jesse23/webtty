@@ -12,8 +12,8 @@
 // would otherwise be caught inside one on every frame.
 
 import { browserClock, type Clock } from './clock';
-import type { SyncHoldHost } from './host-types';
 import { lastSyncEnd, scanSyncBegin, scanSyncBeginBytes } from './sync-scan';
+import type { TerminalContext } from './terminal-context';
 
 /** Synchronized output: the app brackets an update with `CSI ? 2026 h` and `CSI ? 2026 l`. */
 export const SYNCHRONIZED_OUTPUT_MODE = 2026;
@@ -32,7 +32,7 @@ export class SyncHold {
 
   /** `clock` is what a write is timed on; a frame passes its own timestamp. */
   constructor(
-    private readonly host: SyncHoldHost,
+    private readonly terminal: Pick<TerminalContext, 'wasmTerm'>,
     private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
@@ -46,7 +46,7 @@ export class SyncHold {
       typeof data === 'string' ? scanSyncBegin(data, carry) : scanSyncBeginBytes(data, carry);
     this.carry = scan.carry;
     if (scan.begun) this.since = this.clock.now();
-    else if (!this.host.active()) this.since = null;
+    else if (!this.inUpdate()) this.since = null;
   }
 
   /**
@@ -55,14 +55,14 @@ export class SyncHold {
    * asking `held` never changes the engine.
    */
   expire(now: number): void {
-    if (!this.host.active()) {
+    if (!this.inUpdate()) {
       this.since = null;
       return;
     }
     // An update begun in a form the scan does not read (a C1 CSI) is timed from its first frame
     this.since ??= now;
     if (now - this.since < SYNC_HOLD_MAX_MS) return;
-    this.host.end();
+    this.terminal.wasmTerm.setMode(SYNCHRONIZED_OUTPUT_MODE, false);
     this.since = null;
   }
 
@@ -72,12 +72,12 @@ export class SyncHold {
    * ended by the loop's `expire`.
    */
   held(now: number = this.clock.now()): boolean {
-    return this.host.active() && (this.since === null || now - this.since < SYNC_HOLD_MAX_MS);
+    return this.inUpdate() && (this.since === null || now - this.since < SYNC_HOLD_MAX_MS);
   }
 
   /** The app's synchronized update is still open: the output written so far began one that has not ended. */
   inUpdate(): boolean {
-    return this.host.active();
+    return this.terminal.wasmTerm.getMode(SYNCHRONIZED_OUTPUT_MODE);
   }
 
   /** The render loop held a frame's paint. */
