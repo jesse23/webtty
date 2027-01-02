@@ -43,7 +43,7 @@ src/client:
 | App code (`src/client/**` outside `vendor/`) imports vendor code only through `vendor/terminal` (the barrel) and `vendor/blood/blood`, never a deep path. Tests may deep-import. | same |
 | `src/client/features/<a>/**` never imports `src/client/features/<b>/**`. Features reach each other only through handles the composition root passes in. | same |
 | `src/client/app/**` (except the composition root `app/start-client.ts`), `connection/**` and `layout/**` never import `src/client/features/**`: they sit below the features, so a feature importing them cannot reach another feature through them. | same |
-| Inside the vendored tree, the parts of a split facade (`core/`, `render/`, `input/`, `selection/`) import narrow interfaces (`vendor/engine/engine-types.ts`, `core/host-types.ts`, `render/renderable.ts`) with `import type`, never a facade (`terminal.ts`, `renderer.ts`, `input-handler.ts`, `selection-manager.ts`), not even as a type, so a part depends on no facade class and no runtime import cycle can form. The facade passes its classes where a part holds them (`OpenedParts<CanvasRenderer, …>`). | same (any import of a facade from a part, and any runtime cycle), plus review |
+| Inside the vendored tree, the parts of a split facade (`core/`, `render/`, `input/`, `selection/`) import narrow interfaces (`vendor/engine/engine-types.ts`, `core/terminal-context.ts`, `render/renderable.ts`) with `import type`, never a facade (`terminal.ts`, `renderer.ts`, `input-handler.ts`, `selection-manager.ts`), not even as a type, so a part depends on no facade class and no runtime import cycle can form. `Terminal` passes itself to its parts as their `TerminalContext`. | same (any import of a facade from a part, and any runtime cycle), plus review |
 | A file under a `test-support/` folder is never named `*.test.ts`, and no file imports a `*.test.ts` file. | same |
 | The import rules above apply to source files only, not to tests. | same |
 | The checker counts `.ts` files only, excluding `*.d.ts`; fixtures, the wasm, JSON, Markdown, HTML and CSS are not source. | same |
@@ -82,6 +82,7 @@ src/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
       conpty-resize.ts          object: ConptyResize, the fitter's terminal behind ConPTY: resizes it where the output shows that ConPTY did (ADR 077)
       repaint-start.ts          util (pure): repaintStart, where ConPTY's repaint starts in the text on the screen (ADR 077)
+      fit-grid.ts               util (pure): fitGrid, the grid that fits the container
       fit-insets.ts             util (pure): computeInsets (was fit.ts)
       layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)
@@ -106,13 +107,13 @@ src/
                                 test-support/graphics-harness.ts
         kitty-feature.ts
     test-support/               fake-terminal.ts, fake-socket.ts, fake-window.ts, fake-resize-observer.ts, fake-context.ts,
-                                fake-client-env.ts, manual-clock.ts, recording-target.ts, dom-window.ts
+                                fake-client-env.ts, manual-clock.ts, recording-target.ts, dom-window.ts, layout-box.ts
     test-support.test.ts        the fakes' self-tests (a test-support/ folder holds no *.test.ts)
     vendor/
       engine/                   what the terminal and its engine share; see "The vendored layer"
       blood/                    the engine, all of it: its TypeScript, its wasm and sidecar, wrapper/,
                                 licences, PROVENANCE.md (ADR 079)
-      tests/                    vendor tests, Biome-linted, mirroring terminal/ (core/, render/, input/, selection/, lifecycle/, links/, addons/);
+      tests/                    vendor tests, Biome-linted, mirroring terminal/ (core/, render/, input/, selection/, lifecycle/, links/);
                                 engine/ has those of vendor/engine/ and of what an engine does, blood/ those of vendor/blood/
         support/                wasm.ts (the one WASM path, a cached loadEngine()), ghostty.ts (the engine of webtty 2, ADR 081), engine-pair.ts (both), fake-canvas.ts, fake-event-target.ts,
                                 terminal-text.ts (row text, cell colours),
@@ -120,7 +121,8 @@ src/
                                 selection-fixture.ts (a SelectionManager on a recording canvas and document),
                                 raster-canvas.ts and renderer-harness.ts (renderers on canvases that record or rasterise),
                                 recording-context.ts (a 2D context that logs the painters' calls, shared by the painter tests),
-                                terminal-harness.ts (a whole Terminal opened on the fakes, driven through its public API)
+                                terminal-harness.ts (a whole Terminal opened on the fakes, driven through its public API),
+                                fake-terminal-context.ts (what a part sees of the Terminal, as a fake), plain-options.ts (every option, with a plain value)
         fixtures/               PTY captures (was vendor/fixtures/)
       terminal/                 Biome-excluded; see "The vendored layer"
 scripts/
@@ -161,21 +163,20 @@ scripts/
 ```
 terminal/
   index.ts              public barrel: the only path app code imports (adds Glide, Pace, watchDevicePixelRatio, DisposableStore, listen)
-  terminal.ts           facade: Terminal (xterm-compatible API, emitters, OpenedParts)      (≤ 600)
+  terminal.ts           facade: Terminal (its API and events; makes its parts)              (≤ 600)
   renderer.ts           facade: CanvasRenderer orchestration                                (≤ 500)
-  input-handler.ts      facade: InputHandler (options object)                               (≤ 300)
-  selection-manager.ts  facade: SelectionManager state + API (SelectionHost)                (≤ 300)
+  input-handler.ts      facade: InputHandler                                                (≤ 300)
+  selection-manager.ts  facade: SelectionManager state + API                                (≤ 300)
   interfaces.ts  event-emitter.ts
   search.ts  glide.ts  wheel.ts  mouse-route.ts       webtty-original, kept in place
-  link-detector.ts  link-types.ts  addons/fit.ts
+  link-detector.ts
   lifecycle/            disposable-store.ts (DisposableStore, listen, toDisposable) – webtty-original
-  core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
-    host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
-    dom-setup.ts  opened-parts.ts (OpenedParts, disposeParts)  terminal-emitters.ts
+  core/                 Terminal's collaborators; import core/terminal-context.ts, never terminal.ts
+    terminal-context.ts (what they see of the Terminal)  clock.ts (their time, timers and frames)
+    dom-setup.ts  option-mapping.ts  terminal-geometry.ts
     viewport.ts  focus-tracker.ts  find-controller.ts  write-pipeline.ts  render-loop.ts
     sync-hold.ts (painting held during an app's synchronized update)  sync-scan.ts
     mouse-controller.ts  wheel-controller.ts  scrollbar-controller.ts
-    terminal-controllers.ts (the controllers above made and wired in one place, the input route)
   render/               renderable.ts  default-theme.ts  device-pixel-ratio.ts  cell-range.ts  row-band.ts
                         font-metrics.ts  cell-painter.ts  cell-shapes.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         decoration-tracker.ts  viewport-clip.ts
@@ -211,7 +212,7 @@ Every file is one of these kinds, named in its header comment.
 | **view** | A DOM widget; takes its `document` | builds its DOM in the constructor, `dispose()` removes it | `FindBar`, `Composer`, `EdgeExtender` |
 | **util** | Pure functions on one subject | functions only | `close-policy.ts`, `fit-insets.ts` |
 | **adapter** | Wraps one browser or Node API behind a narrow interface | function returning the interface | `browser-notifications.ts`, `browser-env.ts` |
-| **constants** | Named values with their ADR | `const` exports | `close-codes.ts`, `terminal-constants.ts` |
+| **constants** | Named values with their ADR | `const` exports | `close-codes.ts`, `engine-defaults.ts` |
 | **types** | Interfaces and type aliases only | `export type` / `interface` | `client-context.ts`, `engine-types.ts` |
 | **facade** | A public class that composes collaborators and keeps a stable API | delegation; collaborators created in one place | vendor `Terminal`, `BloodTerminal`, `CanvasRenderer` |
 
@@ -225,8 +226,8 @@ Other patterns used, each in one named place: **Command map** for shortcut dispa
 
 `startClient(env)` runs these steps, in this order, written once in the file with numbered comments. The order is today's `index.ts` (at commit d333069) with three moves, each stated with why it is equivalent; it is pinned by a test that installs everything on fakes and records each listener's target, type, phase and position and each terminal emitter subscription.
 
-1. **Bootstrap.** The session id from `location`; the config (`/api/config`); `ReplayWindow`; the `TabTitle` object (it sets `document.title`, so it stays before the wasm load); `Blood.load('/dist/blood-vt.wasm')`; the terminal theme; `new Terminal(toTerminalOptions(…))`; the padding colour; `await term.open(container)`.
-2. **Layout and views.** `EdgeExtender`; `Composer` (container `compositionstart`, `compositionupdate`, `compositionend`, `focusout`); `WheelStream` and `SmoothScroll`; the FitAddon and the `Fitter`, whose first `schedule()` runs here; the `ResizeObserver`; window `resize`; `fonts.ready`; the DPR watch (all in `installLayout`); repaint on visible (document `visibilitychange`). *The DPR watch moved up* past repaint on visible so the layout feature owns it. Equivalent: it listens on a `matchMedia` query, not on the document, so no listener on a shared target changes position.
+1. **Bootstrap.** The session id from `location`; the config (`/api/config`); `ReplayWindow`; the `TabTitle` object (it sets `document.title`, so it stays before the wasm load); `Blood.load('/dist/blood-vt.wasm')`; the terminal theme; the padding colour; `new Terminal(container, toTerminalOptions(…))`.
+2. **Layout and views.** `EdgeExtender`; `Composer` (container `compositionstart`, `compositionupdate`, `compositionend`, `focusout`); `WheelStream` and `SmoothScroll`; the `Fitter`, whose first `schedule()` runs here; the `ResizeObserver`; window `resize`; `fonts.ready`; the DPR watch (all in `installLayout`); repaint on visible (document `visibilitychange`). *The DPR watch moved up* past repaint on visible so the layout feature owns it. Equivalent: it listens on a `matchMedia` query, not on the document, so no listener on a shared target changes position.
 3. **Kitty graphics.** `KittyGraphics` (its overlay into the container, a document `visibilitychange`); its replies go out through the connection handle, which is created at step 7 and read only when a reply is sent.
 4. **Clipboard.** `onClipboardWrite`; window capture `keydown`, `mousedown`, `paste`, `drop` arming the writer.
 5. **Tab title.** `onTitleChange`, `onBell`; container `focusin`; window capture `keydown`.
@@ -241,7 +242,7 @@ Other patterns used, each in one named place: **Command map** for shortcut dispa
 
 Everything between these steps runs synchronously after the awaits of step 1, so no event can be dispatched part-way; the order matters only among listeners on the same target and phase and among subscribers of the same emitter, and those orders are the ones above:
 
-| Target, phase | Listeners in order (app only; the vendored ones come first, from `term.open`) |
+| Target, phase | Listeners in order (app only; the vendored ones come first, from `new Terminal`) |
 |---|---|
 | window capture `keydown` | clipboard arming → tab title attended → notifier user input → notifier attended → font zoom |
 | window capture `mousedown` | clipboard arming → notifier user input |
@@ -306,7 +307,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 - **Feature installers** are `<name>-feature.ts` exporting `install<Name>`.
 - **Narrow collaborator interfaces** are `<Thing>Host` (what an object needs from its owner) or `<Thing>Source` (what it reads).
 - **Constants** sit at the top of the one module that uses them; a `*-constants.ts` file exists only when several modules share them.
-- **Banned:** `utils.ts`, `helpers.ts`, `misc.ts`, `common/`, and a bare `types.ts` at a folder root (type files are named for their domain: `key-types.ts`, `link-types.ts`). `index.ts` is only the entry or the vendor barrel.
+- **Banned:** `utils.ts`, `helpers.ts`, `misc.ts`, `common/`, and a bare `types.ts` at a folder root (type files are named for their domain: `key-types.ts`, `cell-types.ts`). `index.ts` is only the entry or the vendor barrel.
 - **Basenames are unique** within `src/client`, so editor tabs and stack traces read without the path.
 
 ## Comments
