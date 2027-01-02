@@ -133,6 +133,8 @@ The commit "refactor(client): the terminal moves out of vendor/" moved and renam
 
 Each commit that moves code out of an upstream-derived file appends its rows here (ADR 061). A row has the names of that commit; what is removed later is under Local changes. The moved lines keep their `(webtty, ADR NNN)` tags, and the new file starts with `// Derived from coder/ghostty-web lib/<original>.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).`
 
+The commits that the rows before [#96](https://github.com/jesse23/webtty/pull/96) name were squashed, so they are not in the history of this branch but in that of their pull request, [#48](https://github.com/jesse23/webtty/pull/48), or [#68](https://github.com/jesse23/webtty/pull/68) for "what both engines use": `git fetch origin pull/48/head`, then `git log FETCH_HEAD -F --grep '<subject>'`.
+
 | From (upstream file: symbols) | To | Commit subject |
 |---|---|---|
 | `types.ts`: `Mods` (`KeyEncoderOption`, `KeyAction`, `Key` and `KeyEvent` are removed since: the engine takes the `KeyboardEvent`) | `../engine/key-types.ts` | refactor(client): the vendor types.ts split into domain-named type files |
