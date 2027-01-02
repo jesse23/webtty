@@ -62,7 +62,14 @@ export const MORE_STEPS: readonly Step[] = [
     },
   ],
   ['the scrollbar dragged', (p) => p.drag([SCROLLBAR_X, 300], [SCROLLBAR_X, 150])],
-  ['output while scrolled back', (p) => p.output('\r\nmore\r\nand more\r\n')],
+  [
+    'output while scrolled back',
+    async (p) => {
+      await p.output('\r\nmore\r\nand more\r\n');
+      // The rows stay where they are, so only the scrollbar tells that there are more
+      await p.wheel(37);
+    },
+  ],
   ['a key, which goes to the bottom', (p) => p.keys('q')],
   [
     'find',

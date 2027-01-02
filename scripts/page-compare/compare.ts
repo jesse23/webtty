@@ -43,7 +43,10 @@ async function compareAll(dists: readonly [string, string], folder: string): Pro
       results[at] = await comparePair(ROUNDS[at], dists, path.join(folder, `${at}`), values.show);
     }
   };
-  await Promise.all(Array.from({ length: LANES }, lane));
+  // To the end of every lane, also if one fails: each closes the browsers that it started
+  for (const end of await Promise.allSettled(Array.from({ length: LANES }, lane))) {
+    if (end.status === 'rejected') throw end.reason;
+  }
   return results.flat();
 }
 

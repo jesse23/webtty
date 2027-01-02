@@ -42,7 +42,7 @@ export interface Page {
   wheel(deltaY: number): Promise<void>;
   /** Moves the mouse to each place in turn, no button pressed. */
   move(...places: Point[]): Promise<void>;
-  /** After a turn of the wheel: the picture once the scrollbar that it showed is gone. */
+  /** If the page shows its scrollbar: lets it go, and returns the picture once it is gone. */
   scrollbarGone(): Promise<string | undefined>;
   click(x: number, y: number, count: number, options?: ButtonOptions): Promise<void>;
   drag(from: Point, to: Point, options?: ButtonOptions): Promise<void>;
@@ -69,6 +69,33 @@ const OWN_MOUSE_ONLY = `(() => {
 /** Lets no mouse but the comparison's reach the pages that are opened from now on. */
 export const keepMouseOut = (cdp: Cdp) =>
   cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: OWN_MOUSE_ONLY });
+
+/**
+ * Runs in the page before its own script. The scrollbar goes after a second and a half, and a
+ * slow machine may take the picture before or after that. So what waits a second or longer waits
+ * until the comparison calls `endLongTimers`, which says whether there was anything.
+ */
+const LONG_TIMERS = `(() => {
+  const { setTimeout, clearTimeout } = window;
+  const held = new Map();
+  let last = 0;
+  window.setTimeout = (run, ms, ...rest) => {
+    if (!(ms >= 1000)) return setTimeout(run, ms, ...rest);
+    held.set(--last, () => run(...rest));
+    return last;
+  };
+  window.clearTimeout = (id) => held.delete(id) || clearTimeout(id);
+  window.endLongTimers = () => {
+    const runs = [...held.values()];
+    held.clear();
+    for (const run of runs) run();
+    return runs.length > 0;
+  };
+})()`;
+
+/** Makes the long timers of the pages that are opened from now on wait for the comparison. */
+export const holdLongTimers = (cdp: Cdp) =>
+  cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LONG_TIMERS });
 
 interface Key {
   keyCode: number;
@@ -105,7 +132,6 @@ const keyOf = (name: string): Key =>
 /** The page that `cdp` shows at `scale`, with the shell it is connected to. */
 export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise<Page> {
   const mac = await cdp.eval<boolean>(`navigator.platform.startsWith('Mac')`);
-  let scrolled = false;
   const own = ([x, y]: Point) => cdp.eval(`window.ownMouse = '${x},${y}'`);
   const mouse = async (type: string, at: Point, rest: object = {}) => {
     await own(at);
@@ -165,19 +191,20 @@ export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise
     async wheel(deltaY) {
       await own([300, 300]);
       await cdp.wheel(300, 300, deltaY);
-      scrolled = true;
     },
     async scrollbarGone() {
-      // By its picture, not by the clock: a glide that moves once more shows it again
-      for (let i = 0; scrolled && i < 100; i++) {
+      if (!(await cdp.eval<boolean>('endLongTimers()'))) return;
+      // By its picture, not by the clock: a glide that moves once more shows it again. Its last
+      // trace can be paler than what `scrollbarShown` looks at, so the picture also has to stay
+      let before = '';
+      for (let i = 0; i < 100; i++) {
         const now = await cdp.screenshot();
-        if (!(await scrollbarShown(cdp, now))) {
-          scrolled = false;
-          return now;
-        }
+        if (now === before && !(await scrollbarShown(cdp, now))) return now;
+        before = now;
         await sleep(80);
+        await cdp.eval('endLongTimers()');
       }
-      if (scrolled) throw new Error('the scrollbar stays');
+      throw new Error('the scrollbar stays');
     },
     async move(...places) {
       for (const place of places) {

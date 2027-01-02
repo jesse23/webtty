@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Cdp, connectCdp, sleep } from '../scroll-bench/cdp';
-import { keepMouseOut } from './page-input';
+import { holdLongTimers, keepMouseOut } from './page-input';
 
 const CHROME: Partial<Record<NodeJS.Platform, string>> = {
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -17,13 +17,17 @@ export interface Chrome {
   close(): Promise<void>;
 }
 
-/** Starts Chrome and waits for its page. It has no window unless `show` asks for one. */
-export async function openChrome(profile: string, show: boolean): Promise<Chrome> {
+/**
+ * Starts Chrome for a screen with `scale` device pixels to a CSS pixel, and waits for its page.
+ * It has no window unless `show` asks for one.
+ */
+export async function openChrome(profile: string, show: boolean, scale = 1): Promise<Chrome> {
   const command = process.env.CHROME_PATH ?? CHROME[process.platform] ?? 'chrome';
   const flags = ['--no-first-run', '--no-default-browser-check', '--window-size=1250,900'];
   if (!show) flags.push('--headless=new');
-  // The same colours and the same way of the wheel on every screen, with a window or without
-  flags.push('--force-color-profile=srgb', '--force-device-scale-factor=1');
+  // The same colours and letters on every screen, with a window or without. On Linux the scale
+  // decides how letters are drawn, and one that is only emulated comes too late for some of them
+  flags.push('--force-color-profile=srgb', `--force-device-scale-factor=${scale}`);
   // Without these, loading a page waits for the user's keychain
   flags.push('--use-mock-keychain', '--password-store=basic');
   // A window that another one covers draws and answers all the same
@@ -39,6 +43,7 @@ export async function openChrome(profile: string, show: boolean): Promise<Chrome
   try {
     const cdp = await connectCdp(await readyPort(profile));
     await keepMouseOut(cdp);
+    await holdLongTimers(cdp);
     return { cdp, close };
   } catch (cause) {
     await close();

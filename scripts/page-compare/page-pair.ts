@@ -46,7 +46,7 @@ async function openSide(dist: string, folder: string, scale: number, show: boole
     const config = JSON.stringify({ ...CALM, shell: shells.command });
     const server = await startServer('native', config, { WEBTTY_DIST: dist });
     closers.push(server.stop);
-    const chrome = await openChrome(path.join(folder, 'chrome'), show);
+    const chrome = await openChrome(path.join(folder, 'chrome'), show, scale);
     closers.push(chrome.close);
     return { open: await openPage(chrome.cdp, server.base, shells, scale), close };
   } catch (error) {
