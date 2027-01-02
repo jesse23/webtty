@@ -62,7 +62,7 @@ export class Terminal implements TerminalContext {
   /** The hidden textarea keyboard input goes to. */
   public readonly textarea: HTMLTextAreaElement;
   /** The engine, public for webtty's features. `reset()` replaces it: read it each time. */
-  public wasmTerm: EngineTerminal;
+  public engine: EngineTerminal;
   /** The renderer, public for webtty's layout and features. */
   public readonly renderer: CanvasRenderer;
 
@@ -144,8 +144,8 @@ export class Terminal implements TerminalContext {
     this.rows = options.rows;
     const { disposables } = this;
     try {
-      this.wasmTerm = this.createEngine();
-      disposables.add(toDisposable(() => this.wasmTerm.free()));
+      this.engine = this.createEngine();
+      disposables.add(toDisposable(() => this.engine.free()));
       disposables.add(prepareContainer(container));
       this.canvas = createTerminalCanvas(document);
       this.textarea = createInputTextarea(document);
@@ -161,7 +161,7 @@ export class Terminal implements TerminalContext {
       // Cell pixels for Ghostty's size reports, before the first write, so a reply never
       // says 0 px. Mode 2048 cannot be on yet, so there is no reply to drain. (webtty, ADR 042)
       const px = this.cellPixelSize();
-      this.wasmTerm.setCellPixelSize(px.width, px.height);
+      this.engine.setCellPixelSize(px.width, px.height);
       const input = new InputHandler(this, {
         send: (data, mouseReport) => this.input(data, mouseReport),
         copySelection: () => this.copySelection(),
@@ -266,8 +266,8 @@ export class Terminal implements TerminalContext {
   setTheme(theme: ITheme, colorScheme: ITerminalOptions['colorScheme']): void {
     this.options = { ...this.options, theme, colorScheme };
     this.renderer.appColors.setTheme(theme, unfilledBackground(this.options));
-    this.wasmTerm.setColors(toEngineConfig(this.options));
-    this.wasmTerm.setColorScheme(colorScheme);
+    this.engine.setColors(toEngineConfig(this.options));
+    this.engine.setColorScheme(colorScheme);
     this.writes.drainReplies();
   }
 
@@ -296,7 +296,7 @@ export class Terminal implements TerminalContext {
   paste(text: string): void {
     // Ghostty always scrolls to the bottom on a paste (webtty, ADR 055)
     this.scrollToBottom();
-    this.wasmTerm.paste(text);
+    this.engine.paste(text);
     this.writes.drainReplies();
   }
 
@@ -308,16 +308,6 @@ export class Terminal implements TerminalContext {
    */
   find(needle: string): void {
     this.finder.find(needle);
-  }
-
-  /** Ends the search and clears its highlights (Ghostty's `end_search`). */
-  endFind(): void {
-    this.find('');
-  }
-
-  /** Whether a search is open. */
-  get finding(): boolean {
-    return this.finder.finding;
   }
 
   /**
@@ -351,7 +341,7 @@ export class Terminal implements TerminalContext {
    * it. (webtty, ADR 054)
    */
   clearScreen(): boolean {
-    if (this.wasmTerm.isAlternateScreen()) return false;
+    if (this.engine.isAlternateScreen()) return false;
     this.clearSelection();
     this.writes.clearAtGround();
     return true;
@@ -385,7 +375,7 @@ export class Terminal implements TerminalContext {
       // The device-pixel cell size goes in the same call, so a change of grid and pixels
       // is one size report. (webtty, ADR 042)
       const px = this.cellPixelSize();
-      this.wasmTerm.resize(cols, rows, px.width, px.height);
+      this.engine.resize(cols, rows, px.width, px.height);
       this.renderer.resize(cols, rows);
       sizeCanvasElement(this.canvas, this.renderer.getMetrics(), cols, rows);
       this.resized.fire({ cols, rows });
@@ -408,7 +398,7 @@ export class Terminal implements TerminalContext {
    */
   syncCellPixelSize(): void {
     const px = this.cellPixelSize();
-    this.wasmTerm.setCellPixelSize(px.width, px.height);
+    this.engine.setCellPixelSize(px.width, px.height);
     this.writes.drainReplies();
   }
 
@@ -419,8 +409,8 @@ export class Terminal implements TerminalContext {
 
   /** Starts over on a new engine: the title, the selection and the controllers' engine state reset. */
   reset(): void {
-    this.wasmTerm.free();
-    this.wasmTerm = this.createEngine();
+    this.engine.free();
+    this.engine = this.createEngine();
     this.selection.engineReplaced();
     this.syncCellPixelSize();
     this.renderer.clear();
@@ -456,11 +446,6 @@ export class Terminal implements TerminalContext {
   /** Copies the selection to the clipboard; true when there was text to copy. */
   public copySelection(): boolean {
     return this.selection.copySelection();
-  }
-
-  /** viewportY, as a method (xterm.js compatibility). */
-  public getViewportY(): number {
-    return this.viewportY;
   }
 
   /** Sets the embedder's wheel handler; when it returns true, the terminal does nothing. */
@@ -521,7 +506,7 @@ export class Terminal implements TerminalContext {
    */
   getCursorCellOffset(): { left: number; top: number } {
     return cursorCellOffset(
-      this.wasmTerm.getCursor(),
+      this.engine.getCursor(),
       this.viewportY,
       { cols: this.cols, rows: this.rows },
       this.renderer.getMetrics(),
@@ -534,17 +519,12 @@ export class Terminal implements TerminalContext {
     anchorTextarea(this.textarea, this.getCursorCellOffset(), this.renderer.getMetrics().height);
   }
 
-  /** The number of scrollback lines. */
-  public getScrollbackLength(): number {
-    return this.wasmTerm.getScrollbackLength();
-  }
-
   /**
    * Renders the current view now, with the scrollbar at `opacity` (its current
    * one by default); `force` repaints every row.
    */
   private renderFrame(force: boolean, opacity = this.scrollbar.opacity): void {
-    this.renderer.render(this.wasmTerm, force, this.viewportY, opacity);
+    this.renderer.render(this.engine, force, this.viewportY, opacity);
   }
 
   /** Renders what changed, which ends any wait for an update's end (SyncHold.painted). */
@@ -566,15 +546,5 @@ export class Terminal implements TerminalContext {
     }
     if (clipboard !== null) this.clipboardWrite.fire(clipboard);
     for (const notification of notifications) this.desktopNotification.fire(notification);
-  }
-
-  /** Whether a mode is on: `isAnsi` for an ANSI mode, else DEC private (2004: bracketed paste). */
-  public getMode(mode: number, isAnsi: boolean = false): boolean {
-    return this.wasmTerm.getMode(mode, isAnsi);
-  }
-
-  /** Whether the app tracks the mouse. */
-  public hasMouseTracking(): boolean {
-    return this.wasmTerm.hasMouseTracking();
   }
 }

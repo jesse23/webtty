@@ -66,7 +66,7 @@ export class SelectionManager {
   getSelection(): string {
     // Ghostty builds the text as it copies: soft-wrapped rows joined, trailing spaces
     // trimmed, spacer cells skipped. (ADR 050)
-    return this.ends ? this.terminal.wasmTerm.selectionText(this.ends.start, this.ends.end) : '';
+    return this.ends ? this.terminal.engine.selectionText(this.ends.start, this.ends.end) : '';
   }
 
   /** Whether there is a selection; a press is none until it is a drag, so a click never flashes. */
@@ -218,10 +218,10 @@ export class SelectionManager {
   }
 
   private clickRange(cell: ScreenCell, e: MouseEvent): ScreenRange | null {
-    if (e.detail === 2) return this.terminal.wasmTerm.selectWord(cell);
+    if (e.detail === 2) return this.terminal.engine.selectWord(cell);
     return e.ctrlKey || e.metaKey
-      ? this.terminal.wasmTerm.selectOutput(cell)
-      : this.terminal.wasmTerm.selectLine(cell);
+      ? this.terminal.engine.selectOutput(cell)
+      : this.terminal.engine.selectLine(cell);
   }
 
   /**
@@ -238,7 +238,7 @@ export class SelectionManager {
   private autoScrollStep(direction: ScrollDirection): void {
     this.terminal.scrollLines(AUTO_SCROLL_LINES * direction);
     if (!this.ends) return;
-    const { rows, cols } = this.terminal.wasmTerm.getDimensions();
+    const { rows, cols } = this.terminal.engine.getDimensions();
     const top = this.toScreenRow(0);
     const view = { top, bottom: top + rows - 1, lastCol: cols - 1 };
     const end = extendedEnd(this.ends.end, direction, view);
@@ -268,7 +268,7 @@ export class SelectionManager {
 
   /** Whether the app takes a press: it tracks the mouse and Shift is up (webtty, ADR 051). */
   private appTakesPress(e: MouseEvent): boolean {
-    return pressToApp(this.terminal.wasmTerm.hasMouseTracking(), e.shiftKey);
+    return pressToApp(this.terminal.engine.hasMouseTracking(), e.shiftKey);
   }
 
   /** The cell under a canvas-relative pixel position, the nearest one for a position outside. */
@@ -283,7 +283,7 @@ export class SelectionManager {
 
   /** The screen row shown on a viewport row. */
   private toScreenRow(viewportRow: number): number {
-    const scrollback = this.terminal.wasmTerm.getScrollbackLength();
+    const scrollback = this.terminal.engine.getScrollbackLength();
     return viewportRowToBufferRow(viewportRow, scrollback, this.terminal.viewportY);
   }
 }

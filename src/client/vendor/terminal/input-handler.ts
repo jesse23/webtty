@@ -49,7 +49,7 @@ export class InputHandler {
     this.mouse = new MouseReporter(
       terminal.element,
       {
-        hasMouseTracking: () => terminal.wasmTerm.hasMouseTracking(),
+        hasMouseTracking: () => terminal.engine.hasMouseTracking(),
         encode: (event) => targets.mouse.encode(event),
       },
       targets.send,
@@ -123,7 +123,7 @@ export class InputHandler {
     }
 
     try {
-      const data = this.terminal.options.engine.encodeKey(event, this.terminal.wasmTerm.getMode(1));
+      const data = this.terminal.options.engine.encodeKey(event, this.terminal.engine.getMode(1));
       // A key the engine does not know stays the browser's
       if (data === null) return;
       event.preventDefault();

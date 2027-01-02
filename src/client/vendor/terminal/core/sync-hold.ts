@@ -32,7 +32,7 @@ export class SyncHold {
 
   /** `clock` is what a write is timed on; a frame passes its own timestamp. */
   constructor(
-    private readonly terminal: Pick<TerminalContext, 'wasmTerm'>,
+    private readonly terminal: Pick<TerminalContext, 'engine'>,
     private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
@@ -62,7 +62,7 @@ export class SyncHold {
     // An update begun in a form the scan does not read (a C1 CSI) is timed from its first frame
     this.since ??= now;
     if (now - this.since < SYNC_HOLD_MAX_MS) return;
-    this.terminal.wasmTerm.setMode(SYNCHRONIZED_OUTPUT_MODE, false);
+    this.terminal.engine.setMode(SYNCHRONIZED_OUTPUT_MODE, false);
     this.since = null;
   }
 
@@ -77,7 +77,7 @@ export class SyncHold {
 
   /** The app's synchronized update is still open: the output written so far began one that has not ended. */
   inUpdate(): boolean {
-    return this.terminal.wasmTerm.getMode(SYNCHRONIZED_OUTPUT_MODE);
+    return this.terminal.engine.getMode(SYNCHRONIZED_OUTPUT_MODE);
   }
 
   /** The render loop held a frame's paint. */

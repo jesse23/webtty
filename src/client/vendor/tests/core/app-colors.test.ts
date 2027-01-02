@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { openTerminal, rendererOf, type TerminalHarness } from '../support/terminal-harness';
+import { openTerminal, type TerminalHarness } from '../support/terminal-harness';
 
 // The app's colours through a whole Terminal (ADR 073): when the change is told, and the
 // resets of the terminal itself.
@@ -16,7 +16,7 @@ const SET = '\x1b]11;#112233\x07';
 async function open() {
   h = await openTerminal({ theme: { background: '#1f2021' } });
   const told: (string | undefined)[] = [];
-  rendererOf(h.term).appColors.onChange(({ background }) => told.push(background));
+  h.term.renderer.appColors.onChange(({ background }) => told.push(background));
   return { ...h, told };
 }
 

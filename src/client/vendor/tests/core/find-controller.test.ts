@@ -20,7 +20,7 @@ async function finder() {
   let clock = 0;
   let readMs = 0;
   const terminal = terminalContext({
-    wasmTerm: engine,
+    engine,
     renderer: { setSearchHighlights: (h) => void highlights.push(h) },
     rows: 4,
     get viewportY() {
@@ -66,9 +66,8 @@ describe('FindController', () => {
   test('finds in its steps, reports the count, and highlights every match', async () => {
     const { engine, find, frames, lastState, last } = await finder();
     for (let i = 0; i < 20; i++) engine.write(i % 5 === 0 ? `Error ${i}\r\n` : `ok ${i}\r\n`);
-    expect(find.finding).toBe(false);
+    expect(find.select('next')).toBe(false);
     find.find('error');
-    expect(find.finding).toBe(true);
     // A new search clears the old highlights at once
     expect(last()).toBeNull();
     frames(3);
@@ -146,7 +145,7 @@ describe('FindController', () => {
     find.select('next');
     frames();
     find.find('');
-    expect(find.finding).toBe(false);
+    expect(find.select('next')).toBe(false);
     expect(find.anchored).toBe(false);
     expect(last()).toBeNull();
     expect(lastState()).toEqual({ total: 0, selected: null });

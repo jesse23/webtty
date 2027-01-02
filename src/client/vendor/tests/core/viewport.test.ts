@@ -14,7 +14,7 @@ function viewport(scrollback = 100, engine: Partial<EngineTerminal> = {}) {
     partRow: false,
   };
   const terminal = terminalContext({
-    wasmTerm: { getScrollbackLength: () => host.length, ...engine },
+    engine: { getScrollbackLength: () => host.length, ...engine },
     renderer: {
       get requestedOffset() {
         return host.partRow ? 4 : 0;

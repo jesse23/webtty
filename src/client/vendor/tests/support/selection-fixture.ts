@@ -100,7 +100,7 @@ export function selectionFixture(
     cols: engine.cols,
     rows: engine.rows,
     options: { copyOnSelect: options.copyOnSelect ?? false },
-    wasmTerm: engine,
+    engine,
     renderer: {
       charWidth: CELL.width,
       charHeight: CELL.height,

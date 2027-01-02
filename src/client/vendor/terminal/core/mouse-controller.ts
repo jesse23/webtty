@@ -83,7 +83,7 @@ export class MouseController implements Disposable {
    * not get one. (webtty, ADR 049)
    */
   encode(event: MouseEventReport): string {
-    const { canvas, element, renderer, wasmTerm: engine, cols, rows } = this.terminal;
+    const { canvas, element, renderer, engine, cols, rows } = this.terminal;
     const metrics = renderer.getMetrics();
     const rect = canvas.getBoundingClientRect();
     const { geometry, x, y } = mouseSurface(
@@ -130,11 +130,11 @@ export class MouseController implements Disposable {
 
   /** The link under the pointer, and the viewport row it is on. */
   private linkAt(e: MouseEvent): { link: Link | undefined; row: number } {
-    const { canvas, renderer, wasmTerm, viewportY } = this.terminal;
+    const { canvas, renderer, engine, viewportY } = this.terminal;
     const rect = canvas.getBoundingClientRect();
     const { x, y } = pointerCell(e.clientX, e.clientY, rect, renderer);
-    const bufferRow = viewportRowToBufferRow(y, wasmTerm.getScrollbackLength(), viewportY);
-    return { link: findLink(wasmTerm, x, bufferRow), row: y };
+    const bufferRow = viewportRowToBufferRow(y, engine.getScrollbackLength(), viewportY);
+    return { link: findLink(engine, x, bufferRow), row: y };
   }
 
   /** Shows the link under the pointer, or that there is none any more. */
@@ -195,7 +195,7 @@ export class MouseController implements Disposable {
     const { selection } = this.targets;
     const behavior = this.terminal.options.rightClickBehavior;
     const action = rightClickAction({
-      tracking: this.terminal.wasmTerm.hasMouseTracking(),
+      tracking: this.terminal.engine.hasMouseTracking(),
       shiftKey: e.shiftKey,
       fromKeyboard: this.menuSource.fromKeyboard(e),
       behavior,

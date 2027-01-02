@@ -90,7 +90,7 @@ export class FocusTracker implements Disposable {
 
   /** After a write: Ghostty reports the focus when the app turns mode 1004 on. */
   followMode(): void {
-    const reporting = this.terminal.wasmTerm.getMode(FOCUS_EVENT_MODE);
+    const reporting = this.terminal.engine.getMode(FOCUS_EVENT_MODE);
     if (reporting && !this.reporting) this.report();
     this.reporting = reporting;
   }
@@ -105,7 +105,7 @@ export class FocusTracker implements Disposable {
    * sent while there was none were dropped.
    */
   resync(): void {
-    if (this.terminal.wasmTerm.getMode(FOCUS_EVENT_MODE)) this.report();
+    if (this.terminal.engine.getMode(FOCUS_EVENT_MODE)) this.report();
   }
 
   /** Sends focus that lands on the container itself to the textarea. (webtty) */
@@ -150,12 +150,12 @@ export class FocusTracker implements Disposable {
   private setFocused(focused: boolean): void {
     if (focused === this.focused) return;
     this.focused = focused;
-    if (this.terminal.wasmTerm.getMode(FOCUS_EVENT_MODE)) this.report();
+    if (this.terminal.engine.getMode(FOCUS_EVENT_MODE)) this.report();
   }
 
   /** Sends `CSI I` or `CSI O` for the current focus, encoded by the engine. */
   private report(): void {
-    const report = new TextDecoder().decode(this.terminal.wasmTerm.encodeFocus(this.focused));
+    const report = new TextDecoder().decode(this.terminal.engine.encodeFocus(this.focused));
     if (report) this.terminal.send(report);
   }
 }

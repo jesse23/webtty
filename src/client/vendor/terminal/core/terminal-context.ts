@@ -28,7 +28,7 @@ export interface TerminalContext {
   readonly rows: number;
   readonly options: Readonly<ITerminalOptions>;
   /** reset() replaces it: read it each time, never keep it. */
-  readonly wasmTerm: EngineTerminal;
+  readonly engine: EngineTerminal;
   readonly renderer: RendererView;
   readonly element: HTMLElement;
   readonly canvas: HTMLCanvasElement;

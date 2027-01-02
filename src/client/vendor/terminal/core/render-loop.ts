@@ -31,7 +31,7 @@ export class RenderLoop {
 
   /** The clock's time stands in for the frame time of the first, synchronous frame. */
   constructor(
-    private readonly terminal: Pick<TerminalContext, 'wasmTerm'>,
+    private readonly terminal: Pick<TerminalContext, 'engine'>,
     private readonly steps: FrameSteps,
     private readonly clock: Clock = browserClock,
   ) {}
@@ -66,7 +66,7 @@ export class RenderLoop {
     if (steps.sync.held(now)) steps.sync.frameHeld();
     else steps.paint();
     // Replies that arose outside write() reach the PTY within a frame (webtty, ADR 042)
-    if (this.terminal.wasmTerm.hasResponse()) steps.writes.drainReplies();
+    if (this.terminal.engine.hasResponse()) steps.writes.drainReplies();
     // Keep the input textarea on the cursor cell (webtty)
     steps.anchorTextarea();
     this.frameId = this.clock.requestAnimationFrame(this.frame);

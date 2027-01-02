@@ -24,20 +24,20 @@ export class Viewport {
    * scrollback.
    */
   constructor(
-    private readonly terminal: Pick<TerminalContext, 'wasmTerm' | 'renderer'>,
+    private readonly terminal: Pick<TerminalContext, 'engine' | 'renderer'>,
     private readonly scrolled: (viewportY: number) => void,
     private readonly showScrollbar: () => void,
   ) {}
 
   /** Scrolls by `amount` lines: negative is up into history, positive down. */
   scrollLines(amount: number): void {
-    const scrollbackLength = this.terminal.wasmTerm.getScrollbackLength();
+    const scrollbackLength = this.terminal.engine.getScrollbackLength();
     this.moveTo(Math.max(0, Math.min(scrollbackLength, this.y - amount)), scrollbackLength);
   }
 
   /** Scrolls to `line` lines back from the bottom, clamped to the scrollback. */
   scrollToLine(line: number): void {
-    const scrollbackLength = this.terminal.wasmTerm.getScrollbackLength();
+    const scrollbackLength = this.terminal.engine.getScrollbackLength();
     this.moveTo(Math.max(0, Math.min(scrollbackLength, line)), scrollbackLength);
   }
 
@@ -49,7 +49,7 @@ export class Viewport {
     if (this.y === 0 && !this.partRowShown) return;
     this.y = 0;
     this.scrolled(0);
-    if (this.terminal.wasmTerm.getScrollbackLength() > 0) this.showScrollbar();
+    if (this.terminal.engine.getScrollbackLength() > 0) this.showScrollbar();
   }
 
   /**
@@ -60,11 +60,11 @@ export class Viewport {
    * the output. Returns false, pinning nothing, for a view at the bottom, which follows the
    * output.
    */
-  pin(engine: ViewPinEngine = this.terminal.wasmTerm): boolean {
+  pin(engine: ViewPinEngine = this.terminal.engine): boolean {
     const line = Math.floor(this.y);
     const partRow = this.partRowShown;
     if (line === 0 && !partRow) return false;
-    const top = this.terminal.wasmTerm.getScrollbackLength() - line;
+    const top = this.terminal.engine.getScrollbackLength() - line;
     this.pinnedAbove = partRow && top > 0 ? 1 : 0;
     engine.pinViewport(top - this.pinnedAbove);
     return true;
@@ -75,9 +75,9 @@ export class Viewport {
    * through new lines, rows pruned at the scrollback limit and a cleared scrollback. Not a
    * scroll the user made, so it is not announced and shows no scrollbar. (webtty, ADR 066)
    */
-  unpin(engine: ViewPinEngine = this.terminal.wasmTerm): void {
+  unpin(engine: ViewPinEngine = this.terminal.engine): void {
     const row = engine.unpinViewport();
-    const scrollback = this.terminal.wasmTerm.getScrollbackLength();
+    const scrollback = this.terminal.engine.getScrollbackLength();
     const fraction = this.y - Math.floor(this.y);
     const y = scrollback - row - this.pinnedAbove + fraction;
     this.y = Math.max(0, Math.min(scrollback, y));
@@ -88,7 +88,7 @@ export class Viewport {
    * Ghostty's viewport does not stay on its text through. Returns what unpins, or null.
    */
   track(): (() => void) | null {
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     let ref = 0;
     const pin: ViewPinEngine = {
       pinViewport: (row) => {
@@ -106,7 +106,7 @@ export class Viewport {
    * ADR 057)
    */
   jumpToPrompt(delta: number): void {
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     const scrollback = engine.getScrollbackLength();
     const top = scrollback - Math.floor(this.y);
     const row = engine.promptJumpRow(top, delta);

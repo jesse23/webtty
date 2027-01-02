@@ -92,7 +92,7 @@ export class ScrollbarController {
   /** A press in the scrollbar's column: on the thumb it starts a drag, on the track it jumps. */
   private readonly press = (e: MouseEvent): void => {
     const { canvas, renderer, rows, viewportY } = this.terminal;
-    const scrollbackLength = this.terminal.wasmTerm.getScrollbackLength();
+    const scrollbackLength = this.terminal.engine.getScrollbackLength();
     if (scrollbackLength === 0) return;
 
     const rect = canvas.getBoundingClientRect();
@@ -130,14 +130,14 @@ export class ScrollbarController {
     const { canvas } = this.terminal;
     canvas.style.userSelect = '';
     canvas.style.webkitUserSelect = '';
-    if (this.visible && this.terminal.wasmTerm.getScrollbackLength() > 0) this.show();
+    if (this.visible && this.terminal.engine.getScrollbackLength() > 0) this.show();
   };
 
   /** Moves the view by the thumb's travel since the press, in proportion to the scrollback. */
   private dragTo(e: MouseEvent): void {
     if (this.dragStartY === null) return;
     const { canvas, renderer, rows } = this.terminal;
-    const scrollbackLength = this.terminal.wasmTerm.getScrollbackLength();
+    const scrollbackLength = this.terminal.engine.getScrollbackLength();
     if (scrollbackLength === 0) return;
 
     const rect = canvas.getBoundingClientRect();

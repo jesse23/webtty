@@ -25,7 +25,7 @@ function wheelOn(options: Options = {}) {
   const container = new RecordingTarget('container');
   const terminal = terminalContext({
     element: container,
-    wasmTerm: options.engine ?? engineIn({}),
+    engine: options.engine ?? engineIn({}),
     renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
     rows: 10,
   });
@@ -94,7 +94,7 @@ describe('WheelController listener', () => {
     const sent: string[] = [];
     const terminal = terminalContext({
       element: new RecordingTarget('container'),
-      wasmTerm: engineIn({ alternate: true }),
+      engine: engineIn({ alternate: true }),
       renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
       send: (data) => void sent.push(data),
     });
@@ -182,8 +182,8 @@ describe('WheelController in mouse-tracking apps', () => {
   // ticks are encoded by a MouseController on a real engine.
   async function wheelTerm(modes: string) {
     const loaded = await loadEngine();
-    const wasmTerm: EngineTerminal = loaded.createTerminal(40, 10);
-    wasmTerm.write(modes);
+    const term: EngineTerminal = loaded.createTerminal(40, 10);
+    term.write(modes);
     const sent: string[] = [];
     const element = Object.assign(new RecordingTarget('container'), {
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 410, bottom: 210 }),
@@ -191,7 +191,7 @@ describe('WheelController in mouse-tracking apps', () => {
     const terminal = terminalContext({
       element,
       canvas: { getBoundingClientRect: () => ({ left: 5, top: 5 }) },
-      wasmTerm,
+      engine: term,
       renderer: { scrollOffset: 0, getMetrics: () => ({ width: 10, height: 20 }) },
       cols: 40,
       rows: 10,
@@ -204,7 +204,7 @@ describe('WheelController in mouse-tracking apps', () => {
       wheel.handle(wheelEvent(deltaY, { clientX, clientY, ...mods }).event);
       wheel.answered();
     };
-    return { sent, send, free: () => wasmTerm.free() };
+    return { sent, send, free: () => term.free() };
   }
 
   test('sends buttons 4/5 at the pointer cell in SGR, with modifiers', async () => {

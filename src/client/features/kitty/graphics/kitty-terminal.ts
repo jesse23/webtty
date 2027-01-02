@@ -14,7 +14,7 @@ export interface KittyTerminal {
     getMetrics(): { width: number; height: number };
     readonly scrollOffset: number;
   };
-  readonly wasmTerm: {
+  readonly engine: {
     /** The cursor's cell on the screen. */
     getCursor(): { x: number; y: number };
     isAlternateScreen(): boolean;
@@ -65,7 +65,7 @@ export function deviceScale(cell: CellSize, devicePixelRatio: number): Scale {
 
 /** Scrollback rows above the screen; the alternate screen has none, so its rows are viewport rows. */
 export function scrollbackLength(term: KittyTerminal): number {
-  const engine = term.wasmTerm;
+  const { engine } = term;
   return engine.isAlternateScreen() ? 0 : engine.getScrollbackLength();
 }
 

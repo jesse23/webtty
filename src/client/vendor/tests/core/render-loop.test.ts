@@ -13,7 +13,7 @@ function loop(start = 100) {
   /** When the sync hold was asked to end an update past its time. */
   const expired: number[] = [];
   const state = { replies: false, held: false };
-  const terminal = terminalContext({ wasmTerm: { hasResponse: () => state.replies } });
+  const terminal = terminalContext({ engine: { hasResponse: () => state.replies } });
   const steps: FrameSteps = {
     beforeRender: (now) => calls.push(`beforeRender ${now}`),
     finder: { step: (now) => calls.push(`stepFind ${now}`) },

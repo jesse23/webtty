@@ -51,7 +51,7 @@ async function tracked() {
   const engine = (await loadEngine()).createTerminal(20, 2);
   const sent: string[] = [];
   const send = (data: string) => void sent.push(data);
-  const terminal = terminalContext({ element: container, textarea, wasmTerm: engine, send });
+  const terminal = terminalContext({ element: container, textarea, engine, send });
   const tracker = new FocusTracker(terminal, env);
   const focusEvent = (type: string, relatedTarget: EventTarget | null = null) =>
     new window.FocusEvent(type, { relatedTarget });

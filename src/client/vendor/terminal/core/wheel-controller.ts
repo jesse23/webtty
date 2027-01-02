@@ -71,7 +71,7 @@ export class WheelController implements Disposable {
 
     if (this.customHandler && this.customHandler(e)) return;
 
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     // App tracks the mouse (e.g. vim `set mouse=a`): report scroll ticks as mouse
     // buttons 4/5 (SGR 64/65) at the cell under the pointer, on either screen.
     if (engine.hasMouseTracking()) {
@@ -106,12 +106,12 @@ export class WheelController implements Disposable {
 
   /** Arrow keys for the travel, ESC O A/B under application cursor keys (DECCKM). */
   private sendArrows(e: WheelEvent): void {
-    const { renderer, rows, wasmTerm } = this.terminal;
+    const { renderer, rows, engine } = this.terminal;
     const pace = this.pace?.(e) ?? AT_ONCE;
     const lines = wheelArrows(this.arrowTravel, e, renderer.getMetrics().height, rows);
     if (lines === 0) return;
     const dir = Math.sign(lines);
-    const key = wheelArrowKey(dir, wasmTerm.getMode(APP_CURSOR_KEYS_MODE, false));
+    const key = wheelArrowKey(dir, engine.getMode(APP_CURSOR_KEYS_MODE, false));
     this.pacer.push(key, dir, Math.abs(lines), pace);
   }
 }

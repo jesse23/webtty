@@ -50,7 +50,7 @@ function handler({ appCursor = false, mouseConfig, ...options }: Options = {}): 
     element: container,
     textarea,
     options: { engine: options.encodeKey ? { ...engine, encodeKey: options.encodeKey } : engine },
-    wasmTerm: {
+    engine: {
       getMode: (mode) => mode === 1 && appCursor,
       hasMouseTracking: () => mouseConfig?.hasMouseTracking() ?? false,
     },

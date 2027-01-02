@@ -38,7 +38,7 @@ export function installFind(ctx: ClientContext, deps: FindDeps): FindFeature {
         next: () => term.findNext(),
         previous: () => term.findPrevious(),
         close: () => {
-          term.endFind();
+          term.find('');
           term.focus();
         },
       },

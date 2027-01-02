@@ -46,7 +46,7 @@ export class WritePipeline {
 
   /** `clock` runs a write's callback on the next frame. */
   constructor(
-    private readonly terminal: Pick<TerminalContext, 'wasmTerm' | 'send' | 'scrollToBottom'>,
+    private readonly terminal: Pick<TerminalContext, 'engine' | 'send' | 'scrollToBottom'>,
     private readonly steps: WriteSteps,
     private readonly clock: Clock = browserClock,
   ) {}
@@ -54,7 +54,7 @@ export class WritePipeline {
   /** Writes output to the engine and runs every step after it, in order. */
   write(data: string | Uint8Array, callback?: () => void): void {
     const { steps } = this;
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     // A view scrolled back stays on its text, as in Ghostty (`scroll-to-bottom =
     // no-output`): an app that redraws while working (a spinner, a status line) would
     // otherwise pull it down on every redraw. coder/ghostty-web scrolled to the bottom on
@@ -119,7 +119,7 @@ export class WritePipeline {
 
   /** Whether output leaves a view that is scrolled back on its text. */
   private keepsView(): boolean {
-    return !this.steps.finder.anchored && !this.terminal.wasmTerm.isAlternateScreen();
+    return !this.steps.finder.anchored && !this.terminal.engine.isAlternateScreen();
   }
 
   /**
@@ -147,7 +147,7 @@ export class WritePipeline {
    * without them. One write can hold several queries, so all are read.
    */
   drainReplies(): void {
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     while (true) {
       const response = engine.readResponse();
       if (response === null) break;
@@ -189,7 +189,7 @@ export class WritePipeline {
 
   /** The engine parses the VT stream, a waiting clear going in where it reaches ground. */
   private feed(data: string | Uint8Array): void {
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     // A waiting clear goes in where the output reaches ground (webtty, ADR 054)
     if (this.pendingClear) {
       const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
@@ -214,7 +214,7 @@ export class WritePipeline {
 
   /** Clears at a shell prompt (FF sent for the redraw), elsewhere the rows above the cursor. */
   private writeClear(): void {
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     // The output before it may have turned the alternate screen on
     if (engine.isAlternateScreen()) return;
     if (engine.cursorAtPrompt()) {

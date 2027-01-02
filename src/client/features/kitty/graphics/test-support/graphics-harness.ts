@@ -167,7 +167,7 @@ export function graphicsHarness(
       written.push(s);
       engine?.write(s);
     },
-    wasmTerm: engine ?? {
+    engine: engine ?? {
       getCursor: () => cursor,
       isAlternateScreen: () => false,
       getScrollbackLength: () => 0,

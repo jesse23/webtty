@@ -13,14 +13,7 @@ import type { ClientEnv } from './browser-env';
 /** The terminal as the connection's host uses it. */
 export type PtyTerminal = Pick<
   Terminal,
-  | 'cols'
-  | 'rows'
-  | 'wasmTerm'
-  | 'syncCellPixelSize'
-  | 'resyncFocus'
-  | 'write'
-  | 'keepView'
-  | 'reset'
+  'cols' | 'rows' | 'engine' | 'syncCellPixelSize' | 'resyncFocus' | 'write' | 'keepView' | 'reset'
 >;
 
 /**
@@ -54,7 +47,7 @@ export interface PtyParts {
  */
 function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): ReplayGrid {
   const resize = (cols: number, rows: number): void => {
-    const engine = term.wasmTerm;
+    const { engine } = term;
     engine.resize(cols, rows);
     // Drops the size reports (mode 2048): the program had them when it was resized
     while (engine.readResponse()) {}
@@ -69,7 +62,7 @@ function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): 
     restore: (cols, rows) => {
       // The server resizes ConPTY after the replay, which still prints at the last size
       if (conptyResize?.joined(cols, rows)) return;
-      term.wasmTerm.resize(term.cols, term.rows);
+      term.engine.resize(term.cols, term.rows);
       // Sends the report of the size it has now, if a program still wants them
       term.syncCellPixelSize();
     },

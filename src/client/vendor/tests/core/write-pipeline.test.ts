@@ -81,7 +81,7 @@ function pipelineOn(
 ): WritePipeline {
   const scrolled = (options.viewportY ?? 0) > 0;
   const terminal = terminalContext({
-    wasmTerm: engine,
+    engine,
     send: (data) => void calls.push(`send ${JSON.stringify(data)}`),
     scrollToBottom: () => void calls.push('scrollToBottom'),
   });

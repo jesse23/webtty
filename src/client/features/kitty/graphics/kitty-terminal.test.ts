@@ -13,7 +13,7 @@ const open: KittyTerminal = {
   write: () => {},
   viewportY: 0,
   renderer: { getMetrics: () => ({ width: 9, height: 18 }), scrollOffset: 7 },
-  wasmTerm: { getCursor, isAlternateScreen: () => false, getScrollbackLength: () => 120 },
+  engine: { getCursor, isAlternateScreen: () => false, getScrollbackLength: () => 120 },
 };
 
 describe('kitty terminal readers', () => {
@@ -26,7 +26,7 @@ describe('kitty terminal readers', () => {
   test('the alternate screen has no scrollback', () => {
     const term: KittyTerminal = {
       ...open,
-      wasmTerm: { getCursor, isAlternateScreen: () => true, getScrollbackLength: () => 120 },
+      engine: { getCursor, isAlternateScreen: () => true, getScrollbackLength: () => 120 },
     };
     expect(scrollbackLength(term)).toBe(0);
   });

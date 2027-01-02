@@ -34,11 +34,6 @@ export class FindController {
     private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
-  /** Whether a search is open. */
-  get finding(): boolean {
-    return this.needle !== '';
-  }
-
   /**
    * Whether the view follows a selected match: output then keeps the view on its rows
    * instead of scrolling to the bottom.
@@ -50,7 +45,7 @@ export class FindController {
   /** Starts a search for `needle`, every match highlighted and none selected; '' ends it. */
   find(needle: string): void {
     this.needle = needle;
-    this.terminal.wasmTerm.setSearch(needle);
+    this.terminal.engine.setSearch(needle);
     this.anchor = null;
     this.stale = !!needle;
     this.readAt = 0;
@@ -69,7 +64,7 @@ export class FindController {
    */
   select(direction: 'next' | 'previous'): boolean {
     if (!this.needle) return false;
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     engine.searchSelect(direction);
     const match = engine.searchSelectedMatch();
     if (match) {
@@ -96,7 +91,7 @@ export class FindController {
    */
   step(now: number): void {
     if (!this.needle) return;
-    const engine = this.terminal.wasmTerm;
+    const { engine } = this.terminal;
     if (engine.searchStep(FIND_STEP_MS)) {
       this.stale = true;
       this.report();
@@ -119,7 +114,7 @@ export class FindController {
 
   /** Reports if the count or the selected match changed. */
   private report(): void {
-    const state = this.terminal.wasmTerm.searchState();
+    const state = this.terminal.engine.searchState();
     if (state.total === this.state.total && state.selected === this.state.selected) return;
     this.state = state;
     this.changed(state);

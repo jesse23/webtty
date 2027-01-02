@@ -44,11 +44,9 @@ export class FakeTerminal {
   cols = 80;
   rows = 24;
   viewportY = 0;
-  /** What `getScrollbackLength` returns. */
-  scrollbackLength = 0;
   options: Record<string, unknown> = {};
   /** The engine, an empty normal screen; a test gives it the calls it needs. */
-  wasmTerm: object = {
+  engine: object = {
     rows: 24,
     getCursor: () => ({ x: 0, y: 1, visible: true }),
     isAlternateScreen: () => false,
@@ -56,12 +54,13 @@ export class FakeTerminal {
     rowAt: () => null,
     resize: () => {},
     readResponse: () => null,
+    hasMouseTracking: () => this.mouseTracking,
   };
   /** Whether there is a selection, for `copySelection`. */
   hasSelection = false;
   /** What `clearScreen` returns: false stands for the alternate screen (ADR 054). */
   clearable = true;
-  /** What `hasMouseTracking` returns. */
+  /** What the engine's `hasMouseTracking` returns. */
   mouseTracking = false;
   /** Stands for the renderer's `appColors.onChange`. */
   readonly appColorsChange = new EventEmitter<{ background?: string }>();
@@ -144,10 +143,6 @@ export class FakeTerminal {
     return true;
   }
 
-  endFind(): void {
-    this.calls.push('endFind');
-  }
-
   setTheme(theme: object, colorScheme: string | undefined): void {
     this.calls.push('setTheme');
     Object.assign(this.options, { theme, colorScheme });
@@ -173,10 +168,6 @@ export class FakeTerminal {
     this.calls.push('dispose');
   }
 
-  getScrollbackLength(): number {
-    return this.scrollbackLength;
-  }
-
   /** Records the clear; returns {@link clearable}. */
   clearScreen(): boolean {
     this.calls.push('clearScreen');
@@ -185,10 +176,6 @@ export class FakeTerminal {
 
   resyncFocus(): void {
     this.calls.push('resyncFocus');
-  }
-
-  hasMouseTracking(): boolean {
-    return this.mouseTracking;
   }
 
   attachCustomWheelEventHandler(handler?: (event: WheelEvent) => boolean): void {

@@ -254,7 +254,7 @@ describe('startClient', () => {
     input.dispatchEvent(
       new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }),
     );
-    expect(fake.term.calls).toContain('endFind');
+    expect(fake.term.calls).toContain('find:');
   });
 
   test('bells and notifications in the replay are ignored, later ones mark the title', async () => {

@@ -72,7 +72,7 @@ function mouse(options: Options = {}) {
     element: container,
     canvas,
     renderer,
-    wasmTerm: options.engine ?? {
+    engine: options.engine ?? {
       getScrollbackLength: () => 0,
       hasMouseTracking: () => false,
       rowAt: () => null,
@@ -254,8 +254,8 @@ describe('MouseController link clicks', () => {
 describe('MouseController encode', () => {
   test('encodes at the pointer cell in the app mode', async () => {
     const loaded = await loadEngine();
-    const wasmTerm = loaded.createTerminal(30, 4);
-    wasmTerm.write('\x1b[?1000h\x1b[?1006h');
+    const term = loaded.createTerminal(30, 4);
+    term.write('\x1b[?1000h\x1b[?1006h');
     const report = {
       action: 'press',
       button: 'left',
@@ -264,8 +264,8 @@ describe('MouseController encode', () => {
       clientY: 16 * 2 + 1,
       anyButtonPressed: false,
     } as const;
-    expect(mouse({ engine: wasmTerm }).controller.encode(report)).toBe('\x1b[<0;7;3M');
-    wasmTerm.free();
+    expect(mouse({ engine: term }).controller.encode(report)).toBe('\x1b[<0;7;3M');
+    term.free();
   });
 });
 
@@ -274,12 +274,12 @@ describe('MouseController right-click', () => {
   // and otherwise rightClickBehavior decides (ADR 051).
   async function setup(rightClickBehavior: RightClickBehavior) {
     const loaded = await loadEngine();
-    const wasmTerm = loaded.createTerminal(20, 2);
-    wasmTerm.write('hello');
+    const term = loaded.createTerminal(20, 2);
+    term.write('hello');
     const calls: string[] = [];
     let selection = '';
     const t = mouse({
-      engine: wasmTerm,
+      engine: term,
       rightClickBehavior,
       selection: {
         getSelection: () => selection,
@@ -319,8 +319,8 @@ describe('MouseController right-click', () => {
       select: (text: string) => {
         selection = text;
       },
-      track: (on: boolean) => wasmTerm.write(on ? '\x1b[?1000h' : '\x1b[?1000l'),
-      free: () => wasmTerm.free(),
+      track: (on: boolean) => term.write(on ? '\x1b[?1000h' : '\x1b[?1000l'),
+      free: () => term.free(),
     };
   }
 

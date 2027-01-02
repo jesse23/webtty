@@ -9,10 +9,10 @@ import { terminalOptions } from './plain-options';
 /** The parts of a context a test gives; of the engine, the renderer and the DOM any slice. */
 export interface ContextSlice
   extends Partial<
-    Omit<TerminalContext, 'options' | 'wasmTerm' | 'renderer' | 'element' | 'canvas' | 'textarea'>
+    Omit<TerminalContext, 'options' | 'engine' | 'renderer' | 'element' | 'canvas' | 'textarea'>
   > {
   options?: Partial<ITerminalOptions>;
-  wasmTerm?: Partial<EngineTerminal>;
+  engine?: Partial<EngineTerminal>;
   renderer?: Partial<RendererView>;
   element?: object;
   canvas?: object;

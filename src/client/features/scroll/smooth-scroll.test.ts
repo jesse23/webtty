@@ -20,7 +20,7 @@ describe('SmoothScroll', () => {
       viewportY: 0,
       scrollback: 100,
       rows: 40,
-      wasmTerm: { isAlternateScreen: () => false },
+      engine: { isAlternateScreen: () => false, getScrollbackLength: () => term.scrollback },
       renderer: {
         getMetrics: () => metrics,
         setScrollOffset: (offset: number) => offsets.push(offset),
@@ -33,7 +33,6 @@ describe('SmoothScroll', () => {
         resized = cb;
         return { dispose: () => unsubscribed.push('onResize') };
       },
-      getScrollbackLength: () => term.scrollback,
       scrollToLine(line: number) {
         term.viewportY = line;
       },
@@ -197,7 +196,7 @@ describe('SmoothScroll', () => {
 
   test('leaves the alternate screen to the terminal', () => {
     const alt = fake(10);
-    alt.term.wasmTerm.isAlternateScreen = () => true;
+    alt.term.engine.isAlternateScreen = () => true;
     expect(alt.scroll.handleWheel(wheel(-40))).toBe(false);
   });
 

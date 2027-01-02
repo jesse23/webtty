@@ -69,7 +69,7 @@ export class ConptyResize implements FitterHost {
   applying = false;
 
   constructor(
-    private readonly term: Pick<Terminal, keyof FitterHost | 'wasmTerm'>,
+    private readonly term: Pick<Terminal, keyof FitterHost | 'engine'>,
     private readonly link: ResizeLink,
     private readonly timers: ResizeTimers,
   ) {}
@@ -132,7 +132,7 @@ export class ConptyResize implements FitterHost {
       write(data);
       return;
     }
-    const cursor = this.term.wasmTerm.getCursor();
+    const cursor = this.term.engine.getCursor();
     const starts =
       cursor.y === 0
         ? !cursor.visible || data.includes(HIDE_CURSOR) || data.includes(HOME)
@@ -153,7 +153,7 @@ export class ConptyResize implements FitterHost {
    * cursor is hidden already. The replay of earlier output uses this too.
    */
   follow(data: string, size: GridSize, resize: () => void, write: (data: string) => void): void {
-    const cursor = this.term.wasmTerm.getCursor();
+    const cursor = this.term.engine.getCursor();
     const top = cursor.y === 0;
     if (top && !cursor.visible) {
       resize();
@@ -192,7 +192,7 @@ export class ConptyResize implements FitterHost {
     resize: () => void,
     write: (data: string) => void,
   ): boolean {
-    const engine = this.term.wasmTerm;
+    const { engine } = this.term;
     if (engine.isAlternateScreen()) return false;
     const top = engine.getScrollbackLength();
     const screen = Array.from({ length: engine.rows }, (_, y) => engine.rowAt(top + y));
@@ -235,7 +235,7 @@ export class ConptyResize implements FitterHost {
    */
   private rowsAbove(repaint: string, { cols, rows }: GridSize): number {
     const first = FIRST_ROW.exec(repaint)?.[1].replace(ALL_COLORS, '').trimEnd();
-    const engine = this.term.wasmTerm;
+    const { engine } = this.term;
     if (!first || engine.isAlternateScreen()) return 0;
     for (let y = 0; y < rows; y++) {
       const row = (engine.rowAt(engine.getScrollbackLength() + y)?.cells ?? [])

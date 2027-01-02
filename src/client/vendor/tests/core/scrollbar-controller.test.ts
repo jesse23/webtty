@@ -48,7 +48,7 @@ function scrollbar(options: { scrollback?: number; scrollOffset?: number } = {})
     canvas,
     rows: ROWS,
     renderer: { scrollOffset: options.scrollOffset ?? 0 },
-    wasmTerm: { getScrollbackLength: () => state.scrollback },
+    engine: { getScrollbackLength: () => state.scrollback },
     get viewportY() {
       return state.viewportY;
     },

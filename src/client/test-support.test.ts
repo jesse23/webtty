@@ -247,7 +247,6 @@ describe('FakeTerminal', () => {
     term.find('needle');
     expect(term.findNext()).toBe(true);
     expect(term.findPrevious()).toBe(true);
-    term.endFind();
     term.focus();
     term.reset();
     term.scrollToBottom();
@@ -257,7 +256,6 @@ describe('FakeTerminal', () => {
       'find:needle',
       'findNext',
       'findPrevious',
-      'endFind',
       'focus',
       'reset',
       'scrollToBottom',
@@ -282,7 +280,6 @@ describe('FakeTerminal', () => {
     term.resyncFocus();
     term.dispose();
     expect(term.calls).toEqual(['clearScreen', 'clearScreen', 'resyncFocus', 'dispose']);
-    expect(term.hasMouseTracking()).toBe(false);
     const handler = () => true;
     const pace = () => AT_ONCE;
     const hook = () => {};
