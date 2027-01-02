@@ -167,8 +167,11 @@ export function graphicsHarness(
       written.push(s);
       engine?.write(s);
     },
-    buffer: { active: activeOf(engine ? cursorOf(engine) : cursor) },
-    wasmTerm: engine ?? { isAlternateScreen: () => false, getScrollbackLength: () => 0 },
+    wasmTerm: engine ?? {
+      getCursor: () => cursor,
+      isAlternateScreen: () => false,
+      getScrollbackLength: () => 0,
+    },
     renderer: {
       getMetrics: () => cell,
       get scrollOffset() {
@@ -211,27 +214,4 @@ export function graphicsHarness(
   };
   Object.defineProperty(overlay, 'getContext', { value: () => ctx });
   return { g, written, sent, cursor, decoder, clock, dom, win, overlay, counts, shown, view };
-}
-
-/** The engine's cursor, read when asked. */
-function cursorOf(engine: EngineTerminal): { x: number; y: number } {
-  return {
-    get x() {
-      return engine.getCursor().x;
-    },
-    get y() {
-      return engine.getCursor().y;
-    },
-  };
-}
-
-function activeOf(cursor: { x: number; y: number }): { cursorX: number; cursorY: number } {
-  return {
-    get cursorX() {
-      return cursor.x;
-    },
-    get cursorY() {
-      return cursor.y;
-    },
-  };
 }

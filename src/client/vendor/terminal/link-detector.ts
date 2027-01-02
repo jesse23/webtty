@@ -1,170 +1,107 @@
-// Derived from coder/ghostty-web lib/link-detector.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// Link detection and caching (object): `LinkDetector` asks its providers for the links on a
-// row and caches them by position range; earlier providers (OSC 8) take precedence over
-// later ones (the URL regex). The terminal's mouse controller reads it on hover and click.
+// Derived from coder/ghostty-web lib/link-detector.ts and lib/providers/osc8-link-provider.ts and lib/providers/url-regex-provider.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
+// The links on a row (object): OSC 8 hyperlinks, then URLs in the plain text, kept per row
+// until the content changes. The mouse controller asks for the one under the pointer.
 
-import { cellInRange } from './render/cell-range';
-import type { ILink, ILinkProvider } from './link-types';
+import type { EngineCell } from '../engine/cell-types';
+import type { EngineTerminal } from '../engine/engine-types';
+import type { ILink } from './link-types';
 
-/**
- * Manages link detection across multiple providers with intelligent caching
- */
-export class LinkDetector {
-  private providers: ILinkProvider[] = [];
+/** The engine calls the links are read with. */
+export type LinkEngine = Pick<
+  EngineTerminal,
+  | 'getLine'
+  | 'getHyperlinkUri'
+  | 'getScrollbackLength'
+  | 'getScrollbackLine'
+  | 'getScrollbackHyperlinkUri'
+>;
 
-  // Cache links by position range: `r${row}:${startX}-${endX}`
-  private linkCache = new Map<string, ILink>();
+/** A known scheme and the characters of a URL after it; no file paths (./, ../ or a bare /). */
+const URLS =
+  /(?:https?:\/\/|mailto:|ftp:\/\/|ssh:\/\/|git:\/\/|tel:|magnet:|gemini:\/\/|gopher:\/\/|news:)[\w\-.~:/?#@!$&*+,;=%]+/gi;
+/** Punctuation at the end of a URL that is unlikely to be part of it. */
+const TRAILING_PUNCTUATION = /[.,;!?)\]]+$/;
+/** A bare scheme such as "https://" is no link. */
+const MIN_URL_LENGTH = 9;
 
-  // Track which rows have been scanned to avoid redundant provider calls
-  private scannedRows = new Set<number>();
-
-  // Terminal instance for buffer access
-  constructor(private terminal: ITerminalForLinkDetector) {}
-
-  /**
-   * Register a link provider
-   */
-  registerProvider(provider: ILinkProvider): void {
-    this.providers.push(provider);
-    this.invalidateCache(); // New provider may detect different links
-  }
-
-  /**
-   * Get link at the specified buffer position
-   * @param col Column (0-based)
-   * @param row Absolute row in buffer (0-based)
-   * @returns Link at position, or undefined if none
-   */
-  async getLinkAt(col: number, row: number): Promise<ILink | undefined> {
-    const line = this.terminal.buffer.active.getLine(row);
-    if (!line || col < 0 || col >= line.length) {
-      return undefined;
-    }
-
-    const cell = line.getCell(col);
-    if (!cell) {
-      return undefined;
-    }
-
-    // Check if any cached link contains this position (fast path)
-    for (const link of this.linkCache.values()) {
-      if (this.isPositionInLink(col, row, link)) {
-        return link;
-      }
-    }
-
-    // Slow path: scan this row if not already scanned
-    if (!this.scannedRows.has(row)) {
-      await this.scanRow(row);
-    }
-
-    // Check cache again after scanning
-    for (const link of this.linkCache.values()) {
-      if (this.isPositionInLink(col, row, link)) {
-        return link;
-      }
-    }
-
-    return undefined;
-  }
-
-  /**
-   * Scan a row for links using all registered providers
-   */
-  private async scanRow(row: number): Promise<void> {
-    this.scannedRows.add(row);
-
-    const allLinks: ILink[] = [];
-
-    // Query all providers
-    for (const provider of this.providers) {
-      const links = await new Promise<ILink[] | undefined>((resolve) => {
-        provider.provideLinks(row, resolve);
-      });
-
-      if (links) {
-        allLinks.push(...links);
-      }
-    }
-
-    // Cache all discovered links
-    for (const link of allLinks) {
-      this.cacheLink(link);
-    }
-  }
-
-  /**
-   * Cache a link for fast lookup
-   *
-   * Note: We cache by position range, not hyperlink_id, because the WASM
-   * returns hyperlink_id as a boolean (0 or 1), not a unique identifier.
-   * The actual unique identifier is the URI which is retrieved separately.
-   */
-  private cacheLink(link: ILink): void {
-    // Cache by position range - this uniquely identifies links even when
-    // multiple OSC 8 links exist on the same line
-    const { start: s, end: e } = link.range;
-    const cacheKey = `r${s.y}:${s.x}-${e.x}`;
-    // Don't overwrite existing entries - earlier providers (OSC8) take
-    // precedence over later ones (regex) for the same range
-    if (!this.linkCache.has(cacheKey)) {
-      this.linkCache.set(cacheKey, link);
-    }
-  }
-
-  /**
-   * Check if a position is within a link's range (the one inclusive test, ADR 061)
-   */
-  private isPositionInLink(col: number, row: number, link: ILink): boolean {
-    const { start, end } = link.range;
-    return cellInRange(
-      { startCol: start.x, startRow: start.y, endCol: end.x, endRow: end.y },
-      col,
-      row
-    );
-  }
-
-  /**
-   * Invalidate cache when terminal content changes
-   * Should be called on terminal write, resize, or clear
-   */
-  invalidateCache(): void {
-    this.linkCache.clear();
-    this.scannedRows.clear();
-  }
-
-  /**
-   * Dispose and cleanup
-   */
-  dispose(): void {
-    this.linkCache.clear();
-    this.scannedRows.clear();
-
-    // Dispose all providers
-    for (const provider of this.providers) {
-      provider.dispose?.();
-    }
-    this.providers = [];
-  }
+/** A link over the cells from column `start` to column `end` of `row`, both inclusive. */
+function rowLink(url: string, row: number, start: number, end: number): ILink {
+  return {
+    text: url,
+    range: { start: { x: start, y: row }, end: { x: end, y: row } },
+    // In a new tab without an opener; a plain click opens nothing
+    activate: (event) => {
+      if (event.ctrlKey || event.metaKey) window.open(url, '_blank', 'noopener,noreferrer');
+    },
+  };
 }
 
-/**
- * Minimal terminal interface required by LinkDetector
- * Keeps coupling low and testing easy
- */
-export interface ITerminalForLinkDetector {
-  buffer: {
-    active: {
-      getLine(y: number):
-        | {
-            length: number;
-            getCell(x: number):
-              | {
-                  getHyperlinkId(): number;
-                }
-              | undefined;
-          }
-        | undefined;
-    };
-  };
+/** Runs of cells with the same hyperlink; one wrapped onto the next row is a link of its own there. */
+function hyperlinks(
+  cells: EngineCell[],
+  row: number,
+  uriAt: (col: number) => string | null
+): ILink[] {
+  const links: ILink[] = [];
+  const linked = (col: number) => (cells[col]?.hyperlink_id ? uriAt(col) : null);
+  for (let col = 0; col < cells.length; col++) {
+    const uri = linked(col);
+    if (!uri) continue;
+    const start = col;
+    while (linked(col + 1) === uri) col++;
+    links.push(rowLink(uri, row, start, col));
+  }
+  return links;
+}
+
+/** URLs in the text of one row, without the punctuation after them. */
+function textUrls(cells: EngineCell[], row: number): ILink[] {
+  // One UTF-16 unit per cell, so that an index in the text is a column: an emoji has two
+  const text = cells.map(({ codepoint: c }) => (c > 0xffff ? ' ' : String.fromCodePoint(c))).join('');
+  const links: ILink[] = [];
+  for (const match of text.matchAll(URLS)) {
+    const url = match[0].replace(TRAILING_PUNCTUATION, '');
+    if (url.length < MIN_URL_LENGTH) continue;
+    links.push(rowLink(url, row, match.index, match.index + url.length - 1));
+  }
+  return links;
+}
+
+/** Finds the link under a cell. */
+export class LinkDetector {
+  /** The links of the rows looked at since the content last changed, hyperlinks first. */
+  private readonly rows = new Map<number, ILink[]>();
+
+  /** `engine` is undefined before open() and after dispose(). */
+  constructor(private readonly engine: () => LinkEngine | undefined) {}
+
+  /** The link at column `col` of `row` (0 = the oldest scrollback row), or undefined. */
+  async getLinkAt(col: number, row: number): Promise<ILink | undefined> {
+    let links = this.rows.get(row);
+    if (!links) {
+      links = this.linksOn(row);
+      this.rows.set(row, links);
+    }
+    return links.find(({ range }) => col >= range.start.x && col <= range.end.x);
+  }
+
+  private linksOn(row: number): ILink[] {
+    const engine = this.engine();
+    if (!engine) return [];
+    const y = row - engine.getScrollbackLength();
+    const cells = y < 0 ? engine.getScrollbackLine(row) : engine.getLine(y);
+    if (!cells) return [];
+    const uriAt = (col: number) =>
+      y < 0 ? engine.getScrollbackHyperlinkUri(row, col) : engine.getHyperlinkUri(y, col);
+    return [...hyperlinks(cells, row, uriAt), ...textUrls(cells, row)];
+  }
+
+  /** The content changed. */
+  invalidateCache(): void {
+    this.rows.clear();
+  }
+
+  dispose(): void {
+    this.invalidateCache();
+  }
 }

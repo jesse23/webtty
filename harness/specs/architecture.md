@@ -165,10 +165,9 @@ terminal/
   renderer.ts           facade: CanvasRenderer orchestration                                (≤ 500)
   input-handler.ts      facade: InputHandler (options object)                               (≤ 300)
   selection-manager.ts  facade: SelectionManager state + API (SelectionHost)                (≤ 300)
-  interfaces.ts  buffer.ts (IBufferSource)  event-emitter.ts
+  interfaces.ts  event-emitter.ts
   search.ts  glide.ts  wheel.ts  mouse-route.ts       webtty-original, kept in place
   link-detector.ts  link-types.ts  addons/fit.ts
-  providers/            osc8-link-provider.ts  url-regex-provider.ts  open-link.ts (openLinkOnModifier, the one activation rule)
   lifecycle/            disposable-store.ts (DisposableStore, listen, toDisposable) – webtty-original
   core/                 Terminal's collaborators; import core/host-types.ts, never terminal.ts
     host-types.ts  terminal-constants.ts  terminal-geometry.ts  options-proxy.ts  option-changes.ts
@@ -216,7 +215,7 @@ Every file is one of these kinds, named in its header comment.
 | **types** | Interfaces and type aliases only | `export type` / `interface` | `client-context.ts`, `engine-types.ts` |
 | **facade** | A public class that composes collaborators and keeps a stable API | delegation; collaborators created in one place | vendor `Terminal`, `BloodTerminal`, `CanvasRenderer` |
 
-Other patterns used, each in one named place: **Command map** for shortcut dispatch (`shortcut-commands.ts`), **Strategy** for link providers and the clipboard copy fallback chain (`clipboard-copy.ts`), **Disposable store** for listener and timer teardown (`lifecycle/disposable-store.ts`).
+Other patterns used, each in one named place: **Command map** for shortcut dispatch (`shortcut-commands.ts`), **Strategy** for the clipboard copy fallback chain (`clipboard-copy.ts`), **Disposable store** for listener and timer teardown (`lifecycle/disposable-store.ts`).
 
 ### Disposables
 
@@ -321,7 +320,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 
 ## Testing
 
-- **Placement.** A test sits next to its module as `x.test.ts`. Vendor tests live in `src/client/vendor/tests/`, mirroring `terminal/` (the vendored tree is Biome-excluded, its tests are not). A subfolder's tests sit in the same subfolder; a file at the `terminal/` root is tested in the folder of its domain (`terminal`, `buffer`, `event-emitter`, `glide` in `core/`; `renderer`, `search` in `render/`; `input-handler`, `wheel`, `mouse-route` in `input/`; `link-detector` and `providers/` in `links/`), and only the tests of the layer as a whole stay at the root: `barrel.test.ts` (the public surface) and `provenance.test.ts` (every file's origin header and the PROVENANCE.md lists). Shared fakes live in `test-support/` folders.
+- **Placement.** A test sits next to its module as `x.test.ts`. Vendor tests live in `src/client/vendor/tests/`, mirroring `terminal/` (the vendored tree is Biome-excluded, its tests are not). A subfolder's tests sit in the same subfolder; a file at the `terminal/` root is tested in the folder of its domain (`terminal`, `event-emitter`, `glide` in `core/`; `renderer`, `search` in `render/`; `input-handler`, `wheel`, `mouse-route` in `input/`; `link-detector` in `links/`), and only the tests of the layer as a whole stay at the root: `barrel.test.ts` (the public surface) and `provenance.test.ts` (every file's origin header and the PROVENANCE.md lists). Shared fakes live in `test-support/` folders.
 - **Pure modules:** table-driven tests, 100% lines.
 - **Objects and services:** tested through their public API with fakes from `test-support/` (`FakeSocket`, `ManualClock` for timers and rAF, `FakeTerminal`, `RecordingTarget` for listeners).
 - **Views and features:** `happy-dom` (pinned devDependency), used as an explicit `new Window()` whose `document` is injected; never registered globally, so tests that stub globals are not disturbed (ADR 064).

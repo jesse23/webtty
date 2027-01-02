@@ -1,7 +1,6 @@
 // Derived from coder/ghostty-web lib/interfaces.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // The xterm.js-compatible public types (types): the terminal's options and theme, the
-// addon and disposable contracts, the event signature the emitters implement, and the
-// read-only buffer API the link providers and webtty's kitty graphics read.
+// addon and disposable contracts, and the event signature the emitters implement.
 
 import type { TerminalEngine } from '../engine/engine-types';
 import type { RightClickBehavior } from './mouse-route';
@@ -96,63 +95,4 @@ export interface ITerminalCore {
   element?: HTMLElement;
   /** The cell size, for FitAddon; set while the terminal is open (webtty, ADR 061) */
   readonly renderer?: { getMetrics(): { width: number; height: number } };
-}
-
-/**
- * Top-level buffer API namespace
- * Provides access to active, normal, and alternate screen buffers
- */
-export interface IBufferNamespace {
-  /** The currently active buffer (normal or alternate) */
-  readonly active: IBuffer;
-  /** The normal buffer (primary screen) */
-  readonly normal: IBuffer;
-  /** The alternate buffer (used by full-screen apps like vim) */
-  readonly alternate: IBuffer;
-}
-
-/**
- * A terminal buffer (normal or alternate screen)
- */
-export interface IBuffer {
-  /** Buffer type: 'normal' or 'alternate' */
-  readonly type: 'normal' | 'alternate';
-  /** Cursor X position (0-indexed) */
-  readonly cursorX: number;
-  /** Cursor Y position (0-indexed, relative to viewport) */
-  readonly cursorY: number;
-  /** Total buffer length (rows + scrollback for normal, just rows for alternate) */
-  readonly length: number;
-
-  /**
-   * Get a line from the buffer
-   * @param y Line index (0 = top of scrollback for normal buffer)
-   * @returns Line object or undefined if out of bounds
-   */
-  getLine(y: number): IBufferLine | undefined;
-}
-
-/**
- * A single line in the buffer
- */
-export interface IBufferLine {
-  /** Length of the line (in columns) */
-  readonly length: number;
-
-  /**
-   * Get a cell from this line
-   * @param x Column index (0-indexed)
-   * @returns Cell object or undefined if out of bounds
-   */
-  getCell(x: number): IBufferCell | undefined;
-}
-
-/**
- * A single cell in the buffer
- */
-export interface IBufferCell {
-  /** Get hyperlink ID for this cell (0 = no link) */
-  getHyperlinkId(): number;
-  /** Get the Unicode codepoint for this cell */
-  getCodepoint(): number;
 }

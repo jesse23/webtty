@@ -17,6 +17,9 @@ const OSC_8_LINK =
 const ON_URL = [150, 200] as const;
 const ON_OSC_8_LINK = [50, 7] as const;
 const SCROLLBAR_X = 892;
+// 40 columns of emoji, so that 400 pixels are in the first half of the URL for any letters
+const URL_AFTER_EMOJI = `${'\u{1f600}'.repeat(20)}https://blood.example/a/rather/long/path`;
+const ON_URL_AFTER_EMOJI = [400, 7] as const;
 
 export const MORE_STEPS: readonly Step[] = [
   ['rows with links and wide text', (p) => p.output(`${LINES}$ ${OSC_8_LINK}`)],
@@ -150,4 +153,6 @@ export const MORE_STEPS: readonly Step[] = [
     },
   ],
   ['the font back', (p) => p.chord('0', p.mac ? META : CTRL)],
+  ['a URL after emoji', (p) => p.output(`\x1b[H\x1b[2J${URL_AFTER_EMOJI}`)],
+  ['the mouse on the start of it', (p) => p.move([30, 200], ON_URL_AFTER_EMOJI)],
 ];

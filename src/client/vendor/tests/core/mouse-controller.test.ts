@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { RecordingTarget } from '../../../test-support/recording-target';
-import { BufferNamespace } from '../../terminal/buffer';
 import type {
   LinkSource,
   MenuSelection,
@@ -13,20 +12,18 @@ import { browserTimeouts, MouseController } from '../../terminal/core/mouse-cont
 import { LinkDetector } from '../../terminal/link-detector';
 import type { ILink } from '../../terminal/link-types';
 import type { RightClickBehavior } from '../../terminal/mouse-route';
-import { OSC8LinkProvider } from '../../terminal/providers/osc8-link-provider';
 import { loadEngine } from '../support/wasm';
 
 // The terminal's mouse: the link hover, throttled to one lookup per 16 ms, link clicks,
 // the mouse report encoder (ADR 049) and the right-click route (ADR 051), on a recording
 // container, a hand-run clock and, where the engine matters, a real one.
 
-/** A link over columns 2-5 of buffer row 1; `log` records its hover and activation. */
+/** A link over columns 2-5 of buffer row 1; `log` records its activation. */
 function fakeLink(log: string[], name = 'link'): ILink {
   return {
     text: name,
     range: { start: { x: 2, y: 1 }, end: { x: 5, y: 1 } },
     activate: () => log.push(`activate ${name}`),
-    hover: (on) => log.push(`hover ${name} ${on}`),
   };
 }
 
@@ -167,7 +164,7 @@ describe('MouseController link hover', () => {
     await settle();
     expect(t.element.style.cursor).toBe('pointer');
     expect(t.canvas.style.cursor).toBe('pointer');
-    expect(log).toEqual(['lookup 2,1', 'hover link true']);
+    expect(log).toEqual(['lookup 2,1']);
     expect(t.log).toEqual(['underline {"startX":2,"startY":1,"endX":5,"endY":1}']);
     // The same link again changes nothing
     t.clock.advance(16);
@@ -175,7 +172,6 @@ describe('MouseController link hover', () => {
     await settle();
     expect(t.log).toHaveLength(1);
     t.container.dispatch({ type: 'mouseleave' });
-    expect(log.at(-1)).toBe('hover link false');
     expect(t.log.at(-1)).toBe('underline null');
     expect(t.element.style.cursor).toBe('default');
     expect(t.canvas.style.cursor).toBe('default');
@@ -202,9 +198,7 @@ describe('MouseController link hover', () => {
     const wasmTerm = loaded.createTerminal(30, 4);
     wasmTerm.write('\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\n');
     wasmTerm.write('xx \x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\');
-    const term = { buffer: new BufferNamespace({ wasmTerm }), wasmTerm };
-    const links = new LinkDetector(term);
-    links.registerProvider(new OSC8LinkProvider(term));
+    const links = new LinkDetector(() => wasmTerm);
     const t = mouse({ links, engine: wasmTerm });
     // Over "second", on row 1
     t.move(5 * 8 + 1, 16 + 1);

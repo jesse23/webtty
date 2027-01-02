@@ -35,7 +35,6 @@ function setup(withTerminalCanvas = true) {
   const sync = { held: false, at: [] as number[], painted: new Set<() => void>() };
   const term = {
     write: () => {},
-    buffer: { active: { cursorX: 0, cursorY: 0 } },
     viewportY: 0,
     renderer: { getMetrics: () => ({ width: 10, height: 20 }), scrollOffset: 0 },
     renderHeld: (now: number) => {

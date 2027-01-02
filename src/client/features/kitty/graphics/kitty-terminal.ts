@@ -8,7 +8,6 @@ import type { PlaceholderInput } from '../protocol/placeholder-runs';
 /** What kitty graphics needs from the terminal; the vendored `Terminal` satisfies it. */
 export interface KittyTerminal {
   write(data: string): void;
-  readonly buffer: { readonly active: { readonly cursorX: number; readonly cursorY: number } };
   /** Rows scrolled back from the bottom. */
   readonly viewportY: number;
   readonly renderer?: {
@@ -16,6 +15,8 @@ export interface KittyTerminal {
     readonly scrollOffset: number;
   };
   readonly wasmTerm?: {
+    /** The cursor's cell on the screen. */
+    getCursor(): { x: number; y: number };
     isAlternateScreen(): boolean;
     getScrollbackLength(): number;
     /** Rows on the screen. */

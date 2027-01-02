@@ -157,9 +157,7 @@ export class MouseController implements Disposable {
 
   private setHovered(link: ILink | undefined): void {
     const host = this.host;
-    this.hoveredLink?.hover?.(false);
     this.hoveredLink = link;
-    link?.hover?.(true);
     // The cursor on both the container and the canvas
     const cursorStyle = mouseCursorFor(link);
     const element = host.element();
@@ -187,7 +185,6 @@ export class MouseController implements Disposable {
     const renderer = host.renderer();
     if (renderer && host.engine()) renderer.setHoveredLinkRange(null);
     if (!this.hoveredLink) return;
-    this.hoveredLink.hover?.(false);
     this.hoveredLink = undefined;
     const element = host.element();
     if (element) {
