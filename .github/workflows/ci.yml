@@ -370,7 +370,19 @@ jobs:
   # Green only after a full run in which every job succeeded; skipped in a draft.
   all-systems:
     name: all systems
-    needs: [lint, build, test, page, native, native-mac, native-alpine, packages, install, install-alpine]
+    needs:
+      [
+        lint,
+        build,
+        test,
+        page,
+        native,
+        native-mac,
+        native-alpine,
+        packages,
+        install,
+        install-alpine,
+      ]
     runs-on: ubuntu-latest
     permissions: {}
     outputs:
