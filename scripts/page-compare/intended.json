@@ -6,5 +6,9 @@
   {
     "why": "A URL after an emoji reacts in its own columns. Before, it was one column further right for each emoji.",
     "steps": ["the mouse on the start of it"]
+  },
+  {
+    "why": "A second right click keeps the selected text, so that the menu can copy it. Before, closing the first menu emptied the field again.",
+    "steps": ["a second right click, and what the menu would copy"]
   }
 ]

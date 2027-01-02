@@ -11,6 +11,9 @@ const CHROME: Partial<Record<NodeJS.Platform, string>> = {
   linux: 'google-chrome',
 };
 
+/** A name for this computer that is not localhost: over http, Chrome has no clipboard API there. */
+export const PLAIN_HOST = 'plain.test';
+
 export interface Chrome {
   /** The page that it shows. */
   cdp: Cdp;
@@ -32,6 +35,7 @@ export async function openChrome(profile: string, show: boolean, scale = 1): Pro
   flags.push('--disable-font-subpixel-positioning');
   // Without these, loading a page waits for the user's keychain
   flags.push('--use-mock-keychain', '--password-store=basic');
+  flags.push(`--host-resolver-rules=MAP ${PLAIN_HOST} 127.0.0.1`);
   // A window that another one covers draws and answers all the same
   flags.push('--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding');
   const child = Bun.spawn(

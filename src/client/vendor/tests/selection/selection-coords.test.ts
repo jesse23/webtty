@@ -1,14 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  absoluteRowToViewport,
-  clampedOffset,
-  orderedViewportRange,
   outsideRect,
   pastDragThreshold,
-  pixelToCell,
+  rangeBetween,
   verticalOverflow,
-  viewportRowToAbsolute,
-  wholeViewportY,
 } from '../../terminal/selection/selection-coords';
 
 // The selection's coordinate maths, table-driven.
@@ -16,53 +11,14 @@ import {
 const RECT = { left: 10, top: 20, right: 90, bottom: 100 };
 
 describe('selection coordinates', () => {
-  test.each([
-    [0, 0],
-    [2.7, 2],
-    [-3, 0],
-  ])('wholeViewportY(%p) is %p', (raw, whole) => {
-    expect(wholeViewportY(raw)).toBe(whole);
-  });
-
-  // [viewport row, scrollback length, viewportY, absolute row]
-  test.each([
-    [0, 0, 0, 0],
-    [0, 5, 0, 5],
-    [3, 5, 2, 6],
-    [0, 5, 5, 0],
-  ])(
-    'viewport row %p with %p lines of scrollback at viewportY %p is absolute row %p',
-    (row, len, y, abs) => {
-      expect(viewportRowToAbsolute(row, len, y)).toBe(abs);
-      expect(absoluteRowToViewport(abs, len, y)).toBe(row);
-    },
-  );
-
-  const grid = { cellWidth: 8, cellHeight: 16, scrollOffset: 0, cols: 10, rows: 4 };
-
-  test.each([
-    [0, 0, grid, { col: 0, row: 0 }],
-    [17, 33, grid, { col: 2, row: 2 }],
-    // Clamped to the grid on every side
-    [-5, -5, grid, { col: 0, row: 0 }],
-    [500, 500, grid, { col: 9, row: 3 }],
-    // Row 0 starts the scroll offset below the canvas top (ADR 043)
-    [0, 20, { ...grid, scrollOffset: 6 }, { col: 0, row: 0 }],
-    [0, 22, { ...grid, scrollOffset: 6 }, { col: 0, row: 1 }],
-  ])('pixel (%p, %p) is cell %j', (x, y, g, cell) => {
-    expect(pixelToCell(x, y, g)).toEqual(cell);
-  });
-
-  test('orderedViewportRange puts the start first and maps rows to the viewport', () => {
-    const down = (row: number) => row - 2;
-    const a = { col: 4, absoluteRow: 5 };
-    const b = { col: 1, absoluteRow: 7 };
+  test('rangeBetween puts the start first and counts rows from the top row', () => {
+    const a = { col: 4, row: 5 };
+    const b = { col: 1, row: 7 };
     const forwards = { startCol: 4, startRow: 3, endCol: 1, endRow: 5 };
-    expect(orderedViewportRange(a, b, down)).toEqual(forwards);
-    expect(orderedViewportRange(b, a, down)).toEqual(forwards);
+    expect(rangeBetween(a, b, 2)).toEqual(forwards);
+    expect(rangeBetween(b, a, 2)).toEqual(forwards);
     // On one row, by column
-    const left = { col: 1, absoluteRow: 5 };
-    expect(orderedViewportRange(a, left, down)).toEqual({
+    expect(rangeBetween(a, { col: 1, row: 5 }, 2)).toEqual({
       startCol: 1,
       startRow: 3,
       endCol: 4,
@@ -91,14 +47,6 @@ describe('selection coordinates', () => {
     [50, 101, true],
   ])('(%p, %p) is outside the rectangle: %p', (x, y, outside) => {
     expect(outsideRect(RECT, x, y)).toBe(outside);
-  });
-
-  test.each([
-    [50, 50, { offsetX: 40, offsetY: 30 }],
-    [0, 0, { offsetX: 0, offsetY: 0 }],
-    [200, 300, { offsetX: 80, offsetY: 80 }],
-  ])('(%p, %p) clamped into the rectangle is %j', (x, y, offset) => {
-    expect(clampedOffset(RECT, x, y)).toEqual(offset);
   });
 
   test.each([

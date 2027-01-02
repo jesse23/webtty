@@ -12,16 +12,18 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { NATIVE } from '../../native/webtty/tests/servers';
 import { STEPS } from '../vt-compare/browser-steps';
+import { PLAIN_HOST } from '../vt-compare/chrome';
 import { buildAt, buildHere, intendedAt, isForProgram, startOf } from './base-page';
 import { type Intended, judge, newEntries } from './intended';
 import INTENDED from './intended.json';
-import { MORE_STEPS } from './more-steps';
+import { MORE_STEPS, PLAIN_HTTP_STEPS } from './more-steps';
 import { comparePair, type Difference, type Round } from './page-pair';
 
 /** Each list of steps in a session of its own, on a screen of each kind. */
-const ROUNDS: readonly Round[] = [STEPS, MORE_STEPS].flatMap((steps) =>
-  [1, 2].map((scale) => ({ steps, scale })),
-);
+const ROUNDS: readonly Round[] = [
+  ...[STEPS, MORE_STEPS].flatMap((steps) => [1, 2].map((scale) => ({ steps, scale }))),
+  { steps: PLAIN_HTTP_STEPS, scale: 1, host: PLAIN_HOST },
+];
 /** How many of them run at the same time, with two Chromes each. */
 const LANES = 2;
 

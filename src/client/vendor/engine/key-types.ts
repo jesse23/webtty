@@ -15,3 +15,18 @@ export type KeyEventFields = Pick<
   KeyboardEvent,
   'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'
 >;
+
+/**
+ * The modifier flags of a key or mouse event. CapsLock and NumLock are not in
+ * KeyboardEvent's modifiers, so they are never set.
+ */
+export function keyMods(
+  event: Pick<KeyEventFields, 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+): Mods {
+  let mods = Mods.NONE;
+  if (event.shiftKey) mods |= Mods.SHIFT;
+  if (event.ctrlKey) mods |= Mods.CTRL;
+  if (event.altKey) mods |= Mods.ALT;
+  if (event.metaKey) mods |= Mods.SUPER;
+  return mods;
+}

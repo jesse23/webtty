@@ -33,7 +33,8 @@ export interface SelectionHost {
  */
 export interface SelectionCanvasSource {
   getCanvas(): HTMLCanvasElement;
-  getMetrics(): { width: number; height: number };
+  readonly charWidth: number;
+  readonly charHeight: number;
   readonly scrollOffset: number;
 }
 

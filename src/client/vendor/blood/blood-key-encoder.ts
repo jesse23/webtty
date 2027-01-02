@@ -2,7 +2,7 @@
 // The Blood engine's key encoder (util): the bytes of a key press from pkg/vt's encoder, and
 // Ghostty's own forms where the two differ.
 
-import { type KeyEventFields, Mods } from '../engine/key-types';
+import { type KeyEventFields, keyMods, Mods } from '../engine/key-types';
 import { type BloodExports, withBytes } from './blood-context';
 import { CHARACTERS, KEY_CODES, KEYPAD, NO_KEY } from './blood-key-codes';
 
@@ -29,16 +29,6 @@ const TILDE_CODES = new Map([
   ['F23', 44],
   ['F24', 45],
 ]);
-
-/** The modifiers of an event. The locks are not in its fields, so they are never set. */
-function keyMods(event: KeyEventFields): Mods {
-  let mods = Mods.NONE;
-  if (event.shiftKey) mods |= Mods.SHIFT;
-  if (event.ctrlKey) mods |= Mods.CTRL;
-  if (event.altKey) mods |= Mods.ALT;
-  if (event.metaKey) mods |= Mods.SUPER;
-  return mods;
-}
 
 /** xterm's modifier parameter: 1, plus 1 for Shift, 2 for Alt, 4 for Ctrl, 8 for Super. */
 function modifierParameter(mods: Mods): number {

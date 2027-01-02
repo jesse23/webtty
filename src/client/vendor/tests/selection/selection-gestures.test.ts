@@ -1,76 +1,54 @@
 import { describe, expect, test } from 'bun:test';
-import { ManualClock } from '../../../test-support/manual-clock';
-import { RecordingTarget } from '../../../test-support/recording-target';
-import type { ScreenRange } from '../../engine/engine-types';
+import type { ScreenCell, ScreenRange } from '../../engine/engine-types';
 import { AUTO_SCROLL_INTERVAL_MS } from '../../terminal/selection/auto-scroll';
-import type { BufferPoint } from '../../terminal/selection/selection-coords';
-import { type GestureHost, SelectionGestures } from '../../terminal/selection/selection-gestures';
-import { CELL, FakeCanvas, fire } from '../support/selection-fixture';
+import {
+  CELL,
+  fire,
+  type SelectionFixtureOptions,
+  selectionFixture,
+} from '../support/selection-fixture';
 
-// The gestures on a fake host: drags inside and outside the canvas, the auto-scroll that
-// extends a drag, multi-clicks, outside clicks and teardown. Rows are absolute; the host
-// maps pixel row r to absolute row r + top.
+// SelectionManager's mouse gestures over a fake engine: drags inside and outside the
+// canvas, the auto-scroll that extends a drag, multi-clicks, outside clicks and teardown.
+// The view starts at screen row 20 of 44, and the selected text names the two ends.
 
-/** A 10x4 grid at client (100, 50), whose host keeps the selection and logs every call. */
-function gestures(options: { appTakes?: boolean; range?: ScreenRange | null } = {}) {
-  const canvas = new FakeCanvas({ left: 100, top: 50, right: 180, bottom: 114 });
-  const doc = new RecordingTarget('document');
-  const clock = new ManualClock();
-  const log: string[] = [];
-  const view = { top: 20, bottom: 23, lastCol: 9 };
-  let start: BufferPoint | null = null;
-  let end: BufferPoint | null = null;
-  let made = 0;
-  const g: SelectionGestures = new SelectionGestures(
-    canvas as unknown as HTMLCanvasElement,
-    doc as unknown as Document,
-    {
-      pointAt: (x, y) => ({
-        col: Math.min(9, Math.floor(x / CELL.width)),
-        absoluteRow: view.top + Math.min(3, Math.floor(y / CELL.height)),
-      }),
-      cellWidth: () => CELL.width,
-      appTakesPress: () => options.appTakes ?? false,
-      clickRange: (clicks, at) => {
-        log.push(`clickRange ${clicks} ${at.col},${at.absoluteRow}`);
-        return options.range === undefined ? null : options.range;
-      },
-      scrollLines: (amount) => {
-        log.push(`scroll ${amount}`);
-        view.top += amount;
-        view.bottom += amount;
-      },
-      visibleRows: () => ({ ...view }),
-      hasSelection: () => start !== null && !g.pressPending,
-      clearSelection: () => {
-        log.push('clear');
-        start = end = null;
-        g.endDrag();
-      },
-      select: (s, e) => {
-        start = s;
-        end = e;
-      },
-      selectionEnd: () => end,
-      extendTo: (e) => {
-        end = e;
-      },
-      selectionMade: () => void made++,
-    } satisfies GestureHost,
-    clock,
-  );
+interface GestureOptions extends Pick<SelectionFixtureOptions, 'copyOnSelect' | 'scrollOffset'> {
+  appTakes?: boolean;
+  /** What a double or triple click selects. */
+  range?: ScreenRange;
+}
+
+/** A 10x4 grid at client (100, 50) that scrolls; `clicks` logs the engine's selection calls. */
+function gestures(options: GestureOptions = {}) {
+  const clicks: string[] = [];
+  const select = (name: string) => (at: ScreenCell) => {
+    clicks.push(`${name} ${at.col},${at.row}`);
+    return options.range ?? null;
+  };
+  const engine = {
+    cols: 10,
+    rows: 4,
+    getDimensions: () => ({ cols: 10, rows: 4 }),
+    getScrollbackLength: () => 40,
+    hasMouseTracking: () => options.appTakes ?? false,
+    selectWord: select('word'),
+    selectLine: select('line'),
+    selectOutput: select('output'),
+    selectionText: (a: ScreenCell, b: ScreenCell) => `${a.col},${a.row} to ${b.col},${b.row}`,
+  };
+  const scrolled = () => f.scrolls.reduce((sum, lines) => sum + lines, 0);
+  const f: ReturnType<typeof selectionFixture> = selectionFixture(engine, {
+    ...options,
+    origin: { left: 100, top: 50 },
+    viewportY: () => 20 - scrolled(),
+  });
   return {
-    g,
-    canvas,
-    doc,
-    clock,
-    log,
-    selection: () => (start && end ? [start, end] : null),
-    made: () => made,
-    /** Forgets the selection without ending the drag. */
-    drop: () => {
-      start = end = null;
-    },
+    ...f,
+    engine,
+    clicks,
+    /** The two ends, also of a press that is no drag yet. */
+    ends: () => f.m.getSelection(),
+    pressPending: () => f.m.getSelectionRange() !== null && !f.m.hasSelection(),
   };
 }
 
@@ -84,27 +62,24 @@ const press = (t: Gestures, col: number, row: number, init: object = {}) =>
 const moveTo = (t: Gestures, clientX: number, clientY: number) =>
   fire(t.doc, 'mousemove', { clientX, clientY });
 
-describe('SelectionGestures press and drag', () => {
+describe('SelectionManager press and drag', () => {
   test('a left press focuses the container and anchors a pending selection', () => {
     const t = gestures();
     press(t, 2, 1);
     expect(t.canvas.parentElement.focused).toBe(1);
-    expect(t.g.pressPending).toBe(true);
-    expect(t.selection()).toEqual([
-      { col: 2, absoluteRow: 21 },
-      { col: 2, absoluteRow: 21 },
-    ]);
+    expect(t.pressPending()).toBe(true);
+    expect(t.ends()).toBe('2,21 to 2,21');
   });
 
   test('a right press does nothing; a press the app takes focuses but selects nothing', () => {
     const right = gestures();
     press(right, 2, 1, { button: 2 });
     expect(right.canvas.parentElement.focused).toBe(0);
-    expect(right.selection()).toBeNull();
+    expect(right.ends()).toBe('');
     const app = gestures({ appTakes: true });
     press(app, 2, 1);
     expect(app.canvas.parentElement.focused).toBe(1);
-    expect(app.selection()).toBeNull();
+    expect(app.ends()).toBe('');
   });
 
   test('a new press clears the selection there was', () => {
@@ -112,21 +87,32 @@ describe('SelectionGestures press and drag', () => {
     press(t, 0, 0);
     fire(t.canvas, 'mousemove', { offsetX: 40, offsetY: 4 });
     fire(t.doc, 'mouseup');
+    expect(t.m.hasSelection()).toBe(true);
     press(t, 3, 2);
-    expect(t.log).toEqual(['clear']);
+    expect(t.pressPending()).toBe(true);
+    expect(t.ends()).toBe('3,22 to 3,22');
   });
 
   test('a canvas move under half a cell is ignored; past it the end follows', () => {
     const t = gestures();
     press(t, 0, 0);
     fire(t.canvas, 'mousemove', { offsetX: 4, offsetY: 4 });
-    expect(t.g.pressPending).toBe(true);
+    expect(t.pressPending()).toBe(true);
     fire(t.canvas, 'mousemove', { offsetX: 33, offsetY: 36 });
-    expect(t.g.pressPending).toBe(false);
-    expect(t.selection()?.[1]).toEqual({ col: 4, absoluteRow: 22 });
+    expect(t.pressPending()).toBe(false);
+    expect(t.ends()).toBe('0,20 to 4,22');
     // Once a drag, small moves count
     fire(t.canvas, 'mousemove', { offsetX: 34, offsetY: 4 });
-    expect(t.selection()?.[1]).toEqual({ col: 4, absoluteRow: 20 });
+    expect(t.ends()).toBe('0,20 to 4,20');
+  });
+
+  test('a drag that comes back to where it began follows the pointer there', () => {
+    const t = gestures();
+    press(t, 2, 1);
+    fire(t.canvas, 'mousemove', { offsetX: 6 * 8 + 1, offsetY: 20 });
+    fire(t.canvas, 'mousemove', { offsetX: 2 * 8 + 1, offsetY: 20 });
+    expect(t.m.hasSelection()).toBe(true);
+    expect(t.ends()).toBe('2,21 to 2,21');
   });
 
   test('a canvas move with no press does nothing', () => {
@@ -134,21 +120,22 @@ describe('SelectionGestures press and drag', () => {
     fire(t.canvas, 'mousemove', { offsetX: 40, offsetY: 40 });
     moveTo(t, 0, 0);
     fire(t.doc, 'mouseup');
-    expect(t.selection()).toBeNull();
+    expect(t.ends()).toBe('');
     expect(t.clock.pending.timers).toBe(0);
   });
 
-  test('a release after a drag reports the selection; a click without a drag clears it', () => {
-    const dragged = gestures();
+  test('a release after a drag copies the selection; a click without a drag clears it', () => {
+    const dragged = gestures({ copyOnSelect: true });
     press(dragged, 0, 0);
     fire(dragged.canvas, 'mousemove', { offsetX: 40, offsetY: 4 });
+    expect(dragged.writes).toEqual([]);
     fire(dragged.doc, 'mouseup');
-    expect(dragged.made()).toBe(1);
-    const clicked = gestures();
+    expect(dragged.writes).toEqual(['0,20 to 5,20']);
+    const clicked = gestures({ copyOnSelect: true });
     press(clicked, 0, 0);
     fire(clicked.doc, 'mouseup');
-    expect(clicked.log).toEqual(['clear']);
-    expect(clicked.made()).toBe(0);
+    expect(clicked.ends()).toBe('');
+    expect(clicked.writes).toEqual([]);
   });
 
   test('a drag near the bottom edge scrolls and extends to the last visible cell', () => {
@@ -156,22 +143,33 @@ describe('SelectionGestures press and drag', () => {
     press(t, 0, 0);
     fire(t.canvas, 'mousemove', { offsetX: 40, offsetY: 60 });
     t.clock.advance(AUTO_SCROLL_INTERVAL_MS);
-    expect(t.log).toEqual(['scroll 3']);
-    expect(t.selection()?.[1]).toEqual({ col: 9, absoluteRow: 26 });
+    expect(t.scrolls).toEqual([3]);
+    expect(t.ends()).toBe('0,20 to 9,26');
     // Back in the middle the scrolling stops
     fire(t.canvas, 'mousemove', { offsetX: 40, offsetY: 32 });
     expect(t.clock.pending.timers).toBe(0);
   });
+
+  test('a press counts its rows from where a smooth scroll shows row 0', () => {
+    const t = gestures({ scrollOffset: 6 });
+    press(t, 2, 1);
+    expect(t.ends()).toBe('2,20 to 2,20');
+    // Above row 0 the nearest row is taken
+    press(t, 2, 0);
+    expect(t.ends()).toBe('2,20 to 2,20');
+    press(t, 2, 1, { offsetY: CELL.height + 6 });
+    expect(t.ends()).toBe('2,21 to 2,21');
+  });
 });
 
-describe('SelectionGestures outside the canvas', () => {
+describe('SelectionManager drags outside the canvas', () => {
   test('a drag above the canvas scrolls up and extends to the top-left visible cell', () => {
     const t = gestures();
     press(t, 5, 2);
     moveTo(t, 140, 10);
     t.clock.advance(AUTO_SCROLL_INTERVAL_MS * 2);
-    expect(t.log).toEqual(['scroll -3', 'scroll -3']);
-    expect(t.selection()?.[1]).toEqual({ col: 0, absoluteRow: 14 });
+    expect(t.scrolls).toEqual([-3, -3]);
+    expect(t.ends()).toBe('5,22 to 0,14');
   });
 
   test('a drag beside the canvas follows the pointer clamped to its edge, without scrolling', () => {
@@ -179,9 +177,12 @@ describe('SelectionGestures outside the canvas', () => {
     press(t, 5, 2);
     moveTo(t, 400, 70);
     expect(t.clock.pending.timers).toBe(0);
-    expect(t.selection()?.[1]).toEqual({ col: 9, absoluteRow: 21 });
+    expect(t.ends()).toBe('5,22 to 9,21');
     moveTo(t, 0, 70);
-    expect(t.selection()?.[1]).toEqual({ col: 0, absoluteRow: 21 });
+    expect(t.ends()).toBe('5,22 to 0,21');
+    // On the bottom edge itself, which is the last row, not one below it
+    moveTo(t, 400, 114);
+    expect(t.ends()).toBe('5,22 to 9,23');
   });
 
   test('a document move inside the canvas or under the threshold changes nothing', () => {
@@ -189,11 +190,11 @@ describe('SelectionGestures outside the canvas', () => {
     press(t, 5, 2);
     // Over the press point (client 141, 86): under the threshold
     moveTo(t, 142, 86);
-    expect(t.g.pressPending).toBe(true);
+    expect(t.pressPending()).toBe(true);
     // Inside the canvas: the canvas's own mousemove handles it
     moveTo(t, 170, 100);
-    expect(t.g.pressPending).toBe(false);
-    expect(t.selection()?.[1]).toEqual({ col: 5, absoluteRow: 22 });
+    expect(t.pressPending()).toBe(false);
+    expect(t.ends()).toBe('5,22 to 5,22');
   });
 
   test('leaving the canvas mid-drag scrolls toward that side; entering it stops', () => {
@@ -205,7 +206,7 @@ describe('SelectionGestures outside the canvas', () => {
     expect(t.clock.pending.timers).toBe(0);
     fire(t.canvas, 'mouseleave', { clientY: 200 });
     t.clock.advance(AUTO_SCROLL_INTERVAL_MS);
-    expect(t.log).toEqual(['scroll 3']);
+    expect(t.scrolls).toEqual([3]);
     fire(t.canvas, 'mouseenter');
     expect(t.clock.pending.timers).toBe(0);
     fire(t.canvas, 'mouseleave', { clientY: 0 });
@@ -213,40 +214,40 @@ describe('SelectionGestures outside the canvas', () => {
     expect(t.clock.pending.timers).toBe(0);
   });
 
-  test('a scroll step after the drag ended stops the auto-scroll', () => {
+  test('a new engine during a drag ends the drag and its auto-scroll', () => {
     const t = gestures();
-    press(t, 5, 2);
-    moveTo(t, 140, 200);
-    t.g.endDrag();
-    t.clock.advance(AUTO_SCROLL_INTERVAL_MS);
-    expect(t.log).toEqual([]);
+    press(t, 2, 1);
+    moveTo(t, 130, 50 + 4 * 16 + 20);
+    expect(t.clock.pending.timers).toBe(1);
+    t.m.engineReplaced(t.engine);
     expect(t.clock.pending.timers).toBe(0);
+    expect(t.ends()).toBe('');
   });
 
-  test('a scroll step with no selection only scrolls', () => {
+  test('clearing the selection during a drag ends the drag and its auto-scroll', () => {
     const t = gestures();
     press(t, 5, 2);
     moveTo(t, 140, 200);
-    // The host lost its selection while the drag goes on
-    t.drop();
+    t.m.clearSelection();
     t.clock.advance(AUTO_SCROLL_INTERVAL_MS);
-    expect(t.log).toEqual(['scroll 3']);
-    expect(t.selection()).toBeNull();
+    expect(t.scrolls).toEqual([]);
+    expect(t.clock.pending.timers).toBe(0);
+    moveTo(t, 400, 70);
+    expect(t.ends()).toBe('');
   });
 });
 
-describe('SelectionGestures clicks', () => {
+describe('SelectionManager clicks', () => {
   const word: ScreenRange = { start: { col: 1, row: 20 }, end: { col: 4, row: 20 } };
 
-  test('a double click selects the range the host gives and reports it', () => {
+  test('a double click selects the range the engine gives and copies it', () => {
     const t = gestures({ range: word });
     fire(t.canvas, 'click', { detail: 2, offsetX: 17, offsetY: 4 });
-    expect(t.log).toEqual(['clickRange 2 2,20']);
-    expect(t.selection()).toEqual([
-      { col: 1, absoluteRow: 20 },
-      { col: 4, absoluteRow: 20 },
-    ]);
-    expect(t.made()).toBe(1);
+    expect(t.clicks).toEqual(['word 2,20']);
+    expect(t.ends()).toBe('1,20 to 4,20');
+    const copies = gestures({ range: word, copyOnSelect: true });
+    fire(copies.canvas, 'click', { detail: 2, offsetX: 17, offsetY: 4 });
+    expect(copies.writes).toEqual(['1,20 to 4,20']);
   });
 
   test('a single click, a click the app takes, or no range selects nothing', () => {
@@ -254,10 +255,10 @@ describe('SelectionGestures clicks', () => {
     fire(single.canvas, 'click', { detail: 1, offsetX: 17, offsetY: 4 });
     const app = gestures({ range: word, appTakes: true });
     fire(app.canvas, 'click', { detail: 3, offsetX: 17, offsetY: 4 });
-    const none = gestures({ range: null });
+    const none = gestures();
     fire(none.canvas, 'click', { detail: 3, offsetX: 17, offsetY: 4 });
-    expect([single, app, none].map((t) => t.made())).toEqual([0, 0, 0]);
-    expect(none.log).toEqual(['clickRange 3 2,20']);
+    expect([single, app, none].map((t) => t.ends())).toEqual(['', '', '']);
+    expect([single, app, none].map((t) => t.clicks)).toEqual([[], [], ['line 2,20']]);
   });
 
   test('a click outside the canvas clears the selection', () => {
@@ -266,7 +267,7 @@ describe('SelectionGestures clicks', () => {
     const elsewhere = {};
     fire(t.doc, 'mousedown', { target: elsewhere });
     fire(t.doc, 'click', { target: elsewhere });
-    expect(t.selection()).toBeNull();
+    expect(t.ends()).toBe('');
   });
 
   test('a click inside the canvas, or ending a drag begun inside, keeps the selection', () => {
@@ -278,35 +279,35 @@ describe('SelectionGestures clicks', () => {
     t.canvas.inside.add(inner);
     fire(t.doc, 'mousedown', { target: {} });
     fire(t.doc, 'click', { target: inner });
-    expect(t.log).not.toContain('clear');
+    expect(t.ends()).toBe('1,20 to 4,20');
   });
 
-  test('an outside click during a drag, or with nothing selected, clears nothing', () => {
+  test('an outside click during a drag clears nothing', () => {
     const t = gestures();
     press(t, 0, 0);
     fire(t.doc, 'click', { target: {} });
-    expect(t.log).toEqual([]);
-    fire(t.doc, 'mouseup');
-    t.log.length = 0;
+    expect(t.pressPending()).toBe(true);
+    fire(t.canvas, 'mousemove', { offsetX: 40, offsetY: 4 });
     fire(t.doc, 'click', { target: {} });
-    expect(t.log).toEqual([]);
+    expect(t.ends()).toBe('0,20 to 5,20');
   });
 });
 
-describe('SelectionGestures dispose', () => {
+describe('SelectionManager gesture teardown', () => {
   test('removes every canvas and document listener and stops scrolling, once (ADR 065)', () => {
     const t = gestures();
     expect(t.doc.added.map((r) => r.type)).toEqual(['mousemove', 'mousedown', 'mouseup', 'click']);
     press(t, 0, 0);
     moveTo(t, 140, 200);
-    t.g.dispose();
+    expect(t.clock.pending.timers).toBe(1);
+    t.m.dispose();
     expect(t.clock.pending.timers).toBe(0);
     for (const target of [t.doc, t.canvas]) {
       expect(target.active).toEqual([]);
       // The store removes them newest first
       expect([...target.removed].reverse()).toEqual(target.added);
     }
-    t.g.dispose();
+    t.m.dispose();
     expect(t.doc.removed.length + t.canvas.removed.length).toBe(9);
   });
 });

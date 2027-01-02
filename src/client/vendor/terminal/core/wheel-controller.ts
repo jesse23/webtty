@@ -4,7 +4,7 @@
 // over frames (ADR 045, ADR 049). Moved out of terminal.ts (ADR 061).
 
 import { AT_ONCE, type Pace } from '../glide';
-import { mouseMods } from '../input/mouse-report';
+import { keyMods } from '../../engine/key-types';
 import {
   type Disposable,
   DisposableStore,
@@ -106,7 +106,7 @@ export class WheelController implements Disposable {
     const tick = host.encodeMouse({
       action: 'press',
       button: ticks < 0 ? 'four' : 'five',
-      mods: mouseMods(e),
+      mods: keyMods(e),
       clientX: e.clientX,
       clientY: e.clientY,
       anyButtonPressed: false,
