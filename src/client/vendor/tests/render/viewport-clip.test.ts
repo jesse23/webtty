@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { RowContent } from '../../terminal/render/renderable';
+import type { EngineRow } from '../../engine/cell-types';
 import { createDrawingCanvas, ViewportClip } from '../../terminal/render/viewport-clip';
 
 /** A canvas whose style records each write. */
@@ -75,10 +75,11 @@ describe('ViewportClip', () => {
     const clip = new ViewportClip(canvas().canvas);
     const reads: number[] = [];
     const read = (last: number, version: number, text: string | null) => {
-      const line = text && [...text].map((c) => ({ codepoint: c.codePointAt(0) }));
-      clip.readLastRow(last, version, (k) => {
+      const cells = [...`${text}\ue0b0`].map((c) => ({ codepoint: c.codePointAt(0) }));
+      // The cells past the grid's columns are not shown
+      clip.readLastRow(last, version, cells.length - 1, (k) => {
         reads.push(k);
-        return { line } as RowContent;
+        return text === null ? null : ({ cells } as EngineRow);
       });
       return clip.area(1, 20, version).endsInRow;
     };

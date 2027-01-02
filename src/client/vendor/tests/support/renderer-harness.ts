@@ -2,8 +2,8 @@
 // canvases with an injected document, a terminal with overflowing glyphs, colours and
 // links, and the independent "previous renderer" every partial frame is compared with.
 
-import type { IntervalTimers } from '../../terminal/render/renderable';
-import { CanvasRenderer, type RendererOptions } from '../../terminal/renderer';
+import type { RendererOptions } from '../../terminal/render/renderable';
+import { CanvasRenderer } from '../../terminal/renderer';
 import { type DrawLog, type RasterCanvas, rasterCanvas } from './raster-canvas';
 import { loadEngine } from './wasm';
 
@@ -28,16 +28,19 @@ export interface RasterRenderer {
   scratch: HTMLCanvasElement;
 }
 
+/** A window at ratio `dpr`, which never changes. */
+export const windowAt = (dpr: number) => ({ devicePixelRatio: dpr }) as Window;
+
 /**
  * A fresh renderer at ratio `dpr`, sized COLS × `rows`, on raster canvases its injected
  * document creates: the drawing canvas first, then the scratch and the font measure. The
- * cursor blinks on `timers` when given.
+ * cursor blinks on the clock `now` when given.
  */
 export function rasterRenderer(
   dpr: number,
   options: RendererOptions = {},
   rows: number = ROWS,
-  timers?: IntervalTimers,
+  now?: () => number,
 ): RasterRenderer {
   const element = rasterCanvas();
   const log: DrawLog = { rows: [], copies: 0 };
@@ -49,8 +52,8 @@ export function rasterRenderer(
       return canvas.canvas;
     },
   } as unknown as Document;
-  const deps = { document, timers };
-  const r = new CanvasRenderer(element.canvas, { ...options, devicePixelRatio: dpr }, deps);
+  const deps = { document, now, window: windowAt(dpr) };
+  const r = new CanvasRenderer(element.canvas, options, deps);
   const [raster, scratch] = created;
   r.resize(COLS, rows);
   return {
@@ -122,14 +125,18 @@ export function previousFrame(
     const t = rasterRenderer(dpr, {}, count);
     t.r.render(
       {
-        rowAt: (y) => (y >= 0 && y < count ? term.rowAt(top + from + y) : null),
+        cols: COLS,
+        rows: count,
         getScrollbackLength: () => 0,
-        getCursor: () => (cursor ? term.getCursor() : { x: 0, y: 0, visible: false }),
-        getDimensions: () => ({ cols: COLS, rows: count }),
+        rowAt: (y) => (y >= 0 && y < count ? term.rowAt(top + from + y) : null),
+        getCursor: () => ({ ...term.getCursor(), ...(cursor ? {} : { visible: false }) }),
+        getColorOverrides: () => term.getColorOverrides(),
+        needsFullRedraw: () => false,
         isRowDirty: () => false,
         clearDirty: () => {},
       },
       true,
+      0,
       0,
     );
     return t.shown();

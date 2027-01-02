@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { ManualClock } from '../../../test-support/manual-clock';
 import { CanvasRenderer } from '../../terminal/renderer';
 import { FAKE_GLYPH, fakeContext2d } from '../support/fake-canvas';
 import { rasterCanvas } from '../support/raster-canvas';
@@ -8,8 +7,10 @@ import {
   previousFrame,
   ROWS,
   rasterRenderer,
+  windowAt,
   writtenTerminal,
 } from '../support/renderer-harness';
+import { loadEngine } from '../support/wasm';
 
 // The facade: options and deps, the frame's stale and resize triggers, the getters and
 // teardown. What it paints is tested with the painters in render/.
@@ -131,6 +132,20 @@ describe('CanvasRenderer', () => {
     term.free();
   });
 
+  test('a change of the first row repaints the end of the row above as well', async () => {
+    const term = (await loadEngine()).createTerminal(COLS, ROWS, { scrollbackLines: 100 });
+    // A wide character that does not fit a red row, which then is the last in the scrollback
+    term.write(`\x1b[41m${'x'.repeat(COLS - 1)}中\x1b[0m${'\r\n'.repeat(ROWS - 1)}`);
+    const live = rasterRenderer(1);
+    // Part of that row shows above the screen
+    live.r.setScrollOffset(5);
+    live.r.render(term, false, 0, 0);
+    term.write('\x1b[Hx');
+    live.r.render(term, false, 0, 0);
+    expect(live.shown()).toEqual(previousFrame(term, 0, 5, 1));
+    term.free();
+  });
+
   test('a buffer that asks for a full redraw gets one', async () => {
     const term = await writtenTerminal();
     const live = rasterRenderer(1);
@@ -189,7 +204,7 @@ describe('CanvasRenderer', () => {
     const canvas = Object.assign(rasterCanvas().canvas, { getContext: () => context });
     const document = { createElement: () => canvas } as unknown as Document;
     const element = { style: {} } as HTMLCanvasElement;
-    const r = new CanvasRenderer(element, { devicePixelRatio: 1, fontSize: 10 }, { document });
+    const r = new CanvasRenderer(element, { fontSize: 10 }, { document, window: windowAt(1) });
     expect(r.getMetrics().width).toBe(5);
     r.setFontSize(20);
     expect(r.getMetrics().width).toBe(10);
@@ -198,7 +213,7 @@ describe('CanvasRenderer', () => {
   test('sizes the element and the drawing canvas with its overscan rows', () => {
     const { document, created } = rasterDocument();
     const element = { style: {} } as HTMLCanvasElement;
-    const r = new CanvasRenderer(element, { devicePixelRatio: 2, overscan: 3 }, { document });
+    const r = new CanvasRenderer(element, { overscan: 3 }, { document, window: windowAt(2) });
     r.resize(COLS, ROWS);
     expect(r.getCanvas()).toBe(element);
     expect([r.charWidth, r.charHeight]).toEqual([8, 15]);
@@ -230,24 +245,21 @@ describe('CanvasRenderer', () => {
     term.free();
   });
 
-  test('dispose stops the blink, removes the drawing canvas and frees the scratch, once', () => {
-    const clock = new ManualClock();
+  test('dispose removes the drawing canvas and frees the scratch, once', () => {
     const { document, created } = rasterDocument();
     let removed = 0;
     const r = new CanvasRenderer(
       { style: {} } as HTMLCanvasElement,
-      { devicePixelRatio: 1, cursorBlink: true },
-      { document, timers: clock },
+      {},
+      { document, window: windowAt(1) },
     );
     Object.assign(created[0].canvas, { remove: () => removed++ });
-    expect(clock.pending.timers).toBe(1);
     created[1].canvas.height = 30;
     r.dispose();
-    expect(clock.pending.timers).toBe(0);
     expect(removed).toBe(1);
     expect(created[1].canvas.height).toBe(0);
     r.dispose();
-    expect(clock.pending.timers).toBe(0);
+    expect(created[1].canvas.height).toBe(0);
   });
 
   test('a canvas without a 2D context throws', () => {
@@ -256,10 +268,8 @@ describe('CanvasRenderer', () => {
       () =>
         new CanvasRenderer(
           {} as HTMLCanvasElement,
-          { devicePixelRatio: 1 },
-          {
-            document: document as unknown as Document,
-          },
+          {},
+          { document: document as unknown as Document, window: windowAt(1) },
         ),
     ).toThrow('2D rendering context');
   });

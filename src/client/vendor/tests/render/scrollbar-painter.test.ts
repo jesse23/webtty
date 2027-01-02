@@ -57,42 +57,34 @@ describe('ScrollbarPainter.paint', () => {
 });
 
 describe('ScrollbarPainter.moveTo', () => {
-  const state = () => new Uint8Array(10).fill(ROW_JOINED);
   const invalid = (s: Uint8Array) => [...s.keys()].filter((k) => s[k] === ROW_INVALID);
+  /** Moves `p` to `view` with 4 rows in view, and returns the rows that are then invalid. */
+  const move = (p: ScrollbarPainter, view: number | null, origin = 5) => {
+    const state = new Uint8Array(10).fill(ROW_JOINED);
+    p.moveTo(state, origin, view, 4);
+    return invalid(state);
+  };
 
   test('invalidates the rows the old scrollbar covered that the new one does not', () => {
     const { p } = painter();
-    let s = state();
-    p.moveTo(s, 2, 4);
-    expect(invalid(s)).toEqual([]);
+    // Rows 2 to 5
+    expect(move(p, 3)).toEqual([]);
     // Same rows: nothing
-    s = state();
-    p.moveTo(s, 2, 4);
-    expect(invalid(s)).toEqual([]);
+    expect(move(p, 3)).toEqual([]);
     // Two rows down: the two it left
-    s = state();
-    p.moveTo(s, 4, 4);
-    expect(invalid(s)).toEqual([4, 5].map((k) => k - 2));
+    expect(move(p, 1)).toEqual([2, 3]);
     // Dropped: every row it covered
-    s = state();
-    p.moveTo(s, null, 4);
-    expect(invalid(s)).toEqual([4, 5, 6, 7]);
-    s = state();
-    p.moveTo(s, null, 4);
-    expect(invalid(s)).toEqual([]);
+    expect(move(p, null)).toEqual([4, 5, 6, 7]);
+    expect(move(p, null)).toEqual([]);
   });
 
   test('follows a copied scroll', () => {
     const { p } = painter();
-    p.moveTo(state(), 2, 4);
-    p.shift(3);
-    const s = state();
-    p.moveTo(s, 5, 4);
-    expect(invalid(s)).toEqual([]);
-    p.moveTo(state(), null, 4);
-    p.shift(3);
-    const after = state();
-    p.moveTo(after, 1, 4);
-    expect(invalid(after)).toEqual([]);
+    move(p, 3);
+    expect(move(p, 3, 8)).toEqual([]);
+    // Two rows up on the screen, all of it three rows further down the canvas
+    expect(move(p, 5, 6)).toEqual([5, 6]);
+    move(p, null);
+    expect(move(p, 1, 8)).toEqual([]);
   });
 });

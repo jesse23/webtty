@@ -7,7 +7,7 @@ import type { ColorOverrides } from '../../engine/engine-types';
 import { EventEmitter } from '../event-emitter';
 import type { ITheme } from '../interfaces';
 import type { Disposable } from '../lifecycle/disposable-store';
-import { DEFAULT_THEME } from './default-theme';
+import { DEFAULT_THEME, type PaintTheme } from './default-theme';
 import type { PaintSettings } from './renderable';
 
 /** The default colours the app changed, as CSS; an absent one is the theme's. */
@@ -30,7 +30,7 @@ function toCSS(rgb: number | null): string | undefined {
  * and ANSI colours are never touched.
  */
 export class AppColors implements Disposable {
-  private theme: Required<ITheme>;
+  private theme: PaintTheme;
   // setTheme() was called since the last frame
   private themeChanged = false;
   private seen = NO_OVERRIDES;
@@ -90,7 +90,6 @@ export class AppColors implements Disposable {
     const { theme, given, settings } = this;
     settings.theme = {
       ...theme,
-      foreground: foreground ?? theme.foreground,
       background: background ?? theme.background,
       cursor: cursor ?? theme.cursor,
       // As in Ghostty, the text under the block cursor takes the background

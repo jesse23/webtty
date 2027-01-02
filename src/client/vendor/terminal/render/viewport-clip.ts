@@ -4,7 +4,7 @@
 // pixel offset, and reports the part in view.
 
 import { isPowerline } from './cell-shapes';
-import type { RowContent } from './renderable';
+import type { RowAt } from './row-repainter';
 
 /** The drawing canvas and the part of it in view, in canvas pixels; the rest is overscan. */
 export interface VisibleArea {
@@ -90,14 +90,17 @@ export class ViewportClip {
   }
 
   /**
-   * Looks for Powerline symbols in canvas row `last`, the viewport's last, unless it is the
-   * row read before and the canvas was not drawn on since (the same `version`).
+   * Looks for Powerline symbols in the `cols` cells of canvas row `last`, the viewport's last,
+   * unless it is the row read before and the canvas was not drawn on since (the same `version`).
    */
-  readLastRow(last: number, version: number, rowAt: (k: number) => RowContent): void {
+  readLastRow(last: number, version: number, cols: number, rowAt: RowAt): void {
     if (last === this.readRow && version === this.readVersion) return;
     this.readRow = last;
     this.readVersion = version;
-    this.endsInRow = rowAt(last).line?.some((cell) => isPowerline(cell.codepoint)) ?? false;
+    const row = rowAt(last);
+    this.endsInRow =
+      row?.cells.slice(0, cols).some((cell) => isPowerline(cell.codepoint)) ??
+      false;
   }
 
   /** The part in view at ratio `dpr` and rows `cellHeight` high, tagged with `version`. */

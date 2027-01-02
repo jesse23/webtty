@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { TerminalEngine } from '../../engine/engine-types';
 import { AppColors } from '../../terminal/render/app-colors';
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
-import type { IRenderable, PaintSettings } from '../../terminal/render/renderable';
-import type { CanvasRenderer, RendererOptions } from '../../terminal/renderer';
+import type { IRenderable, PaintSettings, RendererOptions } from '../../terminal/render/renderable';
+import type { CanvasRenderer } from '../../terminal/renderer';
 import { COLS, ROWS, rasterRenderer } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';
 
@@ -30,13 +30,16 @@ describe('AppColors', () => {
     expect(colors.follow({ foreground: 0x010203, background: 0x0a, cursor: 0xffffff })).toBe(true);
     expect(s.theme).toEqual({
       ...configured,
-      foreground: '#010203',
       background: '#00000a',
       cursor: '#ffffff',
       cursorAccent: '#00000a',
     });
     expect(s.unfilledBackground).toBe(0x0a);
-    expect(colors.current.background).toBe('#00000a');
+    expect(colors.current).toEqual({
+      foreground: '#010203',
+      background: '#00000a',
+      cursor: '#ffffff',
+    });
     expect(colors.follow({ ...NONE })).toBe(true);
     expect(s.theme).toEqual(configured);
     expect(s.unfilledBackground).toBeUndefined();
@@ -104,7 +107,7 @@ describe('the canvas follows the app colours', () => {
     /** What a new renderer paints of the same terminal, its theme made of `theme`. */
     const fresh = (theme: Record<string, string>, view = 0) => {
       const other = rasterRenderer(1, { theme: { ...THEME, ...theme } });
-      const plain: IRenderable = Object.create(term, { getColorOverrides: { value: undefined } });
+      const plain: IRenderable = Object.create(term, { getColorOverrides: { value: () => NONE } });
       other.r.render(plain, true, view, 0);
       return other.shown();
     };

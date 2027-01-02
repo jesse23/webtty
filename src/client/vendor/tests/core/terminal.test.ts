@@ -703,7 +703,7 @@ describe('Terminal scrolling', () => {
     const renderer = rendererOf(term);
     const render = renderer.render.bind(renderer);
     renderer.render = (...args) => {
-      opacities.push(args[3] ?? 0);
+      opacities.push(args[3] ?? 1);
       render(...args);
     };
     term.scrollLines(-1);

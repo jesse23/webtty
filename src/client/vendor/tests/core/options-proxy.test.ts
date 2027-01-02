@@ -166,14 +166,12 @@ describe('toEngineConfig', () => {
 });
 
 describe('rendererOptions', () => {
-  test("are the terminal's font, cursor and theme", () => {
+  test("are the terminal's font and theme", () => {
     const theme = { background: '#000' };
-    const options = withDefaults({ engine: {} as never, fontSize: 18, cursorBlink: true, theme });
+    const options = withDefaults({ engine: {} as never, fontSize: 18, theme });
     expect(rendererOptions(options)).toEqual({
       fontSize: 18,
       fontFamily: 'monospace',
-      cursorStyle: 'block',
-      cursorBlink: true,
       theme,
     });
   });

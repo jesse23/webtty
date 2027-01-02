@@ -196,6 +196,12 @@ export interface EngineTerminal {
   update(): DirtyState;
   getCursor(): RenderStateCursor;
   isRowDirty(y: number): boolean;
+  /**
+   * Whether rows may have changed that isRowDirty does not name: after the lines moved into
+   * or out of the scrollback, a resize, another screen or other colours. While it is false
+   * every other row looks as before, but for the end of the last scrollback row, which a
+   * change of screen row 0 can change.
+   */
   needsFullRedraw(): boolean;
   clearDirty(): void;
   getDimensions(): { cols: number; rows: number };

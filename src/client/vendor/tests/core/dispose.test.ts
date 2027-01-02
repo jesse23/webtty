@@ -70,7 +70,6 @@ describe('Terminal.dispose()', () => {
     fire(container, 'mousemove', { clientX: 10, clientY: 10 });
     expect(clock.pending.timers).toBeGreaterThanOrEqual(3);
     expect(clock.pending.frames).toBeGreaterThanOrEqual(3);
-    expect(h.win.timers.size).toBe(1);
     term.dispose();
     expect(leftover(targetsOf(container, h), h)).toEqual(NOTHING);
     clock.frame();
@@ -100,7 +99,6 @@ describe('Terminal.dispose()', () => {
     expect(() => term.open(container as unknown as HTMLElement)).toThrow('no keys');
     const targets = targetsOf(container, globals);
     expect(targets.some((target) => target.added.length > 0)).toBe(true);
-    expect(globals.win.intervals).toEqual([530]);
     expect(leftover(targets, globals)).toEqual(NOTHING);
   });
 });

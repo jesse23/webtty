@@ -2,14 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import {
   bandFits,
   changeRow,
-  invalidateOutOfView,
   invalidateRow,
   nextBand,
   ROW_CUT,
   ROW_INVALID,
   ROW_JOINED,
   repaintRunEnd,
-  shiftedRowKeys,
   shiftedRowStates,
   wantedRowState,
 } from '../../terminal/render/row-band';
@@ -59,14 +57,6 @@ describe('shifting rows', () => {
   ])('row states moved %p rows', (shift, shifted) => {
     expect([...shiftedRowStates(Uint8Array.from([J, C, J, C, J]), shift)]).toEqual(shifted);
   });
-
-  test.each([
-    [1, 4, ['', 'a', 'b', 'c']],
-    [-1, 4, ['b', 'c', '', '']],
-    [1, 2, ['', 'a']],
-  ])('keys moved %p rows into %p rows', (shift, total, shifted) => {
-    expect(shiftedRowKeys(['a', 'b', 'c'], shift, total)).toEqual(shifted);
-  });
 });
 
 describe('marking rows', () => {
@@ -95,12 +85,6 @@ describe('marking rows', () => {
     const state = Uint8Array.from(before);
     changeRow(state, k);
     expect([...state]).toEqual(after);
-  });
-
-  test('invalidateOutOfView keeps only the rows in view', () => {
-    const state = Uint8Array.from([J, J, J, J, C, J]);
-    invalidateOutOfView(state, 2, 3);
-    expect([...state]).toEqual([I, I, J, J, C, I]);
   });
 });
 
@@ -173,13 +157,12 @@ function simulate(seed: number, frames: number) {
     view = Math.max(0, Math.min(scrollback, view));
     const above = view < scrollback && rng() < 0.3 ? 1 : 0;
     // Output redraws a screen row in place, at the bottom or under a view kept scrolled back
-    // (ADR 066); a move with output repaints every row
+    // (ADR 066), with a move of the view or without
     const moved = view !== lastView;
     const dirty = rng() < (moved ? 0.1 : 0.3) ? [Math.floor(rng() * rows)] : [];
     for (const y of dirty) version[scrollback + y]++;
 
     let force = frame === 0;
-    if (dirty.length > 0 && moved) force = true;
     lastView = view;
 
     if (force) {
@@ -205,7 +188,6 @@ function simulate(seed: number, frames: number) {
     if (force) state.fill(ROW_INVALID);
     else {
       for (const y of dirty) changeRow(state, top + view + y);
-      if (dirty.length > 0) invalidateOutOfView(state, top, rows);
     }
 
     const first = top - above;

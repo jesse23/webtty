@@ -88,6 +88,31 @@ describe('the Blood screen', () => {
     }
   });
 
+  // The renderer keeps the rows it drew while there is no full redraw (ADR 043)
+  test('is all dirty after the lines moved into or out of the scrollback', async () => {
+    const term = await terminal();
+    for (const change of ['\x1b[3H\n', '\x1b[1;2r\x1b[2H\n\x1b[r', '\x1b[2S', '\x1b[3J']) {
+      term.write('\r\n\n\n');
+      term.update();
+      term.clearDirty();
+      const history = term.getScrollbackLength();
+      term.write(change);
+      expect(term.getScrollbackLength()).not.toBe(history);
+      expect(term.needsFullRedraw()).toBe(true);
+    }
+  });
+
+  test('a change of the first row can reach the end of the row above', async () => {
+    const term = await terminal();
+    // The wide character does not fit the first row, and wraps
+    term.write('\x1b[41m123456789中\x1b[0m\r\n\n');
+    const end = () => ({ ...term.rowAt(0)?.cells[9] });
+    expect([term.getScrollbackLength(), end().width]).toEqual([1, 0]);
+    term.clearDirty();
+    term.write('\x1b[Hx');
+    expect([term.needsFullRedraw(), term.isRowDirty(0), end().width]).toEqual([false, true, 1]);
+  });
+
   test('tells a colour a program set from a configured one, and keeps the object', async () => {
     const term = await terminal();
     const none = term.getColorOverrides();

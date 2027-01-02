@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import type { CellPainter } from '../../terminal/render/cell-painter';
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
-import type { PaintSettings, RowContent, RowPainter } from '../../terminal/render/renderable';
+import type { PaintSettings } from '../../terminal/render/renderable';
 import { ROW_CUT, ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
 import { REPAINT_CHUNK_ROWS, RowRepainter } from '../../terminal/render/row-repainter';
 import { recordingContext } from '../support/recording-context';
@@ -38,12 +39,12 @@ function repainter(dpr = 2) {
     getContext: () => scratchContext.ctx,
   } as unknown as HTMLCanvasElement;
   const painted: string[] = [];
-  const rows: RowPainter = {
+  const rows: Pick<CellPainter, 'paintRow'> = {
     paintRow: (ctx, k) => painted.push(`${ctx === own.ctx ? 'canvas' : 'scratch'} ${k}`),
   };
   const counter = { draws: 0 };
   const r = new RowRepainter(canvas, own.ctx, scratch, rows, settingsAt(dpr), counter);
-  const rowAt = (): RowContent => ({ line: null });
+  const rowAt = () => null;
   return { r, own, scratchContext, scratch, painted, counter, rowAt };
 }
 

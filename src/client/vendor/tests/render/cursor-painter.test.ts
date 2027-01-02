@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
-import type { EngineCell } from '../../engine/cell-types';
+import type { EngineCell, EngineRow, RenderStateCursor } from '../../engine/cell-types';
+import type { CellPainter } from '../../terminal/render/cell-painter';
 import {
   CURSOR_BLINK_INTERVAL_MS,
   CursorBlink,
   CursorPainter,
 } from '../../terminal/render/cursor-painter';
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
-import type { CellTextPainter, PaintSettings, RowContent } from '../../terminal/render/renderable';
+import type { PaintSettings } from '../../terminal/render/renderable';
 import { ROW_INVALID, ROW_JOINED } from '../../terminal/render/row-band';
 import { screenText } from '../support/engine-rows';
 import { recordingContext } from '../support/recording-context';
@@ -15,46 +16,24 @@ import { COLS, ROWS, rasterRenderer, writtenTerminal } from '../support/renderer
 import { loadEngine } from '../support/wasm';
 
 describe('CursorBlink', () => {
-  test('toggles every 530 ms while enabled and shows the cursor when stopped', () => {
-    const clock = new ManualClock();
-    const blink = new CursorBlink(clock);
+  test('is on and off for 530 ms each while it blinks, and on when steady', () => {
+    const clock = new ManualClock(5000);
+    const blink = new CursorBlink(clock.now);
     expect(CURSOR_BLINK_INTERVAL_MS).toBe(530);
-    expect([blink.enabled, blink.visible]).toEqual([false, true]);
-    blink.setEnabled(true);
-    expect(blink.enabled).toBe(true);
+    expect([blink.isOn(false), blink.isOn(true)]).toEqual([true, true]);
     clock.advance(529);
-    expect(blink.visible).toBe(true);
+    expect(blink.isOn(true)).toBe(true);
     clock.advance(1);
-    expect(blink.visible).toBe(false);
+    expect(blink.isOn(true)).toBe(false);
     clock.advance(530);
-    expect(blink.visible).toBe(true);
+    expect(blink.isOn(true)).toBe(true);
     clock.advance(530);
-    blink.setEnabled(false);
-    expect([blink.enabled, blink.visible]).toEqual([false, true]);
-    expect(clock.pending.timers).toBe(0);
-  });
-
-  test('enabling twice starts one timer', () => {
-    const clock = new ManualClock();
-    const blink = new CursorBlink(clock);
-    blink.setEnabled(true);
-    blink.setEnabled(true);
-    expect(clock.pending.timers).toBe(1);
-    blink.setEnabled(false);
-    blink.setEnabled(false);
-    expect(clock.pending.timers).toBe(0);
-  });
-
-  test('dispose stops the timer, shows the cursor, and a second dispose does nothing', () => {
-    const clock = new ManualClock();
-    const blink = new CursorBlink(clock);
-    blink.setEnabled(true);
+    expect(blink.isOn(false)).toBe(true);
+    // A new blink starts on
+    clock.advance(100);
+    expect(blink.isOn(true)).toBe(true);
     clock.advance(530);
-    blink.dispose();
-    expect(clock.pending.timers).toBe(0);
-    expect(blink.visible).toBe(true);
-    blink.dispose();
-    expect(clock.pending.timers).toBe(0);
+    expect(blink.isOn(true)).toBe(false);
   });
 });
 
@@ -68,37 +47,41 @@ describe('CursorPainter', () => {
   };
   const cell = { codepoint: 0x61, width: 1 } as EngineCell;
 
-  function painter(style: 'block' | 'underline' | 'bar' = 'block') {
+  /** A cursor at column `x` of screen row `y`. */
+  const cursor = (x: number, y: number, style: RenderStateCursor['style'] = 'block') =>
+    ({ x, y, style }) as RenderStateCursor;
+
+  function painter() {
     const texts: string[] = [];
-    const cells: CellTextPainter = {
-      paintCellText: (_ctx, c, x, y, color, grapheme) =>
-        texts.push(`${c.codepoint} ${x},${y} ${color} ${grapheme(x)}`),
+    const cells: Pick<CellPainter, 'paintCellText'> = {
+      paintCellText: (_ctx, row, _cell, x, y, color) =>
+        texts.push(`${row.grapheme(x)} ${x},${y} ${color}`),
     };
     const counter = { draws: 0 };
-    return { p: new CursorPainter(style, cells, settings, counter), texts, counter };
+    return { p: new CursorPainter(cells, settings, counter), texts, counter };
   }
 
-  const content = (line: EngineCell[] | null): RowContent => ({
-    line,
-    grapheme: (col) => `g:${col}`,
-  });
+  const row: EngineRow = {
+    cells: [cell, cell, cell],
+    grapheme: (col) => (col === 1 ? 'e\u0301' : 'a'),
+  };
 
   test.each([
     ['underline', ['fillStyle=#c0ffee', 'fillRect(16,57,8,3)']],
     ['bar', ['fillStyle=#c0ffee', 'fillRect(16,40,2,20)']],
   ] as const)('the %s cursor fills its shape', (style, calls) => {
-    const t = painter(style);
+    const t = painter();
     const { ctx, calls: drawn } = recordingContext();
-    t.p.paint(ctx, 2, 2, content([cell, cell, cell]));
+    t.p.paint(ctx, cursor(2, 0, style), 2, row);
     expect(drawn).toEqual([...calls]);
     expect(t.texts).toEqual([]);
     expect(t.counter.draws).toBe(1);
   });
 
-  test("the block cursor draws its cell again in the accent colour, with its row's grapheme", () => {
-    const t = painter('block');
+  test('the block cursor draws its cell again in the accent colour, with its grapheme', () => {
+    const t = painter();
     const { ctx, calls } = recordingContext();
-    t.p.paint(ctx, 1, 5, content([cell, cell]));
+    t.p.paint(ctx, cursor(1, 2), 5, row);
     expect(calls).toEqual([
       'fillStyle=#c0ffee',
       'fillRect(8,100,8,20)',
@@ -108,51 +91,37 @@ describe('CursorPainter', () => {
       'clip()',
       'restore()',
     ]);
-    expect(t.texts).toEqual(['97 1,5 #000001 g:1']);
-    // No cell under it: only the block
+    expect(t.texts).toEqual(['e\u0301 1,5 #000001']);
+    // No row under it: only the block
     t.texts.length = 0;
-    t.p.paint(recordingContext().ctx, 1, 5, content(null));
+    t.p.paint(recordingContext().ctx, cursor(1, 2), 5, null);
     expect(t.texts).toEqual([]);
   });
 
-  test('invalidateDrawn keeps the same cursor and invalidates a moved, hidden or reshaped one', () => {
+  test('moveTo keeps the same cursor and invalidates a moved, hidden or reshaped one', () => {
     const t = painter();
-    const state = () => new Uint8Array(6).fill(ROW_JOINED);
+    const state = () => new Uint8Array(8).fill(ROW_JOINED);
+    /** Moves to `next`, screen row 0 at canvas row `origin`; the rows that are then invalid. */
+    const move = (next: RenderStateCursor | null, origin = 0) => {
+      const s = state();
+      const same = t.p.moveTo(s, origin, next);
+      return [same, ...[...s.keys()].filter((k) => s[k] === ROW_INVALID)];
+    };
     // Nothing drawn yet: nothing to invalidate
-    let s = state();
-    expect(t.p.invalidateDrawn(s, true, 2, 3)).toBe(false);
-    expect([...s]).toEqual([...state()]);
-    t.p.drawnAt(2, 3);
-    // The same cursor
-    s = state();
-    expect(t.p.invalidateDrawn(s, true, 2, 3)).toBe(true);
-    expect(s[2]).toBe(ROW_JOINED);
-    // Moved a column, hidden, moved a row
-    for (const [draws, row, col] of [
-      [true, 2, 4],
-      [false, 2, 3],
-      [true, 3, 3],
-    ] as const) {
-      s = state();
-      expect(t.p.invalidateDrawn(s, draws, row, col)).toBe(false);
-      expect(s[2]).toBe(ROW_INVALID);
-    }
+    expect(move(cursor(3, 2))).toEqual([false]);
+    expect(move(cursor(3, 2))).toEqual([true]);
+    // Moved a column, moved a row, hidden, still hidden
+    expect(move(cursor(4, 2))).toEqual([false, 2]);
+    expect(move(cursor(4, 3))).toEqual([false, 2]);
+    expect(move(null)).toEqual([false, 3]);
+    expect(move(null)).toEqual([false]);
     // A shape change once, then the same again
-    t.p.setStyle('bar');
-    s = state();
-    expect(t.p.invalidateDrawn(s, true, 2, 3)).toBe(false);
-    expect(t.p.invalidateDrawn(state(), true, 2, 3)).toBe(true);
-    t.p.setStyle('bar');
-    expect(t.p.invalidateDrawn(state(), true, 2, 3)).toBe(true);
-    t.p.markShapeChanged();
-    expect(t.p.invalidateDrawn(state(), true, 2, 3)).toBe(false);
-    // A copied scroll moves the drawn row
-    t.p.shift(2);
-    s = state();
-    expect(t.p.invalidateDrawn(s, true, 4, 3)).toBe(true);
-    t.p.drawnAt(null, 0);
-    t.p.shift(1);
-    expect(t.p.invalidateDrawn(state(), true, 4, 3)).toBe(false);
+    expect(move(cursor(3, 2))).toEqual([false]);
+    expect(move(cursor(3, 2, 'bar'))).toEqual([false, 2]);
+    expect(move(cursor(3, 2, 'bar'))).toEqual([true]);
+    // A copied scroll moves the row the cursor is drawn in
+    expect(move(cursor(3, 2, 'bar'), 2)).toEqual([true]);
+    expect(move(null, 3)).toEqual([false, 5]);
   });
 });
 
@@ -160,14 +129,10 @@ describe('the cursor through the renderer', () => {
   test(`a translucent cursor drawn again is not blended over itself`, async () => {
     const term = await writtenTerminal();
     const theme = { cursor: 'rgba(255, 0, 0, 0.3)' };
-    // The shape is the engine's (ADR 049)
-    for (const [cursorStyle, ps] of [
-      ['block', 2],
-      ['bar', 6],
-      ['underline', 4],
-    ] as const) {
+    // A block, a bar and an underline
+    for (const ps of [2, 6, 4]) {
       term.write(`\x1b[${ps} q`);
-      const live = rasterRenderer(2, { theme, cursorStyle });
+      const live = rasterRenderer(2, { theme });
       live.r.render(term, true, 0, 1);
       // Idle frames, a scroll away and back, and a frame that repaints the cursor row
       for (const [y, force] of [
@@ -180,7 +145,7 @@ describe('the cursor through the renderer', () => {
         [0, false],
       ] as const) {
         live.r.render(term, force, y, 1);
-        const full = rasterRenderer(2, { theme, cursorStyle });
+        const full = rasterRenderer(2, { theme });
         full.r.render(term, true, y, 1);
         expect(live.shown()).toEqual(full.shown());
       }
@@ -189,34 +154,22 @@ describe('the cursor through the renderer', () => {
     term.free();
   });
 
-  test(`draws the cursor shape the engine reports, not the configured one (ADR 049)`, async () => {
+  test(`draws the cursor shape the engine reports, a new one on the next frame (ADR 049)`, async () => {
     const term = await writtenTerminal();
-    // The same terminal with the shape left to the renderer's option
-    const optionShape = new Proxy(term, {
-      get: (t, k) => {
-        if (k === 'getCursor') {
-          return () => {
-            const { style: _s, blinking: _b, ...cursor } = t.getCursor();
-            return cursor;
-          };
-        }
-        const v = t[k as keyof typeof t];
-        return typeof v === 'function' ? v.bind(t) : v;
-      },
-    });
+    const options = { theme: { cursor: '#c0ffee' } };
+    const live = rasterRenderer(2, options);
+    const pixels = () => live.shown().filter((p) => p === '#c0ffee').length;
+    // The cell is 16 by 30 device pixels: an underline is 4 lines of it, a bar 4 columns
     term.write('\x1b[4 q');
-    const live = rasterRenderer(2, { cursorStyle: 'block' });
     live.r.render(term, true, 0, 1);
-    const underline = rasterRenderer(2, { cursorStyle: 'underline' });
-    underline.r.render(optionShape, true, 0, 1);
-    expect(live.shown()).toEqual(underline.shown());
+    expect(pixels()).toBe(16 * 4);
     // A later DECSCUSR repaints the cursor cell on the next frame
     term.write('\x1b[6 q');
     live.r.render(term, false, 0, 1);
-    const bar = rasterRenderer(2, { cursorStyle: 'bar' });
-    bar.r.render(optionShape, true, 0, 1);
-    expect(live.shown()).toEqual(bar.shown());
-    expect(live.shown()).not.toEqual(underline.shown());
+    expect(pixels()).toBe(4 * 30);
+    const full = rasterRenderer(2, options);
+    full.r.render(term, true, 0, 1);
+    expect(live.shown()).toEqual(full.shown());
     term.free();
   });
 
@@ -227,8 +180,8 @@ describe('the cursor through the renderer', () => {
     term.write(Array.from({ length: ROWS }, (_, i) => `${'abcdefgh'[i]}́̂ ${i}`).join('\r\n'));
     term.write('\x1b[3;1H');
     const accent = '#00ff01';
-    const live = rasterRenderer(2, { cursorStyle: 'block', theme: { cursorAccent: accent } });
-    live.r.render(term, true, 0, 0);
+    const live = rasterRenderer(2, { theme: { cursorAccent: accent } });
+    live.r.render(term, true, 0, 1);
     // The cursor draws its character in the accent colour
     const accented = new Set(
       live
@@ -245,7 +198,7 @@ describe('the cursor through the renderer', () => {
   test('the blink hides and shows the cursor on the frames after each 530 ms tick', async () => {
     const term = await writtenTerminal();
     const clock = new ManualClock();
-    const live = rasterRenderer(2, {}, ROWS, clock);
+    const live = rasterRenderer(2, {}, ROWS, clock.now);
     // The engine reports a blinking cursor (DECSCUSR 1)
     term.write('\x1b[1 q');
     live.r.render(term, true, 0, 1);
@@ -258,10 +211,12 @@ describe('the cursor through the renderer', () => {
     clock.advance(CURSOR_BLINK_INTERVAL_MS);
     live.r.render(term, false, 0, 1);
     expect(live.shown()).toEqual(shown);
-    // A steady cursor stops the timer
+    // A steady cursor stays
     term.write('\x1b[2 q');
     live.r.render(term, false, 0, 1);
-    expect(clock.pending.timers).toBe(0);
+    clock.advance(CURSOR_BLINK_INTERVAL_MS);
+    live.r.render(term, false, 0, 1);
+    expect(live.shown()).toEqual(shown);
     live.r.dispose();
     term.free();
   });

@@ -11,9 +11,7 @@ import { CursorBlink, CursorPainter } from './render/cursor-painter';
 import { DEFAULT_THEME } from './render/default-theme';
 import { watchDevicePixelRatio, wholeDevicePixelRatio } from './render/device-pixel-ratio';
 import { type FontMetrics, measureFont } from './render/font-metrics';
-import { type RowSource, rowContent } from './render/frame-lines';
 import type {
-  CursorStyle,
   DrawCounter,
   IRenderable,
   PaintSettings,
@@ -23,29 +21,15 @@ import type {
 import {
   changeRow,
   DEFAULT_OVERSCAN,
-  invalidateOutOfView,
+  invalidateRow,
   nextBand,
   ROW_INVALID,
   shiftedRowStates,
 } from './render/row-band';
 import { RowRepainter } from './render/row-repainter';
-import { type FrameMoves, ScrollTracker } from './render/scroll-tracker';
 import { ScrollbarPainter } from './render/scrollbar-painter';
 import { createDrawingCanvas, ViewportClip, type VisibleArea } from './render/viewport-clip';
 import type { SearchHighlights } from './search';
-
-// The facade's former contents, re-exported so deep imports keep working (ADR 061)
-export { DEFAULT_THEME } from './render/default-theme';
-export { watchDevicePixelRatio, wholeDevicePixelRatio } from './render/device-pixel-ratio';
-export type { FontMetrics } from './render/font-metrics';
-export type {
-  GraphemeLookup,
-  IRenderable,
-  RendererDeps,
-  RendererOptions,
-} from './render/renderable';
-export { DEFAULT_OVERSCAN } from './render/row-band';
-export { REPAINT_CHUNK_ROWS } from './render/row-repainter';
 
 /**
  * Draws the terminal on a canvas of its own that holds `overscan` rows above and below the
@@ -63,7 +47,6 @@ export class CanvasRenderer {
   private readonly settings: PaintSettings;
   private readonly counter: DrawCounter = { draws: 0 };
   private readonly decorations = new DecorationTracker();
-  private readonly cells: CellPainter;
   private readonly repainter: RowRepainter;
   private readonly cursor: CursorPainter;
   private readonly blink: CursorBlink;
@@ -71,8 +54,6 @@ export class CanvasRenderer {
   /** The default colours the app changed (OSC 10/11/12, DECSCNM), for the embedder (ADR 073). */
   public readonly appColors: AppColors;
   private readonly disposables = new DisposableStore();
-
-  private readonly moves = new ScrollTracker();
 
   // Canvas row k shows viewport row k - overscan at viewportY `bandY`, so a scroll within
   // the band only moves the canvas (webtty, ADR 043).
@@ -111,35 +92,32 @@ export class CanvasRenderer {
     const scratch = this.document.createElement('canvas');
 
     this.overscan = Math.max(1, Math.floor(options.overscan ?? DEFAULT_OVERSCAN));
-    const win = () => deps.window ?? window;
+    const win = deps.window ?? window;
     this.settings = {
       fontSize: options.fontSize ?? 15,
       fontFamily: options.fontFamily ?? 'monospace',
       theme: { ...DEFAULT_THEME, ...options.theme },
-      devicePixelRatio: wholeDevicePixelRatio(options.devicePixelRatio ?? win().devicePixelRatio),
+      devicePixelRatio: wholeDevicePixelRatio(win.devicePixelRatio),
       metrics: { width: 0, height: 0, baseline: 0 },
     };
     // Follow ratio changes; the next render() sees the backing-store mismatch and
     // resizes and repaints the canvas.
-    if (options.devicePixelRatio === undefined) {
-      const stop = watchDevicePixelRatio(win(), (ratio) => {
-        this.settings.devicePixelRatio = wholeDevicePixelRatio(ratio);
-        this.canvasStale = true;
-      });
-      this.disposables.add(toDisposable(stop));
-    }
+    const stop = watchDevicePixelRatio(win, (ratio) => {
+      this.settings.devicePixelRatio = wholeDevicePixelRatio(ratio);
+      this.canvasStale = true;
+    });
+    this.disposables.add(toDisposable(stop));
     this.settings.metrics = this.measureFont();
 
     const { theme, unfilledBackground } = options;
     this.appColors = this.disposables.add(new AppColors(this.settings, theme, unfilledBackground));
-    this.cells = new CellPainter(this.settings, this.decorations.frame, this.counter);
     const { settings, counter } = this;
-    this.repainter = new RowRepainter(this.canvas, ctx, scratch, this.cells, settings, counter);
-    this.cursor = new CursorPainter(options.cursorStyle ?? 'block', this.cells, settings, counter);
-    this.scrollbar = new ScrollbarPainter(this.canvas, this.settings, this.counter);
+    const cells = new CellPainter(settings, this.decorations.frame);
+    this.repainter = new RowRepainter(this.canvas, ctx, scratch, cells, settings, counter);
+    this.cursor = new CursorPainter(cells, settings, counter);
+    this.scrollbar = new ScrollbarPainter(this.canvas, settings, counter);
     this.clip = new ViewportClip(this.canvas);
-    this.blink = this.disposables.add(new CursorBlink(deps.timers));
-    this.blink.setEnabled(options.cursorBlink ?? false);
+    this.blink = new CursorBlink(deps.now);
   }
 
   /** The whole ratio the canvas backing store is drawn at. */
@@ -198,87 +176,79 @@ export class CanvasRenderer {
    * canvas content with one drawImage of the canvas onto itself. Only rows that come into
    * view or changed are drawn, and rows out of view are drawn when they come into view.
    * What the element shows is exactly a full redraw of the viewport, plus at a fraction of
-   * a line the row above it drawn on its own. (webtty, ADR 043; see RowRepainter)
+   * a line the row above it drawn on its own. `view` is how many lines the viewport is
+   * scrolled back. (webtty, ADR 043; see RowRepainter)
    */
   public render(
-    buffer: IRenderable,
+    engine: IRenderable,
     forceAll: boolean = false,
-    viewportY: number = 0,
-    scrollbarOpacity: number = 0
+    view: number = 0,
+    scrollbarOpacity: number = 1
   ): void {
-    const { cursor, cols, source } = this.readFrame(buffer);
-    const rows = source.rows;
+    // getCursor() refreshes the engine's state; dirty state persists until clearDirty()
+    const cursor = engine.getCursor();
+    const cursorOn = this.blink.isOn(cursor.blinking);
+    if (this.appColors.follow(engine.getColorOverrides())) this.canvasStale = true;
+    const { cols, rows } = engine;
+    const scrollbackLength = engine.getScrollbackLength();
     const total = rows + 2 * this.overscan;
-    const view = Math.max(0, Math.floor(viewportY));
-    forceAll = this.prepareCanvas(buffer, cols, rows, total, forceAll);
-    const moves = this.moves.track(source, viewportY, view, forceAll);
-    forceAll = moves.repaintAll;
+    forceAll = this.prepareCanvas(engine, total, forceAll);
 
     // The row above the viewport shows while it is at a fraction of a line (ADR 040)
-    const offset = view < source.scrollbackLength ? this.clampedScrollOffset() : 0;
+    const offset = view < scrollbackLength ? this.clampedScrollOffset() : 0;
     const above = offset > 0 ? 1 : 0;
 
-    forceAll = this.moveBand(view, above, source.scrollbackLength, total, forceAll);
-    // The canvas row of viewport row 0
-    const top = this.overscan + this.bandY - view;
+    this.moveBand(view, above, scrollbackLength, forceAll);
+    // The canvas rows of screen row 0 and of viewport row 0
+    const origin = this.overscan + this.bandY;
+    const top = origin - view;
     const state = this.rowState;
-    if (forceAll) state.fill(ROW_INVALID);
-    else this.invalidateMoved(moves, top + view, top, rows);
-    this.decorations.mark(state, top, view, cols, source.scrollbackLength);
+    if (!forceAll) this.changeDirtyRows(engine, origin);
+    this.decorations.mark(state, origin, view, cols, scrollbackLength);
 
     // The cursor is drawn over its cell after the rows. Repaint the cell the last frame's
     // cursor is in now unless the same cursor is drawn there again.
-    const drawsCursor = view === 0 && cursor.visible && this.blink.visible;
-    const cursorRow = top + cursor.y;
-    const sameCursor = this.cursor.invalidateDrawn(state, drawsCursor, cursorRow, cursor.x);
+    const drawsCursor = view === 0 && cursor.visible && cursorOn;
+    const cursorRow = origin + cursor.y;
+    const sameCursor = this.cursor.moveTo(state, origin, drawsCursor ? cursor : null);
     // The scrollbar is painted over the right edge of the rows in view. Rows it no longer
     // covers are repainted, so none keeps the old thumb.
     const paintsScrollbar = scrollbarOpacity > 0;
-    this.scrollbar.moveTo(state, paintsScrollbar ? top : null, rows);
+    this.scrollbar.moveTo(state, origin, paintsScrollbar ? view : null, rows);
 
-    const band = this.bandY;
-    const rowAt = (k: number) => rowContent(source, k - this.overscan, band);
+    // The engine counts its rows from the oldest in the scrollback
+    const rowAt = (k: number) => engine.rowAt(scrollbackLength + k - origin);
     const last = top + rows - 1;
     const repainted = this.repainter.repaintView(state, top - above, top, last, cols, rowAt);
-    this.decorations.repainted(repainted);
 
     // Render cursor (only if we're at the bottom, not scrolled). The same cursor over a
     // row that was not repainted is still on the canvas: drawing it again would blend a
     // translucent cursor colour over itself until it is opaque.
     if (drawsCursor && !(sameCursor && !repainted[cursorRow])) {
-      this.cursor.paint(this.ctx, cursor.x, cursorRow, rowAt(cursorRow));
+      this.cursor.paint(this.ctx, cursor, cursorRow, rowAt(cursorRow));
     }
-    this.cursor.drawnAt(drawsCursor ? cursorRow : null, cursor.x);
     // Render scrollbar if scrolled or scrollback exists (with opacity for fade effect)
     if (paintsScrollbar) {
-      const { scrollbackLength } = source;
-      this.scrollbar.paint(this.ctx, viewportY, scrollbackLength, rows, scrollbarOpacity, top);
+      this.scrollbar.paint(this.ctx, view, scrollbackLength, rows, scrollbarOpacity, top);
     }
     this.clip.show(top, offset, rows, total, this.settings.metrics.height);
-    this.clip.readLastRow(last, this.counter.draws, rowAt);
+    this.clip.readLastRow(last, this.counter.draws, cols, rowAt);
 
     // Always, also after forceAll: flags that persisted could hide the next frame's changes.
-    buffer.clearDirty();
+    engine.clearDirty();
   }
 
   /**
-   * Reads what a frame starts from: the cursor, whose engine shape and blink are drawn (a
-   * change repaints the cursor row; webtty, ADR 049), the app's colours (a change repaints
-   * every row; ADR 073), the size, and where the rows come from.
+   * Invalidates the rows the engine changed, screen row 0 being canvas row `origin`. Lines
+   * that moved come with a full redraw, so every other row is as it was drawn.
    */
-  private readFrame(buffer: IRenderable) {
-    // getCursor() refreshes the engine's state; dirty state persists until clearDirty()
-    const cursor = buffer.getCursor();
-    if (cursor.style !== undefined) this.setCursorStyle(cursor.style);
-    if (cursor.blinking !== undefined) this.setCursorBlink(cursor.blinking);
-    if (this.appColors.follow(buffer.getColorOverrides?.())) this.canvasStale = true;
-    const { cols, rows } = buffer.getDimensions();
-    const source: RowSource = {
-      buffer,
-      rows,
-      scrollbackLength: buffer.getScrollbackLength(),
-    };
-    return { cursor, cols, source };
+  private changeDirtyRows(engine: IRenderable, origin: number): void {
+    for (let y = 0; y < engine.rows; y++) {
+      if (engine.isRowDirty(y)) changeRow(this.rowState, origin + y);
+    }
+    // Text over a wide character that wrapped to row 0 also changes the blank cell it left
+    // at the end of the row above
+    if (engine.isRowDirty(0)) invalidateRow(this.rowState, origin - 1);
   }
 
   /** The requested offset, at most a line: one set for a taller cell (before a font change). */
@@ -288,27 +258,13 @@ export class CanvasRenderer {
   }
 
   /**
-   * Invalidates the rows the engine changed, its screen row 0 being canvas row `screenTop`,
-   * and, when the lines moved, the rows out of the view from `top`.
-   */
-  private invalidateMoved(moves: FrameMoves, screenTop: number, top: number, rows: number): void {
-    for (const y of moves.dirtyRows) changeRow(this.rowState, screenTop + y);
-    if (moves.linesMoved) invalidateOutOfView(this.rowState, top, rows);
-  }
-
-  /**
    * Resizes the canvas when its size, ratio or context no longer match, and sizes the row
    * states; returns whether every row must be repainted.
    */
-  private prepareCanvas(
-    buffer: IRenderable,
-    cols: number,
-    rows: number,
-    total: number,
-    forceAll: boolean
-  ): boolean {
-    // Check if buffer needs full redraw (e.g., screen change between normal/alternate)
-    if (buffer.needsFullRedraw?.()) forceAll = true;
+  private prepareCanvas(engine: IRenderable, total: number, forceAll: boolean): boolean {
+    const { cols, rows } = engine;
+    // Check if the engine needs a full redraw (e.g., screen change between normal/alternate)
+    if (engine.needsFullRedraw()) forceAll = true;
     const { metrics, devicePixelRatio: dpr } = this.settings;
     const needsResize =
       this.contextRestored ||
@@ -333,32 +289,24 @@ export class CanvasRenderer {
 
   /**
    * Keeps the canvas rows while the rows in view are among them, else moves the band and
-   * copies the rows still in view (see nextBand); returns whether every row must be
-   * repainted.
+   * copies the rows still in view (see nextBand). With `forceAll`, or when none is, every
+   * row is invalid after it.
    */
   private moveBand(
     view: number,
     above: number,
     scrollbackLength: number,
-    total: number,
     forceAll: boolean
-  ): boolean {
-    if (forceAll) {
-      this.bandY = view;
-      return true;
-    }
-    const band = nextBand(this.bandY, view, this.overscan, above, scrollbackLength);
-    const shift = band - this.bandY;
-    this.bandY = band;
-    if (Math.abs(shift) >= total) return true;
-    if (shift !== 0) {
+  ): void {
+    const last = this.bandY;
+    this.bandY = forceAll ? view : nextBand(last, view, this.overscan, above, scrollbackLength);
+    const shift = this.bandY - last;
+    if (forceAll || Math.abs(shift) >= this.rowState.length) {
+      this.rowState.fill(ROW_INVALID);
+    } else if (shift !== 0) {
       this.repainter.shiftRows(shift);
       this.rowState = shiftedRowStates(this.rowState, shift);
-      this.cursor.shift(shift);
-      this.scrollbar.shift(shift);
-      this.decorations.shift(shift, total);
     }
-    return false;
   }
 
   /** Sets the font size; the next frame repaints every row. */
@@ -371,17 +319,6 @@ export class CanvasRenderer {
   public setFontFamily(family: string): void {
     this.settings.fontFamily = family;
     this.remeasureFont();
-  }
-
-  /** Sets the cursor shape; a change repaints the cursor cell on the next frame. */
-  public setCursorStyle(style: CursorStyle): void {
-    this.cursor.setStyle(style);
-  }
-
-  /** Turns the cursor blink on or off; a change repaints the cursor cell on the next frame. */
-  public setCursorBlink(enabled: boolean): void {
-    if (enabled !== this.blink.enabled) this.cursor.markShapeChanged();
-    this.blink.setEnabled(enabled);
   }
 
   /** The cell size and baseline, a copy. */
@@ -428,7 +365,7 @@ export class CanvasRenderer {
 
   /** Sets the selection to draw; rows whose selection changed are repainted next frame. */
   public setSelectionManager(manager: SelectionSource): void {
-    this.decorations.setSelectionSource(manager);
+    this.decorations.selection = manager;
   }
 
   /**
@@ -436,7 +373,7 @@ export class CanvasRenderer {
    * repainted on the next frame. (webtty, ADR 055)
    */
   public setSearchHighlights(highlights: SearchHighlights | null): void {
-    this.decorations.setSearchHighlights(highlights);
+    this.decorations.search = highlights;
   }
 
   /**
@@ -446,14 +383,12 @@ export class CanvasRenderer {
   public setHoveredLinkRange(
     range: { startX: number; startY: number; endX: number; endY: number } | null
   ): void {
-    this.decorations.setHoveredLink(
-      range && {
-        startCol: range.startX,
-        startRow: range.startY,
-        endCol: range.endX,
-        endRow: range.endY,
-      }
-    );
+    this.decorations.link = range && {
+      startCol: range.startX,
+      startRow: range.startY,
+      endCol: range.endX,
+      endRow: range.endY,
+    };
   }
 
   /** Character cell width (for coordinate conversion). */
@@ -477,7 +412,7 @@ export class CanvasRenderer {
     this.canvasStale = true;
   }
 
-  /** Stops the blink and the ratio watch, removes the drawing canvas and frees the scratch. */
+  /** Stops the ratio watch, removes the drawing canvas and frees the scratch. */
   public dispose(): void {
     this.disposables.dispose();
     this.canvas.remove?.();

@@ -168,7 +168,7 @@ describe('a bar with a symbol at each end', () => {
   )('at ratio %i, %s: the top and bottom edge are the bar’s', async (ratio, _name, ends) => {
     const term = await bars([...ends]);
     const t = rasterRenderer(ratio);
-    t.r.render(term, true, 0, 1);
+    t.r.render(term, true, 0);
     const pixels = t.shown();
     const width = COLS * 8 * ratio;
     for (const row of [1, ROWS - 1]) {
@@ -193,7 +193,7 @@ describe('a bar with a symbol at each end', () => {
     const term = await bars([0xe0b6, 0xe0b4]);
     const t = rasterRenderer(1);
     const frame = () => {
-      t.r.render(term, false, 0, 1);
+      t.r.render(term, false, 0);
       return t.r.visibleArea.endsInRow;
     };
     expect(frame()).toBe(true);
@@ -205,10 +205,10 @@ describe('a bar with a symbol at each end', () => {
   test('faint and inverse reach the shapes', async () => {
     const term = await bars([0x2588, 0x2588], '\x1b[2m');
     const t = rasterRenderer(1);
-    t.r.render(term, true, 0, 1);
+    t.r.render(term, true, 0);
     expect(t.shown()[15 * COLS * 8]).toBe(`${COLOUR}@0.5`);
     term.write('\x1b[2;1H\x1b[7;48;2;0;95;215m█\x1b[0m');
-    t.r.render(term, true, 0, 1);
+    t.r.render(term, true, 0);
     expect(t.shown()[15 * COLS * 8]).toBe(COLOUR);
     term.free();
   });

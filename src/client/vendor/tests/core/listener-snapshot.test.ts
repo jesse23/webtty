@@ -126,14 +126,13 @@ describe('Terminal listener snapshot', () => {
     // dispose() adds nothing
     expect(timeline.length).toBe(opened);
     expect(timeline.map((record) => row(record, targets()))).toEqual(SNAPSHOT);
-    // The cursor blink, the one interval open() starts on the window, and the refocus
-    // after the DOM settles, the one timeout
-    expect([win.intervals, win.timeouts]).toEqual([[530], [0]]);
+    // The refocus after the DOM settles, the one timeout
+    expect([win.intervals, win.timeouts]).toEqual([[], [0]]);
   });
 
   test('dispose() clears every timeout and interval and cancels every frame (ADR 065)', async () => {
     const term = await openTerminal();
-    expect([win.timers.size, frames.size]).toEqual([2, 1]);
+    expect([win.timers.size, frames.size]).toEqual([1, 1]);
     term.dispose();
     expect([win.timers.size, frames.size]).toEqual([0, 0]);
   });
