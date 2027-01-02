@@ -208,6 +208,16 @@ jobs:
           name: native-linux-x86_64
       - run: tar -C native/webtty -xf native.tar && mv native/webtty/webtty-linux-x64 native/webtty/webtty
       - run: bun install --frozen-lockfile
+      - if: matrix.run == 1
+        run: |
+          bun run build
+          for set in steps more; do SET=$set bun scripts/page-compare/tmp-sheet.ts "$PWD" dist "$PWD/sheet-$set" 1; done
+          mkdir -p page-pictures-all && for set in steps more; do mkdir page-pictures-all/$set; cp sheet-$set/*.png page-pictures-all/$set; done
+      - if: matrix.run == 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-sheets
+          path: page-pictures-all
       - run: |
           failed=0
           for i in 1 2 3; do bun run test:page --base HEAD^1 --out page-pictures/$i || failed=1; done
