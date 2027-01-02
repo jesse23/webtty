@@ -10,7 +10,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { checkSums, SUMS } from '../npm-packages/checksums';
 import { commitsSince, git, run, tagsBefore } from './git';
-import { compareVersions, formatVersion, highest, parseVersion, releaseNotes } from './version';
+import { checkNotBack } from './npm-state';
+import {
+  CHANNELS,
+  compareVersions,
+  formatVersion,
+  highest,
+  parseVersion,
+  releaseNotes,
+} from './version';
 
 // The message is for the one who releases; where it was thrown is not
 process.on('uncaughtException', (error) => {
@@ -37,6 +45,8 @@ function release(): { isDraft: boolean } | undefined {
 }
 
 checkSums(folder, process.env.WEBTTY_CHECKSUM);
+// An old run that is started again would make the older release GitHub's latest
+await checkNotBack(version, version.beta === undefined ? CHANNELS.main : CHANNELS.next);
 // The tag is set here and not by the release: for a commit whose workflows are not those of the
 // default branch, GitHub lets a workflow do the first, but not the second
 const there = git('ls-remote', 'origin', `refs/tags/${tag}`).split('\t')[0];

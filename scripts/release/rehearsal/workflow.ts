@@ -21,12 +21,13 @@ export interface Job {
   outputs?: Record<string, string>;
   permissions?: Record<string, string>;
   steps?: Step[];
+  strategy?: { matrix: Record<string, string[]> };
 }
 
 export interface Workflow {
   on: Record<string, { branches?: string[]; inputs?: Record<string, object> } | null>;
   permissions: Record<string, string>;
-  concurrency: { group: string; 'cancel-in-progress': boolean };
+  concurrency: { group: string; queue?: string; 'cancel-in-progress': boolean };
   jobs: Record<string, Job>;
 }
 
@@ -58,7 +59,10 @@ export interface Place {
 /** One run of the workflow. Like GitHub, it can start its failed jobs again. */
 export class Run {
   readonly jobs: Record<string, Ran> = {};
+  /** The jobs of a matrix, each with its own end. */
+  private readonly parts: Record<string, Ran[]> = {};
   private packages = '';
+  private matrix: Record<string, string> = {};
 
   constructor(
     private readonly place: Place,
@@ -69,8 +73,25 @@ export class Run {
   /** The jobs that did not succeed, and so those that wait for one. */
   async go(): Promise<this> {
     for (const [name, job] of Object.entries(this.workflow.jobs))
-      if (this.jobs[name]?.result !== 'success') this.jobs[name] = await this.job(job);
+      if (this.jobs[name]?.result !== 'success') this.jobs[name] = await this.all(name, job);
     return this;
+  }
+
+  /** A job, or all those of its matrix that did not succeed yet. */
+  private async all(name: string, job: Job): Promise<Ran> {
+    const [key, values] = Object.entries(job.strategy?.matrix ?? {})[0] ?? [];
+    if (!key || !values) return this.job(job);
+    const old = this.parts[name] ?? [];
+    const again = old.every(({ result }) => result === 'success') ? [] : old;
+    const parts: Ran[] = [];
+    for (const [i, value] of values.entries())
+      parts.push(again[i]?.result === 'success' ? again[i] : await this.job(job, { [key]: value }));
+    this.parts[name] = parts;
+    const result = (['failure', 'skipped'] as const).find((end) =>
+      parts.some((part) => part.result === end),
+    );
+    const log = parts.map((part) => part.log).join('');
+    return { result: result ?? 'success', outputs: {}, log };
   }
 
   /** In one line: `plan success, ci skipped, …`. */
@@ -90,9 +111,10 @@ export class Run {
   /** The expressions of GitHub that the workflow uses are JavaScript too. */
   private value(text: string, steps: Record<string, { outputs: Record<string, string> }>): unknown {
     const scope = {
-      github: { ref_name: this.start.branch, token: 'a-token' },
+      github: { ref: `refs/heads/${this.start.branch}`, token: 'a-token' },
       inputs: { tag: '', skip: '', major: '', ...this.start.inputs },
       needs: this.jobs,
+      matrix: this.matrix,
       steps,
       cancelled: () => false,
     };
@@ -108,7 +130,8 @@ export class Run {
     return Boolean(this.value(condition.replace(/^\$\{\{(.*)\}\}$/, '$1'), {}));
   }
 
-  private async job(job: Job): Promise<Ran> {
+  private async job(job: Job, matrix: Record<string, string> = {}): Promise<Ran> {
+    this.matrix = matrix;
     const ran: Ran = { result: 'success', outputs: {}, log: '' };
     const needs = [job.needs ?? []].flat();
     // Without a status function in its condition, a job waits for success of all

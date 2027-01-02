@@ -16,6 +16,15 @@ export type Fault = 'refused' | 'answer lost';
 export interface Npm {
   url: string;
   faults: Map<string, Fault>;
+  /** Called with a package that it has just taken, to change what it says from then on. */
+  after?: (found: Packument) => void;
+  /**
+   * For how many milliseconds it does not show what it has taken, as npm does. A system package
+   * shows a version then that nobody has published.
+   */
+  slow: number;
+  /** What it says to the next question for a package, such as a 404 that is not true. */
+  wrong: Map<string, Response>;
   /** The uploads that it took, in their order. */
   uploads: string[];
   packument(name: string): Promise<Packument>;
@@ -27,6 +36,8 @@ export function startNpm(upstream?: string): Npm {
   const tarballs = new Map<string, Uint8Array<ArrayBuffer>>();
   const faults = new Map<string, Fault>();
   const uploads: string[] = [];
+  /** What was there before the last upload of a package, and when that was. */
+  const before = new Map<string, { shown: Packument; since: number }>();
 
   const packument = async (name: string): Promise<Packument> => {
     const there = packages.get(name);
@@ -49,6 +60,12 @@ export function startNpm(upstream?: string): Npm {
     const fault = faults.get(name);
     faults.delete(name);
     if (fault === 'refused') return Response.json({ error: 'a fault' }, { status: 400 });
+    const shown = structuredClone(has);
+    if (name !== 'webtty') {
+      shown['dist-tags'].latest = '0.0.0-stage';
+      shown.versions['0.0.0-stage'] = {} as Packument['versions'][string];
+    }
+    before.set(name, { shown, since: Date.now() });
     const bytes = new Uint8Array(Buffer.from(data, 'base64'));
     const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
     const at = `${name}/-/${file.split('/').at(-1)}`;
@@ -58,6 +75,7 @@ export function startNpm(upstream?: string): Npm {
     // The first version of a package is its latest, whatever tag it came with
     has['dist-tags'].latest ??= version;
     uploads.push(id);
+    npm.after?.(has);
     if (fault === 'answer lost') return Response.json({ error: 'a fault' }, { status: 400 });
     return Response.json({ ok: true }, { status: 201 });
   };
@@ -90,11 +108,22 @@ export function startNpm(upstream?: string): Npm {
       const tags = /^-\/package\/(.+)\/dist-tags$/.exec(at)?.[1];
       if (tags) return Response.json((await packument(tags))['dist-tags']);
       if (at.startsWith('-/')) return new Response('not here', { status: 404 });
-      const found = await packument(at);
+      const wrong = npm.wrong.get(at);
+      npm.wrong.delete(at);
+      if (wrong) return wrong;
+      const old = before.get(at);
+      const hides = old && Date.now() - old.since < npm.slow;
+      // What it has shown once, it does not hide again
+      if (!hides) before.delete(at);
+      const found = hides ? old.shown : await packument(at);
       if (Object.keys(found.versions).length) return Response.json(found);
       return Response.json({ error: 'not found' }, { status: 404 });
     },
   });
   const url = `http://127.0.0.1:${server.port}/`;
-  return { url, faults, uploads, packument, stop: () => void server.stop(true) };
+  const npm: Npm = {
+    ...{ url, faults, uploads, packument, wrong: new Map(), slow: 0 },
+    stop: () => void server.stop(true),
+  };
+  return npm;
 }

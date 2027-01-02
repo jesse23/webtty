@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SYSTEMS } from '../npm-packages/packages';
 import { readWorkflow, type Workflow } from './rehearsal/workflow';
 
 const { on, permissions, concurrency, jobs } = readWorkflow();
@@ -11,8 +12,8 @@ test('only a push to main starts it by itself', () => {
   expect(on.push).toEqual({ branches: ['main'] });
 });
 
-test('releases come one after the other, and none is ended halfway', () => {
-  expect(concurrency).toEqual({ group: 'release', 'cancel-in-progress': false });
+test('releases come one after the other, and none is ended halfway or left out', () => {
+  expect(concurrency).toEqual({ group: 'release', queue: 'max', 'cancel-in-progress': false });
 });
 
 test('each job may do no more than it needs', () => {
@@ -22,8 +23,10 @@ test('each job may do no more than it needs', () => {
     plan: read,
     ci: read,
     systems: { ...read, 'id-token': 'write' },
+    available: read,
     tag: { contents: 'write' },
     webtty: { ...read, 'id-token': 'write' },
+    done: read,
   });
 });
 
@@ -32,10 +35,19 @@ test('no other workflow may log in to npm, and nothing that may is installed fir
   const others = fs.readdirSync(folder).filter((file) => file !== 'release.yml');
   for (const file of others)
     expect(fs.readFileSync(path.join(folder, file), 'utf8')).not.toContain('id-token');
-  for (const name of ['systems', 'tag', 'webtty'])
+  for (const name of ['systems', 'available', 'tag', 'webtty', 'done'])
     expect(jobs[name].steps?.map(({ run }) => run ?? '').join('\n')).not.toMatch(
       /install|bunx|npx/,
     );
+});
+
+test('each job that has the packages compares them with those of the tests', () => {
+  for (const name of ['systems', 'available', 'tag', 'webtty', 'done'])
+    expect(jobs[name].steps?.at(-1)?.env?.WEBTTY_CHECKSUM).toContain('needs.ci.outputs.checksum');
+});
+
+test('every system has its job', () => {
+  expect(jobs.systems.strategy?.matrix).toEqual({ system: [...SYSTEMS] });
 });
 
 test('no Bun comes from a cache, and the actions of a release cannot change', () => {
@@ -49,6 +61,14 @@ test('no Bun comes from a cache, and the actions of a release cannot change', ()
     if (file !== 'release.yml') continue;
     for (const { uses } of steps) if (uses) expect(uses).toMatch(/@[0-9a-f]{40}$/);
   }
+});
+
+test('no check may fail and be passed over', () => {
+  const folder = path.resolve(import.meta.dir, '../../.github/workflows');
+  for (const file of fs.readdirSync(folder))
+    expect(fs.readFileSync(path.join(folder, file), 'utf8')).not.toMatch(
+      /continue-on-error|\|\|\s*(true|:|echo|exit 0)|set \+e/,
+    );
 });
 
 test('a release goes on only if every job of ci.yml ran', () => {

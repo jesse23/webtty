@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { versionMark } from '../../npm-packages/folders';
-import { MAIN_PACKAGE, packageOf, SYSTEMS } from '../../npm-packages/packages';
+import { MAIN_PACKAGE, SYSTEMS } from '../../npm-packages/packages';
 import { type Npm, startNpm } from './npm';
 import { Run, type Start } from './workflow';
 
@@ -160,4 +160,4 @@ export class Rehearsal {
   }
 }
 
-export const SYSTEM_PACKAGES = SYSTEMS.map(packageOf);
+export { SYSTEM_PACKAGES } from '../packed';
