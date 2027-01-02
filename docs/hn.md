@@ -1,3 +1,5 @@
+> Written for version 2. Version 3 has another terminal engine and does not run on Windows; see the [README](../README.md).
+
 Title:
 Show HN: webtty – Run CLI/TUI apps in a browser tab (npx webtty)
 URL:

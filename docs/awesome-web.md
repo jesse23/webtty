@@ -91,7 +91,7 @@ Here's every known approach and how they compare:
 
 | Tool | Sessions | Windows | Notes |
 |------|----------|---------|-------|
-| **[webtty](https://github.com/jesse23/webtty)** (current repo) | ✅ | ✅ | Lightweight, session-aware, cross-platform |
+| **[webtty](https://github.com/jesse23/webtty)** (current repo) | ✅ | ⚠️ version 2 only | Lightweight, session-aware; version 3 for macOS and Linux |
 | **[Zellij](https://zellij.dev)** (web mode) | ✅ | ✅ | Full multiplexer with web mode, cross-platform since v0.44.0 (March 2026) |
 | **[VibeTunnel](https://github.com/amantus-ai/vibetunnel)** | ✅ | ❌ | macOS/Linux, built for AI agent monitoring, native menu bar app + `vt` command wrapper |
 | **[ttyd](https://github.com/tsl0922/ttyd)** | ❌ | ✅ | One shell per URL; session terminates when the connection drops |
