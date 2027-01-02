@@ -265,21 +265,13 @@ describe('FakeTerminal', () => {
     expect(term.asTerminal() as object).toBe(term);
   });
 
-  test('loads addons, syncs cell pixels and records what its renderer does', () => {
+  test('syncs cell pixels and records what its renderer does', () => {
     const term = new FakeTerminal();
-    let activatedWith: unknown;
-    term.loadAddon({ activate: (t) => (activatedWith = t) });
     term.syncCellPixelSize();
-    expect(activatedWith).toBe(term);
     const { renderer } = term;
     renderer.render({}, false, 2);
     renderer.remeasureFont();
-    expect(term.calls).toEqual([
-      'loadAddon',
-      'syncCellPixelSize',
-      'render:dirty@2',
-      'remeasureFont',
-    ]);
+    expect(term.calls).toEqual(['syncCellPixelSize', 'render:dirty@2', 'remeasureFont']);
   });
 
   test('records clear, focus resync and dispose, and keeps the attached hooks', () => {

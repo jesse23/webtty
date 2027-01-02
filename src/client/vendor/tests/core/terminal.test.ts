@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { ITerminalAddon } from '../../terminal/interfaces';
 import { Terminal } from '../../terminal/terminal';
 import { screenCells } from '../support/engine-rows';
 import { terminalOptions } from '../support/plain-options';
@@ -119,19 +118,6 @@ describe('Terminal lifecycle', () => {
     } finally {
       globals.restore();
     }
-  });
-
-  test('addons are activated on load and disposed with the terminal, once', async () => {
-    const { term } = await open();
-    const calls: string[] = [];
-    const addon: ITerminalAddon = {
-      activate: (t) => void calls.push(t === term ? 'activate' : 'other'),
-      dispose: () => void calls.push('dispose'),
-    };
-    term.loadAddon(addon);
-    term.dispose();
-    term.dispose();
-    expect(calls).toEqual(['activate', 'dispose']);
   });
 
   test('focus() focuses the container now and again after a tick', async () => {

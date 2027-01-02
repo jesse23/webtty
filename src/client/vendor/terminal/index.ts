@@ -10,8 +10,6 @@ export { Terminal } from './terminal';
 export type {
   ITerminalOptions,
   ITheme,
-  ITerminalAddon,
-  ITerminalCore,
 } from './interfaces';
 
 // The interface to the engine
@@ -33,10 +31,6 @@ export { InputHandler } from './input-handler';
 export { EventEmitter } from './event-emitter';
 export type { IEvent } from './event-emitter';
 export { SelectionManager } from './selection-manager';
-
-// Addons
-export { FitAddon } from './addons/fit';
-export type { ITerminalDimensions } from './addons/fit';
 
 // Links
 export { LinkDetector } from './link-detector';

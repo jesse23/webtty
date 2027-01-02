@@ -1,6 +1,5 @@
 // Derived from coder/ghostty-web lib/interfaces.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The xterm.js-compatible public types (types): the terminal's options and theme, and the
-// addon contract.
+// The xterm.js-compatible public types (types): the terminal's options and theme.
 
 import type { TerminalEngine } from '../engine/engine-types';
 import type { RightClickBehavior } from './mouse-route';
@@ -66,17 +65,4 @@ export interface ITheme {
   brightMagenta?: string;
   brightCyan?: string;
   brightWhite?: string;
-}
-
-/** An addon `loadAddon` activates on the terminal and disposes with it. */
-export interface ITerminalAddon {
-  activate(terminal: ITerminalCore): void;
-  dispose(): void;
-}
-
-/** What an addon sees of the terminal it is activated on. */
-export interface ITerminalCore {
-  readonly element: HTMLElement;
-  /** The cell size, for FitAddon (webtty, ADR 061) */
-  readonly renderer: { getMetrics(): { width: number; height: number } };
 }

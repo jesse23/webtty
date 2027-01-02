@@ -169,11 +169,6 @@ export class FakeTerminal {
     this.calls.push('syncCellPixelSize');
   }
 
-  loadAddon(addon: { activate(terminal: unknown): void }): void {
-    this.calls.push('loadAddon');
-    addon.activate(this);
-  }
-
   dispose(): void {
     this.calls.push('dispose');
   }

@@ -3,14 +3,9 @@
 // which coalesces them into one fit per frame; font zoom calls fit() directly.
 
 import { type Disposable, toDisposable } from '../vendor/terminal';
+import { fitGrid } from './fit-grid';
 import { computeInsets } from './fit-insets';
 import { terminalCanvas } from './terminal-canvas';
-
-/** The grid the fit addon proposes for the container, or undefined before the font is measured. */
-export interface GridProposal {
-  cols: number;
-  rows: number;
-}
 
 /** What the fitter reads from and resizes: the vendored `Terminal` in production. */
 export interface FitterHost {
@@ -19,11 +14,6 @@ export interface FitterHost {
   resize(cols: number, rows: number): void;
   /** Sends the cell size in device pixels for Ghostty's size reports (ADR 042). */
   syncCellPixelSize(): void;
-}
-
-/** The grid size source, the vendored `FitAddon` in production. */
-export interface GridSource {
-  proposeDimensions(): GridProposal | undefined;
 }
 
 /** The frame scheduler the fitter coalesces on, the window's in production. */
@@ -42,7 +32,8 @@ export class Fitter implements Disposable {
     private readonly term: FitterHost,
     private readonly container: HTMLElement,
     private readonly padding: number,
-    private readonly grid: GridSource,
+    /** The size of a cell in CSS pixels, 0 before the font is measured. */
+    private readonly cell: () => { width: number; height: number },
     private readonly deps: FitterDeps,
   ) {}
 
@@ -59,16 +50,14 @@ export class Fitter implements Disposable {
   }
 
   /**
-   * Fits now. FitAddon sizes the grid from the full container less its CSS padding, so
-   * the padding is set to `padding` on every side first (#terminal is border-box, so
-   * clientWidth/Height do not change). What is left over, plus `padding` on each side,
-   * is then distributed: top and left are exactly `padding`, the leftover goes to the
-   * right and bottom. proposeDimensions rather than FitAddon.fit(), which ignores calls
-   * for 50 ms after each resize (ADR 033).
+   * Fits now: the grid to the full container less `padding` on every side (#terminal is
+   * border-box, so its own padding does not change clientWidth/Height), then the padding
+   * around the canvas: top and left are exactly `padding`, what is left over goes to the
+   * right and bottom (ADR 033).
    */
   fit(): void {
     this.container.style.padding = `${this.padding}px`;
-    const grid = this.grid.proposeDimensions();
+    const grid = fitGrid(this.container, this.cell(), this.padding);
     if (!grid) return;
     if (grid.cols !== this.term.cols || grid.rows !== this.term.rows) {
       this.term.resize(grid.cols, grid.rows);

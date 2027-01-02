@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type FakeContext, fakeContext } from '../test-support/fake-context';
 import { fakeResizeObserver } from '../test-support/fake-resize-observer';
+import { measure } from '../test-support/layout-box';
 import { ManualClock } from '../test-support/manual-clock';
-import type { GridProposal } from './fitter';
 import { applyPaddingColor, installLayout, type LayoutDeps } from './layout-feature';
 
 let fake: FakeContext;
@@ -16,14 +16,16 @@ function setup(deps: Partial<LayoutDeps> = {}, context = fakeContext()) {
   const log: string[] = [];
   const clock = new ManualClock();
   const observers = fakeResizeObserver();
-  let proposal: GridProposal | undefined = { cols: 80, rows: 24 };
+  /** Sizes the container for a grid of the fake renderer's 8x16 cells. */
+  const size = (cols: number, rows: number) =>
+    measure(fake.container, { clientWidth: cols * 8, clientHeight: rows * 16 });
+  size(80, 24);
   const layout = installLayout(fake.ctx, {
     edges: { update: () => log.push('edges') },
     smoothScroll: { update: () => log.push('smoothScroll') },
     ResizeObserver: observers.ResizeObserver,
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
-    grid: { proposeDimensions: () => proposal },
     ...deps,
   });
   return {
@@ -31,9 +33,7 @@ function setup(deps: Partial<LayoutDeps> = {}, context = fakeContext()) {
     log,
     clock,
     observers: observers.observers,
-    propose: (next: GridProposal | undefined) => {
-      proposal = next;
-    },
+    size,
   };
 }
 
@@ -48,8 +48,8 @@ describe('installLayout', () => {
   });
 
   test('fit() is synchronous (font zoom) and resizes the terminal', () => {
-    const { layout, log, propose } = setup();
-    propose({ cols: 90, rows: 30 });
+    const { layout, log, size } = setup();
+    size(90, 30);
     layout.fit();
     expect(fake.term.calls).toEqual(['resize:90x30', 'syncCellPixelSize']);
     expect(log).toEqual(['edges', 'smoothScroll']);
@@ -97,11 +97,6 @@ describe('installLayout', () => {
       '(resolution: 1dppx)',
       '(resolution: 2dppx)',
     ]);
-  });
-
-  test('without deps.grid, loads the vendored FitAddon into the terminal', () => {
-    setup({ grid: undefined });
-    expect(fake.term.calls).toEqual(['loadAddon']);
   });
 
   test('dispose removes everything it added and stops refitting; twice is a no-op', async () => {

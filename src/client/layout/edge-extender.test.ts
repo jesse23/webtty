@@ -1,17 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
+import { measure } from '../test-support/layout-box';
 import { ManualClock } from '../test-support/manual-clock';
 import { EdgeExtender, type VisibleArea } from './edge-extender';
 
 let dom: DomWindow;
 afterEach(() => dom.close());
-
-/** Gives `el` a layout box: happy-dom does no layout, so the test injects the sizes. */
-function measure(el: HTMLElement, sizes: Record<string, number>): void {
-  for (const [name, value] of Object.entries(sizes)) {
-    Object.defineProperty(el, name, { value, configurable: true });
-  }
-}
 
 /**
  * A container with an 800x400 terminal canvas in a 809x407 box, so both strips show, and

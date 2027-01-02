@@ -34,7 +34,7 @@ import type {
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
 import { EventEmitter } from './event-emitter';
-import type { ITerminalAddon, ITerminalCore, ITerminalOptions, ITheme } from './interfaces';
+import type { ITerminalOptions, ITheme } from './interfaces';
 import { DisposableStore, toDisposable } from './lifecycle/disposable-store';
 import { LinkDetector } from './link-detector';
 import { CanvasRenderer } from './renderer';
@@ -50,7 +50,7 @@ export {
 export { mouseReportText } from './input/mouse-report';
 
 /** The xterm.js-compatible terminal: webtty's one terminal per page. */
-export class Terminal implements ITerminalCore, TerminalContext {
+export class Terminal implements TerminalContext {
   public cols: number;
   public rows: number;
   /** The options as they are now: `setTheme` and `setFontSize` replace them. */
@@ -64,7 +64,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
   public readonly textarea: HTMLTextAreaElement;
   /** The engine, public for webtty's features. `reset()` replaces it: read it each time. */
   public wasmTerm: EngineTerminal;
-  /** The renderer, public for FitAddon and webtty's features. */
+  /** The renderer, public for webtty's layout and features. */
   public readonly renderer: CanvasRenderer;
 
   /** Find in the scrollback, stepped by the render loop (ADR 055). */
@@ -445,12 +445,6 @@ export class Terminal implements ITerminalCore, TerminalContext {
    */
   focus(): void {
     this.focusTracker.focusContainer();
-  }
-
-  /** Activates an addon; dispose() disposes it. */
-  loadAddon(addon: ITerminalAddon): void {
-    addon.activate(this);
-    this.disposables.add(addon);
   }
 
   /** The selected text, or '' with none. */

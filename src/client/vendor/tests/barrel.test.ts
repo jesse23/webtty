@@ -18,7 +18,6 @@ describe('the terminal barrel', () => {
       'DisposableStore',
       'EventEmitter',
       'FRAME_MS',
-      'FitAddon',
       'Glide',
       'InputHandler',
       'LinkDetector',
