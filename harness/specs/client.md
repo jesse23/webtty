@@ -94,7 +94,7 @@ The TypeScript in `terminal/` is excluded from Biome so Coder's lines are not re
   mouseScrollSpeed,       // Terminal option: wheel ticks per line/page event when the app tracks the mouse
   padding,                // px around the canvas, used by fit(); coloured by theme.padding or the terminal's background (ADR 073)
   keyboardBindings,       // used by the keydown capture handler, not passed to Terminal constructor
-  conpty                  // not a setting: the server runs on Windows, so a resize leaves the scrollback in place (ADR 077)
+  conpty                  // not a setting: true from a server on Windows, where a resize leaves the scrollback in place (ADR 077); version 3 has none and sends false
 }
 ```
 

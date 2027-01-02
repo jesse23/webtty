@@ -83,10 +83,10 @@ spawn PTY with fresh: shell, shellIntegration, term, colorTerm, scrollback
 - **Unknown keys**: silently ignored (forward-compatibility — a config written by a newer version works with an older binary).
 - **One way to set the port**: `port` in the config file. The CLI hands it to the server it starts as the environment variable `PORT`, replacing any `PORT` of its own. Only tests and the scroll benchmark set `PORT`, when they start the server entry directly.
 - **Hot config reload**:
-  - `port` / `host` — locked at startup (server socket already bound; restart required).
+  - `port` / `host` — locked at startup (server socket already bound; restart required). Run `webtty stop` before you change the port: the CLI looks for the server on the port in the file, so afterwards it does not find the old one.
   - `allowedOrigins` — re-read by each request that needs it; an edit applies at once.
   - `cols`, `rows`, `fontSize`, `fontFamily`, `cursorStyle`, `cursorStyleBlink`, `scrollbackLines`, `theme`, `lightTheme`, `darkTheme`, `colorScheme`, `copyOnSelect`, `rightClickBehavior`, `clipboardWrite`, `bellTitle`, `desktopNotifications`, `mouseScrollSpeed`, `padding`, `keyboardBindings` — re-read on every tab reload. `cursorStyle` and `cursorStyleBlink` set the terminal's default cursor; apps override it at runtime via DECSCUSR (mode 12 is ignored, as in Ghostty with `cursor-style-blink` set), and DECSCUSR 0 or a reset restores it.
-  - `shell`, `shellIntegration`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
+  - `shell`, `shellIntegration`, `env`, `term`, `colorTerm`, `scrollback` — re-read when a new PTY is spawned (i.e. first connection to a session that has no running shell).
   - An already-running session is never affected mid-flight.
 
 ## Schema
@@ -96,12 +96,13 @@ All keys are optional — omit any key to use the default value.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `port` | number | `2346` | HTTP listen port |
-| `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access |
+| `host` | string | `"127.0.0.1"` | Bind address; use `"0.0.0.0"` for remote access. webtty has no login: with another address than the default, whoever reaches the port can use your shell |
 | `allowedOrigins` | string[] | `[]` | Web origins outside this machine that may use the server, such as `"https://app.example.com"`. Loopback origins (`http://localhost:3000`) and the page's own IP address need no entry. Add one when webtty is reached by a DNS name (a proxy, a tunnel, `http://mybox.local:2346`) or used by a web app on another host. Each entry is an exact `scheme://host[:port]` with no path or trailing slash; `"*"`, wildcards, `"null"` and other invalid entries are dropped. Never sent to the client. See [ADR 071](../adrs/071.server.request-origin-checks.md). |
 | `shell` | string | `$SHELL` | Shell for new sessions |
 | `shellIntegration` | string | `"detect"` | Prompt marks (OSC 133) for the session's zsh or bash, used by Cmd+K at a prompt, the prompt jumps and output selection. `"detect"` adds them after your own startup files, unless something else already sends them; other shells are started as they are. `"none"` never adds them. Other values are ignored. See [ADR 074](../adrs/074.server.shell-integration.md). |
 | `term` | string | `"xterm-256color"` | `$TERM` env var passed to the shell. Fixed to `xterm-256color` — the PTY child talks to webtty, not to the parent terminal. See [ADR 016](../adrs/016.config.term-default.md). |
 | `colorTerm` | string | `"truecolor"` | `$COLORTERM` env var passed to the shell |
+| `env` | object | `{}` | Environment variables for shells and for the commands of `webtty run`, over the server's own. Only strings count. See [ADR 030](../adrs/030.config.env-inject.md). |
 | `scrollback` | number | `262144` | PTY history buffer in characters; used for server-side replay on reload/reconnect. It does not set the terminal's history; that is `scrollbackLines` |
 | `scrollbackLines` | number | `10000` | Terminal history in lines; `0` = no line limit. History is also capped at 32 MiB, so wide terminals with many styles can keep fewer lines, and it can hold up to 128 lines more than the number. Fractions are floored; negative values are ignored. The client derives nothing from `scrollback`. See [ADR 046](../adrs/046.client.scrollback-lines.md) and [ADR 047](../adrs/047.client.official-engine-only.md). |
 | `cols` | number | `80` | Initial terminal width in columns |
