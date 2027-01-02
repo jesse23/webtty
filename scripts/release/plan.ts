@@ -128,6 +128,7 @@ async function makePlan(branch: string, { tag, skip, major }: Inputs): Promise<P
       if (!here)
         throw new Error(
           `${text} has its tag, but is not on npm, and this is a later commit. Nothing is published.\n` +
+            'If it was published just now, npm shows it in some minutes: then start this run again.\n' +
             `To finish it:  gh workflow run release.yml --ref ${branch} -f tag=v${text}\n` +
             `To give it up: gh workflow run release.yml --ref ${branch} -f skip=${text}`,
         );

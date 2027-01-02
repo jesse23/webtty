@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SYSTEMS } from '../npm-packages/packages';
 import { readWorkflow, type Workflow } from './rehearsal/workflow';
 
 const { on, permissions, concurrency, jobs } = readWorkflow();
@@ -22,8 +23,10 @@ test('each job may do no more than it needs', () => {
     plan: read,
     ci: read,
     systems: { ...read, 'id-token': 'write' },
+    available: read,
     tag: { contents: 'write' },
     webtty: { ...read, 'id-token': 'write' },
+    done: read,
   });
 });
 
@@ -32,10 +35,19 @@ test('no other workflow may log in to npm, and nothing that may is installed fir
   const others = fs.readdirSync(folder).filter((file) => file !== 'release.yml');
   for (const file of others)
     expect(fs.readFileSync(path.join(folder, file), 'utf8')).not.toContain('id-token');
-  for (const name of ['systems', 'tag', 'webtty'])
+  for (const name of ['systems', 'available', 'tag', 'webtty', 'done'])
     expect(jobs[name].steps?.map(({ run }) => run ?? '').join('\n')).not.toMatch(
       /install|bunx|npx/,
     );
+});
+
+test('each job that has the packages compares them with those of the tests', () => {
+  for (const name of ['systems', 'available', 'tag', 'webtty', 'done'])
+    expect(jobs[name].steps?.at(-1)?.env?.WEBTTY_CHECKSUM).toBe('${{ needs.ci.outputs.checksum }}');
+});
+
+test('every system has its job', () => {
+  expect(jobs.systems.strategy?.matrix).toEqual({ system: [...SYSTEMS] });
 });
 
 test('no Bun comes from a cache, and the actions of a release cannot change', () => {

@@ -16,7 +16,7 @@ export interface Published {
 
 interface Packument {
   'dist-tags'?: Record<string, string>;
-  versions?: Record<string, { gitHead?: string; dist: { integrity: string } }>;
+  versions?: Record<string, { gitHead?: string; dist?: { integrity?: string } }>;
 }
 
 async function packument(name: string): Promise<Packument> {
@@ -32,7 +32,10 @@ async function packument(name: string): Promise<Packument> {
 /** The version of the package that is there, or undefined. */
 export async function published(name: string, version: string): Promise<Published | undefined> {
   const found = (await packument(name)).versions?.[version];
-  return found && { integrity: found.dist.integrity, gitHead: found.gitHead };
+  // While npm works on a version it may have an entry with nothing in it
+  return found?.dist?.integrity
+    ? { integrity: found.dist.integrity, gitHead: found.gitHead }
+    : undefined;
 }
 
 /** npm's tags of `webtty`. It always has a `latest`; an answer without one is an error. */
