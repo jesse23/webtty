@@ -1,8 +1,7 @@
-// The SPEC's file size limits: which limit applies to which file, the exempt data
-// tables with their reasons, and the check (constants + util, ADR 059).
+// The SPEC's file size limits: which limit applies to which file, and the check
+// (constants + util, ADR 059).
 
 import {
-  ENGINE_ROOT,
   isTestFile,
   layerOf,
   lineCount,
@@ -36,15 +35,8 @@ export const OWN_LIMITS: Record<string, number> = {
   [`${VENDOR_ROOT}selection-manager.ts`]: 300,
 };
 
-/** Data tables with no size limit: splitting a table across files would not help a reader. */
-export const EXEMPT: Record<string, string> = {
-  [`${VENDOR_ROOT}input/key-map.ts`]: 'data table: one entry per browser key code',
-  [`${ENGINE_ROOT}key-types.ts`]: 'data table: the Key enum, one member per key',
-};
-
 /** The limit that applies to `file`. */
 export function limitFor(file: string): SizeLimit {
-  if (file in EXEMPT) return { max: Number.POSITIVE_INFINITY, reason: EXEMPT[file] };
   if (isTestFile(file)) return { max: TEST_LIMIT, reason: 'test file' };
   if (file in OWN_LIMITS)
     return {

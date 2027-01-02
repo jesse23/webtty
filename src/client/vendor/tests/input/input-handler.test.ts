@@ -2,7 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { TerminalEngine } from '../../engine/engine-types';
-import { Key, KeyAction, type KeyEvent, Mods } from '../../engine/key-types';
 import {
   InputHandler,
   type InputHandlerOptions,
@@ -219,24 +218,21 @@ describe('InputHandler keys', () => {
 });
 
 describe('InputHandler key encoder', () => {
-  test('the key encoder comes from the injected factory', () => {
-    const events: KeyEvent[] = [];
-    handler({
-      engine: {
-        createKeyEncoder: () => ({
-          setOption: () => {},
-          encode: (event) => {
-            events.push(event);
-            return new TextEncoder().encode('<key>');
-          },
-          dispose: () => {},
-        }),
-      },
-    });
+  test('a key goes to the engine with its event and DECCKM, off without a mode callback', () => {
+    const asked: [string, string, boolean][] = [];
+    const encodeKey: TerminalEngine['encodeKey'] = ({ code, key }, cursorKeys) => {
+      asked.push([code, key, cursorKeys]);
+      return '<key>';
+    };
+    handler({ engine: { encodeKey }, appCursor: true });
     keydown('F1', 'F1');
     expect(sent).toEqual(['<key>']);
-    expect(events).toEqual([
-      { action: KeyAction.PRESS, key: Key.F1, mods: Mods.NONE, utf8: undefined },
+    handler({ engine: { encodeKey }, getMode: undefined });
+    keydown('F1', 'F1');
+    expect(asked).toEqual([
+      ['F1', 'F1', true],
+      ['F1', 'F1', true],
+      ['F1', 'F1', false],
     ]);
   });
 });

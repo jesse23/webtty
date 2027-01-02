@@ -180,7 +180,7 @@ terminal/
                         font-metrics.ts  cell-painter.ts  cell-shapes.ts  row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts
                         scroll-tracker.ts  decoration-tracker.ts  viewport-clip.ts
                         app-colors.ts (the default colours a program changed, ADR 073)
-  input/                key-map.ts  key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
+  input/                key-encoding.ts  text-input.ts (EchoGuard)  mouse-report.ts
   selection/            selection-coords.ts  selection-gestures.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
 ```
 
@@ -188,7 +188,7 @@ The engine and what the two share are beside it, so that either side can change 
 
 ```
 engine/                 no wasm call, no DOM, nothing of the engine or the terminal
-  engine-types.ts       the interface: TerminalEngine, EngineTerminal, KeyEncoder and what they take and return
+  engine-types.ts       the interface: TerminalEngine, EngineTerminal and what they take and return
   cell-types.ts  key-types.ts  row-ref.ts (a decoded row)  engine-defaults.ts  read-wasm.ts  text-mime.ts  key-protocol-reply.ts
 blood/
   blood.ts              facade: Blood factory class, the TerminalEngine
@@ -295,7 +295,6 @@ Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines includ
 | App and scripts source | ≤ 200 | 300 |
 | Vendored source (`terminal/`, `engine/`, `blood/`) | ≤ 400 | 600 (facade limits in the tree above) |
 | `engine/render-state.ts` (the per-cell decode hot path, kept as one unit) | — | 700 |
-| Data tables: `input/key-map.ts`, `vendor/engine/key-types.ts` (the `Key` enum) | — | exempt, listed with the reason |
 | Test files | ≤ 600 | 800 |
 | Functions | ≤ 60 lines | not checked; hot paths (`decodeRow`, `render`) say why when longer |
 

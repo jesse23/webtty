@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  checkSizes,
-  EXEMPT,
-  limitFor,
-  SOURCE_LIMIT,
-  TEST_LIMIT,
-  VENDOR_LIMIT,
-} from './size-limits';
+import { checkSizes, limitFor, SOURCE_LIMIT, TEST_LIMIT, VENDOR_LIMIT } from './size-limits';
 
 const lines = (count: number) => 'x\n'.repeat(count);
 const V = 'src/client/vendor/terminal/';
@@ -27,19 +20,10 @@ describe('limitFor', () => {
     [`${V}renderer.ts`, 500],
     [`${V}input-handler.ts`, 300],
     [`${V}selection-manager.ts`, 300],
-    [`${V}input/key-map.ts`, Number.POSITIVE_INFINITY],
-    ['src/client/vendor/engine/key-types.ts', Number.POSITIVE_INFINITY],
   ];
   for (const [file, max] of cases) {
     test(`${file} → ${max}`, () => expect(limitFor(file).max).toBe(max));
   }
-
-  test('every exemption says why', () => {
-    for (const [file, reason] of Object.entries(EXEMPT)) {
-      expect(limitFor(file).reason).toBe(reason);
-      expect(reason.length).toBeGreaterThan(10);
-    }
-  });
 });
 
 describe('checkSizes', () => {
@@ -57,10 +41,6 @@ describe('checkSizes', () => {
         lines: 301,
       },
     ]);
-  });
-
-  test('an exempt data table has no limit', () => {
-    expect(checkSizes([{ path: `${V}input/key-map.ts`, text: lines(5000) }])).toEqual([]);
   });
 
   test('a test file may reach the test limit', () => {

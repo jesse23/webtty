@@ -91,15 +91,13 @@ describe('Terminal.dispose()', () => {
     globals = stubGlobals();
     const container = globals.element();
     // The InputHandler is made after the DOM, focus and renderer listeners
-    const failing = Object.create(engine, {
-      createKeyEncoder: {
-        value: () => {
-          throw new Error('no encoder');
-        },
-      },
-    });
-    const term = new Terminal({ engine: failing, cols: 20, rows: 5, cursorBlink: true });
-    expect(() => term.open(container as unknown as HTMLElement)).toThrow('no encoder');
+    const add = container.addEventListener.bind(container);
+    container.addEventListener = (type, ...rest) => {
+      if (type === 'keydown') throw new Error('no keys');
+      add(type, ...rest);
+    };
+    const term = new Terminal({ engine, cols: 20, rows: 5, cursorBlink: true });
+    expect(() => term.open(container as unknown as HTMLElement)).toThrow('no keys');
     const targets = targetsOf(container, globals);
     expect(targets.some((target) => target.added.length > 0)).toBe(true);
     expect(globals.win.intervals).toEqual([530]);

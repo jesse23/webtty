@@ -18,16 +18,13 @@ export type {
 
 // The interface to the engine
 export { CellFlags, DirtyState } from '../engine/cell-types';
-export { KeyEncoderOption } from '../engine/key-types';
 export type {
   DesktopNotification,
   EngineTerminal,
-  KeyEncoder,
   TerminalEffects,
   TerminalEngine,
 } from '../engine/engine-types';
-export { Key, KeyAction, Mods } from '../engine/key-types';
-export type { KeyEvent } from '../engine/key-types';
+export { Mods } from '../engine/key-types';
 export type { EngineCell } from '../engine/cell-types';
 
 // Low-level components (for custom integrations)

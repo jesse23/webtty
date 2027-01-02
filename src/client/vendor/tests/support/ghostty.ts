@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TerminalEngine } from '../../engine/engine-types';
+import type { KeyEventFields } from '../../engine/key-types';
+import { GHOSTTY_KEYS, type GhosttyKeyEncoder } from './ghostty-keys';
 
 /** The `dist/` of webtty 2, relative to the repository. */
 export const WEBTTY_2_DIST = 'node_modules/webtty-2/dist';
@@ -22,7 +24,24 @@ const CLASS = /static async load\(e\)\{return new ([\w$]+)\(await /;
 
 /** What webtty 2 calls `Ghostty`. */
 interface GhosttyClass {
-  load(wasmUrl: string): Promise<TerminalEngine>;
+  load(
+    wasmUrl: string,
+  ): Promise<Pick<TerminalEngine, 'createTerminal'> & { createKeyEncoder(): GhosttyKeyEncoder }>;
+}
+
+/** A key press through its encoder, with the text webtty 2 gave it: the lowercase base character. */
+function encodeKey(encoder: GhosttyKeyEncoder, event: KeyEventFields, cursorKeys: boolean) {
+  const key = GHOSTTY_KEYS.get(event.code);
+  if (key === undefined) return null;
+  const isAscii = event.key.length === 1 && event.key.charCodeAt(0) < 128;
+  const mods =
+    (event.shiftKey ? 1 : 0) |
+    (event.ctrlKey ? 2 : 0) |
+    (event.altKey ? 4 : 0) |
+    (event.metaKey ? 8 : 0);
+  encoder.setOption(0, cursorKeys);
+  const utf8 = isAscii ? event.key.toLowerCase() : undefined;
+  return new TextDecoder().decode(encoder.encode({ action: 1, key, mods, utf8 }));
 }
 
 /** Reads a file of webtty 2's `dist`, which has to be the published one. */
@@ -46,5 +65,10 @@ function ghosttyClass(script: string): GhosttyClass {
 export async function loadGhostty(dist = WEBTTY_2_DIST): Promise<TerminalEngine> {
   const wasm = published(dist, WASM).toString('base64');
   const Ghostty = ghosttyClass(published(dist, SCRIPT).toString('utf8'));
-  return Ghostty.load(`data:application/wasm;base64,${wasm}`);
+  const ghostty = await Ghostty.load(`data:application/wasm;base64,${wasm}`);
+  const encoder = ghostty.createKeyEncoder();
+  return {
+    createTerminal: (cols, rows, config) => ghostty.createTerminal(cols, rows, config),
+    encodeKey: (event, cursorKeys) => encodeKey(encoder, event, cursorKeys),
+  };
 }
