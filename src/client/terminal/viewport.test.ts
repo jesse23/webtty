@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { EngineTerminal } from '../engine/engine-types';
-import { Viewport } from './viewport';
 import { terminalContext } from '../test-support/fake-terminal-context';
+import { Viewport } from './viewport';
 
 // The view's place in the scrollback: clamped moves, each announced, the scrollbar shown,
 // and the view kept on its text across a write with the engine's viewport pin (ADR 066).

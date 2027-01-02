@@ -2,9 +2,9 @@
 // written, a decoder whose bitmaps the test releases in any order, and an injected
 // happy-dom container whose overlay frames the test steps with a manual clock.
 
+import type { EngineTerminal } from '../../../../terminal';
 import { createDomWindow, type DomWindow } from '../../../../test-support/dom-window';
 import { ManualClock } from '../../../../test-support/manual-clock';
-import type { EngineTerminal } from '../../../../terminal';
 import type { ImageDecoderDeps } from '../image-decoder';
 import { KittyGraphics } from '../kitty-graphics';
 import type { KittyLimits } from '../kitty-limits';

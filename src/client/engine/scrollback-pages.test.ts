@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { viewportCells } from '../test-support/engine-rows';
 import { lines, rowText, scrollbackText, THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The scrollback page cache (ADR 043, ADR 061): rows above the active screen read a page
 // at a time, kept per generation, least recently used dropped first.

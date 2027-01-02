@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { DirtyState } from '../cell-types';
-import type { EngineTerminal } from '../engine-types';
 import { askBoth } from '../../test-support/engine-pair';
 import { screenCells, screenText } from '../../test-support/engine-rows';
 import { loadEngine } from '../../test-support/wasm';
+import { DirtyState } from '../cell-types';
+import type { EngineTerminal } from '../engine-types';
 
 const PLACEHOLDER = '\u{10eeee}';
 

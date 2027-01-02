@@ -4,12 +4,12 @@
 // public API only. The vendored code reads globals; they are swapped in by openTerminal and
 // put back by close().
 
-import { ManualClock } from './manual-clock';
-import type { ListenerRecord } from './recording-target';
-import type { ITerminalOptions } from '../terminal/terminal-options';
 import { Terminal } from '../terminal/terminal';
+import type { ITerminalOptions } from '../terminal/terminal-options';
 import { FakeDocument, FakeElement, FakeWindow } from './fake-event-target';
+import { ManualClock } from './manual-clock';
 import { terminalOptions } from './plain-options';
+import type { ListenerRecord } from './recording-target';
 import { rowText, scrollbackText } from './terminal-text';
 import { loadEngine } from './wasm';
 

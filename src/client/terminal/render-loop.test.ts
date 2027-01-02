@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { terminalContext } from '../test-support/fake-terminal-context';
 import { ManualClock } from '../test-support/manual-clock';
 import { type FrameSteps, RenderLoop } from './render-loop';
-import { terminalContext } from '../test-support/fake-terminal-context';
 
 // The render loop on a manual clock: each frame's fixed order (ADR 061), the first frame
 // run at once, stopping and restarting, and one frame callback reused for every frame.

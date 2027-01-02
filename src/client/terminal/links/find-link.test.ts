@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
-import { findLink } from './find-link';
 import { loadEngine } from '../../test-support/wasm';
+import { findLink } from './find-link';
 
 // The links on the rows of a real engine: OSC 8 runs grouped by URI, the URL schemes and the
 // punctuation the text search knows, and which of the two wins.

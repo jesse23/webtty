@@ -2,13 +2,7 @@
 // configured scheme or the browser's, and says when that changes. With neither of them set
 // it is `theme`, for good, and no scheme is known.
 
-import {
-  type Disposable,
-  DisposableStore,
-  EventEmitter,
-  type IEvent,
-  listen,
-} from '../terminal';
+import { type Disposable, DisposableStore, EventEmitter, type IEvent, listen } from '../terminal';
 import type { ClientWindow } from './browser-env';
 import type { ClientConfig, Theme } from './client-config';
 import { toTerminalTheme } from './terminal-theme';

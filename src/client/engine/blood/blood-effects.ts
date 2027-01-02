@@ -2,15 +2,11 @@
 // The Blood engine's replies and effects (object): what the output asked for, taken from the
 // wasm after each write and kept until the terminal reads it.
 
-import type {
-  DesktopNotification,
-  EngineTerminalConfig,
-  TerminalEffects,
-} from '../engine-types';
-import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
+import type { DesktopNotification, EngineTerminalConfig, TerminalEffects } from '../engine-types';
 import { fromBase64 } from './blood-base64';
 import { KittyClipboard, parsePacket } from './blood-clipboard';
 import type { BloodContext } from './blood-context';
+import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 
 /** The records of `vtw_events`: a kind, a length of 4 bytes, the bytes. */
 const HEADER = 5;

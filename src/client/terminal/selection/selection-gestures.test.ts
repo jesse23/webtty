@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { ScreenCell, ScreenRange } from '../../engine/engine-types';
-import { AUTO_SCROLL_INTERVAL_MS } from './auto-scroll';
 import {
   CELL,
   fire,
   type SelectionFixtureOptions,
   selectionFixture,
 } from '../../test-support/selection-fixture';
+import { AUTO_SCROLL_INTERVAL_MS } from './auto-scroll';
 
 // SelectionManager's mouse gestures over a fake engine: drags inside and outside the
 // canvas, the auto-scroll that extends a drag, multi-clicks, outside clicks and teardown.

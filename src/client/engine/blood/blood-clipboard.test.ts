@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { KittyClipboard, parsePacket } from './blood-clipboard';
 import { askBoth } from '../../test-support/engine-pair';
 import { ID_ASKS, IDS, TEXT, WRITES } from '../../test-support/hostile';
 import { loadEngine } from '../../test-support/wasm';
+import { KittyClipboard, parsePacket } from './blood-clipboard';
 
 describe('OSC 5522 as Ghostty takes it', () => {
   for (const clipboardWrite of [true, false]) {

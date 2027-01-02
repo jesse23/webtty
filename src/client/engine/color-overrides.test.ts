@@ -1,11 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type {
-  EngineTerminal,
-  EngineTerminalConfig,
-  TerminalEngine,
-} from './engine-types';
 import { screenCells } from '../test-support/engine-rows';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, EngineTerminalConfig, TerminalEngine } from './engine-types';
 
 // The default colours an app changes (ADR 073), read from the real wasm's render state:
 // OSC 10/11/12 and their resets, reverse screen, RIS and the alternate screen.

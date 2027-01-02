@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { RecordingTarget } from '../../test-support/recording-target';
 import type { EngineTerminal } from '../../engine/engine-types';
-import { MouseController, type MouseTargets } from './mouse-controller';
-import { WheelController } from './wheel-controller';
-import { AT_ONCE, type Pace } from '../glide';
-import type { MouseEventReport } from './mouse-report';
 import { terminalContext } from '../../test-support/fake-terminal-context';
+import { RecordingTarget } from '../../test-support/recording-target';
 import { loadEngine } from '../../test-support/wasm';
+import { AT_ONCE, type Pace } from '../glide';
+import { MouseController, type MouseTargets } from './mouse-controller';
+import type { MouseEventReport } from './mouse-report';
+import { WheelController } from './wheel-controller';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that
 // tracks the mouse, encoded by the engine (ADR 049), and arrow keys on the alternate screen

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { Terminal } from './terminal';
 import { openTerminal, type TerminalHarness } from '../test-support/terminal-harness';
 import { scrollbackText } from '../test-support/terminal-text';
+import type { Terminal } from './terminal';
 
 // Output keeps a scrolled-back view on its text (ADR 066), on the real engine: Ghostty's
 // viewport pin carries the view through new lines, through the whole pages Ghostty prunes

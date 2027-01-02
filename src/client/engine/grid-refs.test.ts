@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { screenCells } from '../test-support/engine-rows';
 import { THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // Cells read through Ghostty grid refs (ADR 042, ADR 061): OSC 8 hyperlink URIs on screen
 // and in scrollback, wrap flags, and the cell lookups the selection and search use.

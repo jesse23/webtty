@@ -4,10 +4,10 @@
 
 import type { EngineTerminalConfig, TerminalEngine } from '../engine-types';
 import type { KeyEventFields } from '../key-types';
-import { readWasm } from './read-wasm';
 import { type BloodExports, instantiateBlood } from './blood-context';
 import { encodeKey } from './blood-key-encoder';
 import { BloodTerminal } from './blood-terminal';
+import { readWasm } from './read-wasm';
 
 /** A loaded instance of Blood's pkg/vt. */
 export class Blood implements TerminalEngine {

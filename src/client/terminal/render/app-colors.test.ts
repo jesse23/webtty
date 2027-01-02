@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { TerminalEngine } from '../../engine/engine-types';
+import { COLS, ROWS, rasterRenderer } from '../../test-support/renderer-harness';
+import { loadEngine } from '../../test-support/wasm';
 import { AppColors } from './app-colors';
 import { DEFAULT_THEME } from './default-theme';
 import type { IRenderable, PaintSettings, RendererOptions } from './renderable';
 import type { CanvasRenderer } from './renderer';
-import { COLS, ROWS, rasterRenderer } from '../../test-support/renderer-harness';
-import { loadEngine } from '../../test-support/wasm';
 
 // The default colours an app changes (ADR 073), in the theme the painters share and in the
 // pixels a renderer leaves, over the real wasm.

@@ -5,16 +5,6 @@ import {
   type EngineRow,
   KITTY_PLACEHOLDER,
 } from '../../engine/cell-types';
-import {
-  CellPainter,
-  cellBackground,
-  cellForeground,
-  LINK_UNDERLINE_COLOR,
-  rgbToCSS,
-} from './cell-painter';
-import { DEFAULT_THEME } from './default-theme';
-import type { FrameDecorations, PaintSettings } from './renderable';
-import { CanvasRenderer } from './renderer';
 import { screenCells } from '../../test-support/engine-rows';
 import { recordingCanvas } from '../../test-support/raster-canvas';
 import { recordingContext } from '../../test-support/recording-context';
@@ -27,6 +17,16 @@ import {
   writtenTerminal,
 } from '../../test-support/renderer-harness';
 import { loadEngine } from '../../test-support/wasm';
+import {
+  CellPainter,
+  cellBackground,
+  cellForeground,
+  LINK_UNDERLINE_COLOR,
+  rgbToCSS,
+} from './cell-painter';
+import { DEFAULT_THEME } from './default-theme';
+import type { FrameDecorations, PaintSettings } from './renderable';
+import { CanvasRenderer } from './renderer';
 
 const theme = DEFAULT_THEME;
 

@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { CellFlags, DirtyState } from './cell-types';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { screenCells, screenText } from '../test-support/engine-rows';
 import { BG, BLUE, bgRgb, FG, RED, rgb, rowText, THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import { CellFlags, DirtyState } from './cell-types';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The screen as the engine gives it (ADR 042, ADR 061): cells decoded from its render state,
 // the dirty rows, and the once-per-generation refresh, through the facade and directly.

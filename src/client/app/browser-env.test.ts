@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { Blood } from '../engine/blood/blood';
 import { Terminal } from '../terminal';
+import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { terminalOptions } from '../test-support/plain-options';
 import { stubGlobals } from '../test-support/terminal-harness';
 import { WASM_URL } from '../test-support/wasm';

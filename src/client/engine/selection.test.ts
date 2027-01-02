@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { markedSession, THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // Ghostty's selection rules (ADR 050, ADR 057, ADR 061): words, lines and command output
 // picked from a cell, and the selected text, through OfficialTerminal and directly.

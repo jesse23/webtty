@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { Blood } from './blood/blood';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { screenCells } from '../test-support/engine-rows';
 import { markedSession, rgb, rowText, scrollbackText, THEME } from '../test-support/terminal-text';
 import { bloodExports, loadEngine } from '../test-support/wasm';
+import { Blood } from './blood/blood';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The engine's terminal (ADR 042, ADR 061) on the vendored wasm: what the
 // facade itself does: the cursor and modes, resize, writes, prompt jumps and memory growth.

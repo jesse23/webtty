@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { rowText, THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // What the engine reports back from the wasm callbacks (ADR 042, ADR 052, ADR 056, ADR 061):
 // the title, the bell, replies through WRITE_PTY, clipboard writes and desktop

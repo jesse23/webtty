@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { BloodBuffer, BloodContext, NONE, withBytes } from './blood-context';
 import { bloodExports } from '../../test-support/wasm';
+import { BloodBuffer, BloodContext, NONE, withBytes } from './blood-context';
 
 describe('BloodContext', () => {
   test('throws when the wasm gives no terminal', async () => {

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The wasm paste and focus encoders (ADR 049, ADR 053, ADR 061): bracketed and plain
 // pastes made safe, and focus reports, through OfficialTerminal and directly.

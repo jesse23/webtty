@@ -1,11 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import {
-  SYNC_HOLD_MAX_MS,
-  SYNCHRONIZED_OUTPUT_MODE,
-  SyncHold,
-} from './sync-hold';
 import { terminalContext } from '../test-support/fake-terminal-context';
 import { openTerminal } from '../test-support/terminal-harness';
+import { SYNC_HOLD_MAX_MS, SYNCHRONIZED_OUTPUT_MODE, SyncHold } from './sync-hold';
 
 // The hold on painting during a synchronized update (DEC mode 2026, ADR 067): its timing
 // on a stand-in mode, and the real engine's mode through Terminal.renderHeld.

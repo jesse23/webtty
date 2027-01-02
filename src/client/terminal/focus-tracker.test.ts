@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
+import { terminalContext } from '../test-support/fake-terminal-context';
 import { ManualClock } from '../test-support/manual-clock';
 import {
   type ListenerRecord,
   RecordingTarget,
   recordListeners,
 } from '../test-support/recording-target';
-import { type FocusEnv, FocusTracker } from './focus-tracker';
-import { terminalContext } from '../test-support/fake-terminal-context';
 import { loadEngine } from '../test-support/wasm';
+import { type FocusEnv, FocusTracker } from './focus-tracker';
 
 // Mode 1004 focus reports, encoded by the engine and sent as Ghostty's Surface sends them: on a
 // focus change while the mode is on, and the current state when the mode is set (ADR 053);

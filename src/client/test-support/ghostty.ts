@@ -7,11 +7,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { EngineCell } from '../engine/cell-types';
-import type {
-  EngineTerminal,
-  EngineTerminalConfig,
-  TerminalEngine,
-} from '../engine/engine-types';
+import type { EngineTerminal, EngineTerminalConfig, TerminalEngine } from '../engine/engine-types';
 import type { KeyEventFields } from '../engine/key-types';
 import { GHOSTTY_KEYS, type GhosttyKeyEncoder } from './ghostty-keys';
 

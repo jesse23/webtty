@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
+import { terminalContext } from '../test-support/fake-terminal-context';
 import { ManualClock } from '../test-support/manual-clock';
 import { recordListeners } from '../test-support/recording-target';
-import {
-  SCROLLBAR_FADE_DURATION_MS,
-  SCROLLBAR_HIDE_DELAY_MS,
-  ScrollbarController,
-} from './scrollbar-controller';
 import {
   scrollbarThumbHeight,
   scrollbarThumbY,
   scrollbarTrackHeight,
   scrollbarX,
 } from './render/scrollbar-geometry';
-import { terminalContext } from '../test-support/fake-terminal-context';
+import {
+  SCROLLBAR_FADE_DURATION_MS,
+  SCROLLBAR_HIDE_DELAY_MS,
+  ScrollbarController,
+} from './scrollbar-controller';
 
 // The scrollbar's press, drag and fade, on a happy-dom container and canvas 800 x 400 px at
 // the page origin, a terminal of 24 rows over 100 lines of scrollback, and a hand-run clock.

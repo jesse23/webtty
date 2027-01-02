@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 import { loadEngine } from '../../test-support/wasm';
+import { correctModeReply, isKeyProtocolReply } from './key-protocol-reply';
 
 // The WRITE_PTY replies the engine drops: the kitty keyboard flags (ADR 042) and the
 // modifyOtherKeys state (ADR 077).

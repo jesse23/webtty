@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../test-support/dom-window';
 import { ManualClock } from '../../test-support/manual-clock';
-import {
-  beforeInputText,
-  ECHO_WINDOW_MS,
-  removeCompositionText,
-  SentText,
-} from './text-input';
+import { beforeInputText, ECHO_WINDOW_MS, removeCompositionText, SentText } from './text-input';
 
 // IME and mobile-keyboard text: the beforeinput text, the 100 ms window of an echo and
 // the composition text-node cleanup (ADR 061).

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { ManualClock } from '../test-support/manual-clock';
 import type { Terminal } from '../terminal';
 import { screenCells } from '../test-support/engine-rows';
+import { ManualClock } from '../test-support/manual-clock';
 import { loadEngine } from '../test-support/wasm';
 import { ConptyResize, MAX_MISSED, MAX_WAITS, REPAINT_WAIT_MS } from './conpty-resize';
 

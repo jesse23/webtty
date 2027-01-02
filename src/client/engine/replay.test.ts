@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { EngineCell } from './cell-types';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { screenCells, screenText, viewportCells } from '../test-support/engine-rows';
 import { randomSteps } from '../test-support/random-output';
 import { FIXTURES_DIR, loadEngine } from '../test-support/wasm';
+import type { EngineCell } from './cell-types';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The engine (ADR 042, ADR 047) replaying the same input two ways, cell
 // for cell. A terminal that was scrolled, paged and cached while the input arrived

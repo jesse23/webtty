@@ -1,9 +1,9 @@
 // Resizes with a reflow (ADR 079): both engines go through the same steps.
 
 import { describe, expect, test } from 'bun:test';
-import type { EngineTerminal } from '../engine-types';
 import { askBoth } from '../../test-support/engine-pair';
 import { viewportCells } from '../../test-support/engine-rows';
+import type { EngineTerminal } from '../engine-types';
 
 /** The screen's rows as text. */
 function screenText(term: EngineTerminal): string[] {

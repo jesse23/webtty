@@ -1,10 +1,10 @@
 // What the wrapper does in the place of pkg/vt (ADR 079): each as Ghostty does it, and the
 // same wherever the output is cut.
 import { describe, expect, test } from 'bun:test';
-import type { EngineTerminal } from '../engine-types';
 import { askBoth } from '../../test-support/engine-pair';
 import { viewportCells } from '../../test-support/engine-rows';
 import { loadEngine } from '../../test-support/wasm';
+import type { EngineTerminal } from '../engine-types';
 
 const b64 = (text: string) => Buffer.from(text).toString('base64');
 const copy = (text: string, end = '\x07') => `\x1b]52;c;${text}${end}`;

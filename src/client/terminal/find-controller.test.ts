@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { SearchState } from '../engine/engine-types';
-import { FIND_READ_BACKOFF, FindController } from './find-controller';
-import type { SearchHighlights } from './render/search-highlights';
 import { terminalContext } from '../test-support/fake-terminal-context';
 import { loadEngine } from '../test-support/wasm';
+import { FIND_READ_BACKOFF, FindController } from './find-controller';
+import type { SearchHighlights } from './render/search-highlights';
 
 // Find on the engine's search, stepped frame by frame as the render loop does (ADR 055):
 // the count, the highlights, the view taken to a match and kept on it, and the read backoff.

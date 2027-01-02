@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { recordingContext } from '../../test-support/recording-context';
 import { DEFAULT_THEME } from './default-theme';
 import type { PaintSettings } from './renderable';
 import { ROW_INVALID, ROW_JOINED } from './row-band';
 import { ScrollbarPainter } from './scrollbar-painter';
-import { recordingContext } from '../../test-support/recording-context';
 
 const settings: PaintSettings = {
   fontSize: 15,

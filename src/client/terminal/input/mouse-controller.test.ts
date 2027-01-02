@@ -1,16 +1,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
+import { terminalContext } from '../../test-support/fake-terminal-context';
 import { ManualClock } from '../../test-support/manual-clock';
 import { RecordingTarget } from '../../test-support/recording-target';
-import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
-import {
-  type MenuSelection,
-  MouseController,
-  type MouseTargets,
-} from './mouse-controller';
-import type { RendererView } from '../terminal-context';
-import type { RightClickBehavior } from './right-click';
-import { terminalContext } from '../../test-support/fake-terminal-context';
 import { loadEngine } from '../../test-support/wasm';
+import type { RendererView } from '../terminal-context';
+import { type MenuSelection, MouseController, type MouseTargets } from './mouse-controller';
+import type { RightClickBehavior } from './right-click';
 
 // The terminal's mouse: the link hover, throttled to one lookup per 16 ms, link clicks,
 // the mouse report encoder (ADR 049) and the right-click route (ADR 051), on a recording

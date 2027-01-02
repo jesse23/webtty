@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { RecordingTarget } from '../test-support/recording-target';
-import { Terminal } from './terminal';
 import { terminalOptions } from '../test-support/plain-options';
+import type { RecordingTarget } from '../test-support/recording-target';
 import { fire } from '../test-support/selection-fixture';
 import {
   openTerminal,
@@ -10,6 +9,7 @@ import {
   type TerminalHarness,
 } from '../test-support/terminal-harness';
 import { loadEngine } from '../test-support/wasm';
+import { Terminal } from './terminal';
 
 // A disposed terminal leaves nothing behind (ADR 065): every listener added to the
 // container, the canvases, the textarea, the document, the window and the media queries is

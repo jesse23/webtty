@@ -10,8 +10,8 @@ import {
   type RenderStateCursor,
 } from '../cell-types';
 import type { ColorOverrides } from '../engine-types';
-import { RowRef, setRgb } from './row-ref';
 import { BloodBuffer, type BloodContext, NONE } from './blood-context';
+import { RowRef, setRgb } from './row-ref';
 
 /** The words before the dirty flags in what `vtw_info` writes, and their places. */
 const INFO_WORDS = 14;

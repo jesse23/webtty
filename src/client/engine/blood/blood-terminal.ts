@@ -9,11 +9,6 @@ import {
   type PlaceholderCell,
   type RenderStateCursor,
 } from '../cell-types';
-import {
-  DEFAULT_SCROLLBACK_LINES,
-  FALLBACK_BACKGROUND,
-  FALLBACK_FOREGROUND,
-} from './engine-defaults';
 import type {
   ColorOverrides,
   ConfigColors,
@@ -33,6 +28,11 @@ import { BloodMouse, type MouseProtocol } from './blood-mouse';
 import { BloodScreen } from './blood-screen';
 import { BloodSearch } from './blood-search';
 import { BloodSelection } from './blood-selection';
+import {
+  DEFAULT_SCROLLBACK_LINES,
+  FALLBACK_BACKGROUND,
+  FALLBACK_FOREGROUND,
+} from './engine-defaults';
 
 /** Ghostty's ANSI colours, for the ones that a theme leaves unset. */
 const ANSI = [

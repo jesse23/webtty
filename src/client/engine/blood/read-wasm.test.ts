@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { readWasm } from './read-wasm';
 import { WASM_PATH, WASM_URL } from '../../test-support/wasm';
+import { readWasm } from './read-wasm';
 
 // How a wasm file is read (ADR 061), through an injected fetch, and its errors.
 

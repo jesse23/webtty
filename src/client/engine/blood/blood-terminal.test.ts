@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { Blood } from './blood';
 import { bloodExports, loadEngine } from '../../test-support/wasm';
+import { Blood } from './blood';
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}\r\n`).join('');
 

@@ -2,12 +2,12 @@
 // clipboard that keeps what is written, and a manual clock for the auto-scroll, all
 // injected, so selection tests dispatch mouse events by hand and stub no globals.
 
-import { ManualClock } from './manual-clock';
-import { RecordingTarget } from './recording-target';
 import type { EngineTerminal } from '../engine/engine-types';
 import type { ClientRect } from '../terminal/selection/selection-coords';
 import { SelectionManager } from '../terminal/selection/selection-manager';
 import { terminalContext } from './fake-terminal-context';
+import { ManualClock } from './manual-clock';
+import { RecordingTarget } from './recording-target';
 
 /** Cell size of every fixture canvas, in CSS pixels. */
 export const CELL = { width: 8, height: 16 };

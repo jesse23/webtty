@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { ListenerRecord, RecordingTarget } from '../test-support/recording-target';
-import { Terminal } from './terminal';
 import { FakeDocument, FakeElement, FakeWindow } from '../test-support/fake-event-target';
 import { terminalOptions } from '../test-support/plain-options';
+import type { ListenerRecord, RecordingTarget } from '../test-support/recording-target';
 import { loadEngine } from '../test-support/wasm';
+import { Terminal } from './terminal';
 
 // The baseline the vendor split (ADR 061) is held to: every listener a new Terminal adds,
 // in order, with its target, type and flags, and whether dispose() removes it (ADR 064).

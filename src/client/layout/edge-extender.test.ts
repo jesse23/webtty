@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import type { VisibleArea } from '../terminal';
 import { createDomWindow, type DomWindow } from '../test-support/dom-window';
 import { measure } from '../test-support/layout-box';
 import { ManualClock } from '../test-support/manual-clock';
-import type { VisibleArea } from '../terminal';
 import { EdgeExtender } from './edge-extender';
 
 let dom: DomWindow;

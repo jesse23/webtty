@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  outsideRect,
-  pastDragThreshold,
-  rangeBetween,
-  verticalOverflow,
-} from './selection-coords';
+import { outsideRect, pastDragThreshold, rangeBetween, verticalOverflow } from './selection-coords';
 
 // The selection's coordinate maths, table-driven.
 

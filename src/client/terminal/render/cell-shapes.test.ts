@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { drawCellShape, isCellShape } from './cell-shapes';
 import { rasterCanvas } from '../../test-support/raster-canvas';
 import { COLS, ROWS, rasterRenderer, writtenTerminal } from '../../test-support/renderer-harness';
+import { drawCellShape, isCellShape } from './cell-shapes';
 
 const RATIOS = [1, 2, 3];
 const range = (from: number, to: number) =>

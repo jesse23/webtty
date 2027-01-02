@@ -1,9 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { CellPainter } from './cell-painter';
-import { DEFAULT_THEME } from './default-theme';
-import type { PaintSettings } from './renderable';
-import { ROW_CUT, ROW_INVALID, ROW_JOINED } from './row-band';
-import { REPAINT_CHUNK_ROWS, RowRepainter } from './row-repainter';
 import { recordingContext } from '../../test-support/recording-context';
 import {
   COLS,
@@ -16,6 +11,11 @@ import {
   writtenTerminal,
 } from '../../test-support/renderer-harness';
 import { loadEngine } from '../../test-support/wasm';
+import type { CellPainter } from './cell-painter';
+import { DEFAULT_THEME } from './default-theme';
+import type { PaintSettings } from './renderable';
+import { ROW_CUT, ROW_INVALID, ROW_JOINED } from './row-band';
+import { REPAINT_CHUNK_ROWS, RowRepainter } from './row-repainter';
 
 /** Paint settings for 8 × 15 px cells at `dpr`. */
 function settingsAt(dpr: number): PaintSettings {

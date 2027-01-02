@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { ManualClock } from '../test-support/manual-clock';
 import type { EngineTerminal, TerminalEffects } from '../engine/engine-types';
-import { WritePipeline, type WriteSteps } from './write-pipeline';
 import { terminalContext } from '../test-support/fake-terminal-context';
+import { ManualClock } from '../test-support/manual-clock';
 import { loadEngine } from '../test-support/wasm';
+import { WritePipeline, type WriteSteps } from './write-pipeline';
 
 // The write pipeline: one write's fixed order against a recording engine and host
 // (ADR 061), the view kept on its text (ADR 066), the effects, the alternate screen's

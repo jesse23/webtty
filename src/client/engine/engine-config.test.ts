@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { screenCells } from '../test-support/engine-rows';
 import { bgRgb, FG, RED, rgb, THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The terminal config the engine applies (ADR 042, ADR 046, ADR 061): theme colours and
 // their fallbacks, the scrollback limit in lines, and the cursor blink kept in mode 12,

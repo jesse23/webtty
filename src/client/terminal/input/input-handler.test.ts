@@ -1,11 +1,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createDomWindow, type DomWindow } from '../../test-support/dom-window';
-import { ManualClock } from '../../test-support/manual-clock';
 import type { TerminalEngine } from '../../engine/engine-types';
-import type { MouseEventReport, MouseTrackingConfig } from './mouse-report';
-import { InputHandler, type InputSink } from './input-handler';
+import { createDomWindow, type DomWindow } from '../../test-support/dom-window';
 import { terminalContext } from '../../test-support/fake-terminal-context';
+import { ManualClock } from '../../test-support/manual-clock';
 import { loadEngine } from '../../test-support/wasm';
+import { InputHandler, type InputSink } from './input-handler';
+import type { MouseEventReport, MouseTrackingConfig } from './mouse-report';
 
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,
 // beforeinput and mouse events send through it.

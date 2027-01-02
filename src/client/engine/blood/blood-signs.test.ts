@@ -1,10 +1,10 @@
 // Letters and the signs after them that take a cell of their own in pkg/vt (ADR 079): one cell
 // for the client, as in Ghostty, and what is copied is the text as it was printed.
 import { describe, expect, test } from 'bun:test';
-import type { EngineTerminal } from '../engine-types';
 import { askBoth } from '../../test-support/engine-pair';
 import { screenCells, screenText } from '../../test-support/engine-rows';
 import { loadEngine } from '../../test-support/wasm';
+import type { EngineTerminal } from '../engine-types';
 
 /** Words that take the same room in both engines. */
 const WORDS: Record<string, string> = {

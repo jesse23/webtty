@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  type CellRange,
-  cellInRange,
-  moveRangeRows,
-  sameRange,
-} from './cell-range';
+import { type CellRange, cellInRange, moveRangeRows, sameRange } from './cell-range';
 
 // The one inclusive cell range: hit test, move and compare.
 

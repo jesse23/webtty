@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  parseThemeColor,
-  rendererOptions,
-  toEngineConfig,
-} from './option-mapping';
-import type { ITerminalOptions } from './terminal-options';
 import { terminalOptions } from '../test-support/plain-options';
+import { parseThemeColor, rendererOptions, toEngineConfig } from './option-mapping';
+import type { ITerminalOptions } from './terminal-options';
 
 // Terminal's options as the engine's config and the renderer's options.
 

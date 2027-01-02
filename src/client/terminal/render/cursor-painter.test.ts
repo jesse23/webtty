@@ -1,19 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { ManualClock } from '../../test-support/manual-clock';
 import type { EngineCell, EngineRow, RenderStateCursor } from '../../engine/cell-types';
-import type { CellPainter } from './cell-painter';
-import {
-  CURSOR_BLINK_INTERVAL_MS,
-  CursorBlink,
-  CursorPainter,
-} from './cursor-painter';
-import { DEFAULT_THEME } from './default-theme';
-import type { PaintSettings } from './renderable';
-import { ROW_INVALID, ROW_JOINED } from './row-band';
 import { screenText } from '../../test-support/engine-rows';
+import { ManualClock } from '../../test-support/manual-clock';
 import { recordingContext } from '../../test-support/recording-context';
 import { COLS, ROWS, rasterRenderer, writtenTerminal } from '../../test-support/renderer-harness';
 import { loadEngine } from '../../test-support/wasm';
+import type { CellPainter } from './cell-painter';
+import { CURSOR_BLINK_INTERVAL_MS, CursorBlink, CursorPainter } from './cursor-painter';
+import { DEFAULT_THEME } from './default-theme';
+import type { PaintSettings } from './renderable';
+import { ROW_INVALID, ROW_JOINED } from './row-band';
 
 describe('CursorBlink', () => {
   test('is on and off for 530 ms each while it blinks, and on when steady', () => {

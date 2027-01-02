@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { TerminalEngine } from './engine-types';
 import { EVIL, FORMS, ID_ASKS, QUESTIONS } from '../test-support/hostile-output';
 import { loadEngine } from '../test-support/wasm';
+import type { TerminalEngine } from './engine-types';
 
 // What a file that is only shown (`cat`) can make the terminal type at the prompt, and make it
 // keep. It is the engine that holds to this; the tests are for its updates.

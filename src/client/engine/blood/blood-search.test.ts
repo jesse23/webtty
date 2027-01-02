@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { askBoth } from '../../test-support/engine-pair';
+import { bloodExports } from '../../test-support/wasm';
 import { BloodContext } from './blood-context';
 import { BloodScreen } from './blood-screen';
 import { BloodSearch } from './blood-search';
-import { askBoth } from '../../test-support/engine-pair';
-import { bloodExports } from '../../test-support/wasm';
 
 const encoder = new TextEncoder();
 

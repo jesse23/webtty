@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { copyText } from './clipboard-copy';
 import { FakeTextarea } from '../../test-support/selection-fixture';
+import { copyText } from './clipboard-copy';
 
 // The copy and its fallback from the clipboard API to execCommand.
 

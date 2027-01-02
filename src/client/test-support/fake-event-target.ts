@@ -2,8 +2,8 @@
 // document and a window, each a RecordingTarget that logs its listeners into one shared
 // timeline, so a test reads every listener a terminal adds, in order, and which dispose() removes.
 
-import { type ListenerRecord, RecordingTarget } from './recording-target';
 import { fakeContext2d } from './fake-canvas';
+import { type ListenerRecord, RecordingTarget } from './recording-target';
 
 /** An element: attributes, style, children, focus and a text field's text, on a recording target. */
 export class FakeElement extends RecordingTarget {

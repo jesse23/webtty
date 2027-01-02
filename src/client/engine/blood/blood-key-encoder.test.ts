@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { CHARACTERS, KEY_CODES, KEYPAD } from './blood-key-codes';
-import type { TerminalEngine } from '../engine-types';
-import type { KeyEventFields } from '../key-types';
 import { loadGhostty } from '../../test-support/ghostty';
 import { GHOSTTY_KEYS } from '../../test-support/ghostty-keys';
 import { loadEngine } from '../../test-support/wasm';
+import type { TerminalEngine } from '../engine-types';
+import type { KeyEventFields } from '../key-types';
+import { CHARACTERS, KEY_CODES, KEYPAD } from './blood-key-codes';
 
 /** Every key of either side, so that one missing on a side differs. */
 const CODES = [

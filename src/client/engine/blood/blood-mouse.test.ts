@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { BloodMouse, type MouseProtocol } from './blood-mouse';
-import type { MouseInput } from '../engine-types';
 import { loadGhostty } from '../../test-support/ghostty';
 import { loadEngine } from '../../test-support/wasm';
+import type { MouseInput } from '../engine-types';
+import { BloodMouse, type MouseProtocol } from './blood-mouse';
 
 const GEOMETRY = {
   screenWidth: 2410,

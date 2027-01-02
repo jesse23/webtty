@@ -2,8 +2,8 @@
 // One clipboard write of OSC 5522 (object): its pieces until it ends, by the rules and with
 // the limits of Ghostty's `WriteState` (`src/terminal/kitty/clipboard_write.zig`).
 
-import { isTextMime } from './text-mime';
 import { fromStrictBase64, textFromBase64 } from './blood-base64';
+import { isTextMime } from './text-mime';
 
 /** Ghostty's limits: the decoded bytes of a write, its types and its aliases. */
 const MAX_BYTES = 64 * 1024 * 1024;

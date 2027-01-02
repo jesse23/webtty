@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  watchDevicePixelRatio,
-  wholeDevicePixelRatio,
-} from './device-pixel-ratio';
+import { watchDevicePixelRatio, wholeDevicePixelRatio } from './device-pixel-ratio';
 
 // The whole drawing ratio and the re-armed resolution query that follows ratio changes.
 

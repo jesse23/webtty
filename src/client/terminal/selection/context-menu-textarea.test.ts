@@ -1,11 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../test-support/manual-clock';
 import { RecordingTarget } from '../../test-support/recording-target';
-import {
-  CONTEXT_MENU_RESET_DELAY_MS,
-  ContextMenuTextarea,
-} from './context-menu-textarea';
 import { FakeTextarea, fire } from '../../test-support/selection-fixture';
+import { CONTEXT_MENU_RESET_DELAY_MS, ContextMenuTextarea } from './context-menu-textarea';
 
 // The textarea a right-click menu opens on: shown at the pointer with the selection, and
 // hidden again by the first click, contextmenu or blur after the menu opens.

@@ -2,9 +2,9 @@
 // get the same sequences, and no answer may hold text that came from the output.
 
 import { describe, expect, test } from 'bun:test';
-import type { EngineTerminal } from '../engine-types';
 import { askBoth } from '../../test-support/engine-pair';
 import { EVIL, FORMS, QUESTIONS } from '../../test-support/hostile';
+import type { EngineTerminal } from '../engine-types';
 
 function ask(term: EngineTerminal, bytes: string): string {
   term.write(bytes);

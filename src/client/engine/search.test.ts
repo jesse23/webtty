@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, TerminalEngine } from './engine-types';
 import { screenCells } from '../test-support/engine-rows';
 import { THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, TerminalEngine } from './engine-types';
 
 // The wasm search (ADR 055, ADR 061): matches found a step at a time, newest first, the
 // selected match, and the restart and pruning rules, through OfficialTerminal and directly.

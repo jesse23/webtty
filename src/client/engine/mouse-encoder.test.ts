@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { EngineTerminal, MouseInput, TerminalEngine } from './engine-types';
-import { Mods } from './key-types';
 import { THEME } from '../test-support/terminal-text';
 import { loadEngine } from '../test-support/wasm';
+import type { EngineTerminal, MouseInput, TerminalEngine } from './engine-types';
+import { Mods } from './key-types';
 
 // The wasm mouse encoder (ADR 049, ADR 061): every tracking mode and report format, the
 // modifiers, the padding and the last-cell de-dup, through OfficialTerminal and directly.
