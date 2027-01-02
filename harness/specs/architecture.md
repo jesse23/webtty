@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2027-01-01
+**Last Updated:** 2027-01-02
 
 ---
 
@@ -146,9 +146,11 @@ scripts/
                                 known-prints.json (a hash of each);
                                 parts.ts, report.ts, state.ts, differences.ts, engines.ts; cases.ts, case-text.ts,
                                 mouse-cases.ts, row-cases.ts,
-                                scenarios.ts, hostile.ts, random.ts; browser.ts, browser-steps.ts, page-input.ts,
-                                fake-shell.ts, fake-shell-program.ts; speed.ts, speed-run.ts,
-                                inputs.ts (ADR 079, ADR 081)
+                                scenarios.ts, hostile.ts, random.ts; browser.ts, browser-steps.ts; chrome.ts,
+                                page-run.ts, page-input.ts, page-differences.ts, fake-shell.ts, fake-shell-program.ts (any
+                                page in Chrome); speed.ts, speed-run.ts, inputs.ts (ADR 079, ADR 081)
+  page-compare/                 the page beside the page of an earlier commit (ADR 084): compare.ts entry (test:page), base-page.ts (builds it),
+                                page-pair.ts, more-steps.ts, intended.ts and intended.json (the differences on purpose)
 ```
 
 ### The vendored layer
@@ -322,6 +324,8 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 - **Pure modules:** table-driven tests, 100% lines.
 - **Objects and services:** tested through their public API with fakes from `test-support/` (`FakeSocket`, `ManualClock` for timers and rAF, `FakeTerminal`, `RecordingTarget` for listeners).
 - **Views and features:** `happy-dom` (pinned devDependency), used as an explicit `new Window()` whose `document` is injected; never registered globally, so tests that stub globals are not disturbed (ADR 064).
+- **Between the parts of the terminal:** what `Terminal` passes from one part to another has its tests in `vendor/tests/core/terminal-wiring.test.ts`, through a whole terminal on the real engine. The parts' own tests stay green when such a wire is cut.
+- **In the browser:** CI runs the same steps on the page of a change and on the page before it, in Chrome, and every difference has to be one that the change names ([ADR 084](../adrs/084.architecture.page-comparison.md)). Here: `bun run test:page --base origin/next`. A feature that shows or sends something new gets its steps in `scripts/page-compare/more-steps.ts`.
 - **Teardown:** every `dispose()` has a test that it removes each listener, timer and frame it added, and that a second `dispose()` does nothing.
 - **Order:** the client root has an install-order test; the per-message pipeline and the on-open sequence have call-order tests; the key dispatcher has a case-by-case equivalence test against the old two-listener behaviour.
 - **Server and CLI:** the rules in Blood, the rest against the running program, in `native/webtty/tests/` (see [The native program](#the-native-program)). Each test starts it on a free port with a temporary `HOME`; none may fall back to the configured port.
@@ -343,3 +347,4 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 | Engine behind an interface | `TerminalEngine` in `vendor/engine/`, `vendor/blood/` and the terminal on either side of it | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
 | One engine, neutral names | Ghostty's wasm, binding and updater removed, `vendor/ghostty-web/` is `vendor/terminal/`, webtty 2 as the tests' measure | [ADR 081](../adrs/081.client.blood-only-engine.md) | ✅ |
 | Native program | `native/webtty/`: server and CLI as one Blood program, with tests that compare it with webtty 2; the TypeScript ones are removed | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |
+| Page comparison | `scripts/page-compare/`: the page of a change beside the page before it, in Chrome, in every pull request | [ADR 084](../adrs/084.architecture.page-comparison.md) | ✅ |

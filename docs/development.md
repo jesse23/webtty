@@ -25,6 +25,14 @@ bun run build && HOME=$(mktemp -d) PORT=12346 bun run server:native
 
 It serves the page from `dist/`: after the next `bun run build`, reload the tab. The program can be older than the code in `native/`; `get:native` prints its commit.
 
+CI compares the page of a pull request with the page before it, in Chrome. Here, with Chrome installed:
+
+```sh
+bun run test:page --base origin/next
+```
+
+It names each step after which the two are not the same, and where the pictures are. If you changed that on purpose, copy the entry it prints to `scripts/page-compare/intended.json` and write why ([ADR 084](../harness/adrs/084.architecture.page-comparison.md)).
+
 **The program.** With the Blood compiler 0.0.30, which `BLOOD` names if it is not in the `PATH`:
 
 ```sh
