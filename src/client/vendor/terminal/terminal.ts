@@ -21,7 +21,6 @@ import { RenderLoop } from './core/render-loop';
 import { ScrollbarController } from './core/scrollbar-controller';
 import { SyncHold } from './core/sync-hold';
 import type { TerminalContext } from './core/terminal-context';
-import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
 import { Viewport } from './core/viewport';
 import { WheelController } from './core/wheel-controller';
@@ -34,7 +33,8 @@ import type {
 } from '../engine/engine-types';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
-import type { IEvent, ITerminalAddon, ITerminalCore, ITerminalOptions, ITheme } from './interfaces';
+import { EventEmitter } from './event-emitter';
+import type { ITerminalAddon, ITerminalCore, ITerminalOptions, ITheme } from './interfaces';
 import { DisposableStore, toDisposable } from './lifecycle/disposable-store';
 import { LinkDetector } from './link-detector';
 import { CanvasRenderer } from './renderer';
@@ -68,13 +68,13 @@ export class Terminal implements ITerminalCore, TerminalContext {
   public readonly renderer: CanvasRenderer;
 
   /** Find in the scrollback, stepped by the render loop (ADR 055). */
-  private readonly finder = new FindController(this, (state) => this.emit.findChange.fire(state));
+  private readonly finder = new FindController(this, (state) => this.findChange.fire(state));
   /** Painting held while the app sends a synchronized update (mode 2026, ADR 067). */
   private readonly sync = new SyncHold(this);
   /** Where the view is in the scrollback; each move fires onScroll and shows the scrollbar. */
   private readonly viewport = new Viewport(
     this,
-    (viewportY) => this.emit.scroll.fire(viewportY),
+    (viewportY) => this.scrolled.fire(viewportY),
     () => this.scrollbar.show(),
   );
   private readonly links = new LinkDetector(() => this.wasmTerm);
@@ -97,35 +97,42 @@ export class Terminal implements ITerminalCore, TerminalContext {
   private currentTitle = '';
   private beforeRender?: (now: number) => void;
 
-  private readonly emit = this.disposables.add(new TerminalEmitters());
-  // Public event accessors (xterm.js compatibility)
-  public readonly onData: IEvent<string> = this.emit.data.event;
-  public readonly onResize: IEvent<{ cols: number; rows: number }> = this.emit.resize.event;
-  public readonly onBell: IEvent<void> = this.emit.bell.event;
-  public readonly onTitleChange: IEvent<string> = this.emit.titleChange.event;
-  public readonly onScroll: IEvent<number> = this.emit.scroll.event;
+  private readonly data = this.emitter<string>();
+  readonly onData = this.data.event;
+  private readonly resized = this.emitter<{ cols: number; rows: number }>();
+  readonly onResize = this.resized.event;
+  private readonly bell = this.emitter<void>();
+  readonly onBell = this.bell.event;
+  private readonly titleChange = this.emitter<string>();
+  readonly onTitleChange = this.titleChange.event;
+  private readonly scrolled = this.emitter<number>();
+  readonly onScroll = this.scrolled.event;
+  private readonly pasteRequest = this.emitter<void>();
   /**
    * A right-click asks to paste the clipboard (`rightClickBehavior: "paste"`). The
    * embedder reads the clipboard, as for Ctrl+V. (webtty, ADR 051)
    */
-  public readonly onPasteRequest: IEvent<void> = this.emit.pasteRequest.event;
+  readonly onPasteRequest = this.pasteRequest.event;
+  private readonly clipboardWrite = this.emitter<string>();
   /**
    * The program wrote the clipboard (OSC 52, OSC 1337 Copy, OSC 5522), with the text to
    * write, `''` to clear it. Fires only while the `clipboardWrite` option is on; the
    * embedder writes the browser clipboard. (webtty, ADR 052)
    */
-  public readonly onClipboardWrite: IEvent<string> = this.emit.clipboardWrite.event;
+  readonly onClipboardWrite = this.clipboardWrite.event;
+  private readonly desktopNotification = this.emitter<DesktopNotification>();
   /**
    * The program asked for a desktop notification (OSC 9, OSC 777 `notify`), with its
    * title (`''` for none) and body as plain text. Fires only while the
    * `desktopNotifications` option is on; the embedder shows it. (webtty, ADR 056)
    */
-  public readonly onDesktopNotification: IEvent<DesktopNotification> =
-    this.emit.desktopNotification.event;
+  readonly onDesktopNotification = this.desktopNotification.event;
+  private readonly findChange = this.emitter<SearchState>();
   /** The match count or the selected match changed (webtty, ADR 055) */
-  public readonly onFindChange: IEvent<SearchState> = this.emit.findChange.event;
+  readonly onFindChange = this.findChange.event;
+  private readonly updatePainted = this.emitter<void>();
   /** A synchronized update was painted as it ended, between frames (webtty, ADR 067) */
-  public readonly onUpdatePainted: IEvent<void> = this.emit.updatePainted.event;
+  readonly onUpdatePainted = this.updatePainted.event;
 
   /**
    * Opens the terminal in `container`: builds its parts, adds the listeners in their fixed
@@ -176,7 +183,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
           links,
           selection,
           scrollbar,
-          requestPaste: () => this.emit.pasteRequest.fire(),
+          requestPaste: () => this.pasteRequest.fire(),
         }),
       );
       // A scrollbar drag ends wherever the button is released
@@ -192,7 +199,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
           links,
           effects: (effects) => this.report(effects),
           paint: () => this.paint(),
-          updatePainted: () => this.emit.updatePainted.fire(),
+          updatePainted: () => this.updatePainted.fire(),
         }),
       );
       this.renderLoop = new RenderLoop(this, {
@@ -211,6 +218,11 @@ export class Terminal implements ITerminalCore, TerminalContext {
       disposables.dispose();
       throw error;
     }
+  }
+
+  /** An event's emitter, which drops its listeners with the terminal. */
+  private emitter<T>(): EventEmitter<T> {
+    return this.disposables.add(new EventEmitter<T>());
   }
 
   private createEngine(): EngineTerminal {
@@ -351,7 +363,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
 
   /** Sends bytes to the app, as onData. */
   send(data: string): void {
-    this.emit.data.fire(data);
+    this.data.fire(data);
   }
 
   /** Writes output to the terminal; `callback` runs on the next frame, after its render. */
@@ -380,7 +392,7 @@ export class Terminal implements ITerminalCore, TerminalContext {
       this.wasmTerm.resize(cols, rows, px.width, px.height);
       this.renderer.resize(cols, rows);
       sizeCanvasElement(this.canvas, this.renderer.getMetrics(), cols, rows);
-      this.emit.resize.fire({ cols, rows });
+      this.resized.fire({ cols, rows });
       // A mode 2048 size report from the resize, sent after the PTY resize message
       // (webtty, ADR 042)
       this.writes.drainReplies();
@@ -557,13 +569,13 @@ export class Terminal implements ITerminalCore, TerminalContext {
    * reported when it differs from the last one.
    */
   private report({ bell, title, clipboard, notifications }: TerminalEffects): void {
-    if (bell) this.emit.bell.fire();
+    if (bell) this.bell.fire();
     if (title !== null && title !== this.currentTitle) {
       this.currentTitle = title;
-      this.emit.titleChange.fire(title);
+      this.titleChange.fire(title);
     }
-    if (clipboard !== null) this.emit.clipboardWrite.fire(clipboard);
-    for (const notification of notifications) this.emit.desktopNotification.fire(notification);
+    if (clipboard !== null) this.clipboardWrite.fire(clipboard);
+    for (const notification of notifications) this.desktopNotification.fire(notification);
   }
 
   /** Whether a mode is on: `isAnsi` for an ANSI mode, else DEC private (2004: bracketed paste). */

@@ -145,6 +145,13 @@ describe('Terminal lifecycle', () => {
     expect(focused()).toBe(container);
   });
 
+  test('dispose() drops the listeners of the events', async () => {
+    const { term, sent } = await open();
+    term.dispose();
+    term.send('x');
+    expect(sent).toEqual([]);
+  });
+
   test('dispose() cancels a refocus still waiting (ADR 065)', async () => {
     const { term, doc, clock } = await open();
     term.focus();

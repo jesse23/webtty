@@ -36,8 +36,7 @@ describe('EventEmitter', () => {
     expect(calls).toBe(3);
   });
 
-  test('a listener that unsubscribes itself during a fire makes the next one miss it', () => {
-    // Upstream's behaviour, kept: fire walks the live list, which the splice shifts.
+  test('a listener that unsubscribes itself during a fire does not make the next one miss it', () => {
     const emitter = new EventEmitter<number>();
     const calls: string[] = [];
     const self = emitter.event((n) => {
@@ -48,7 +47,7 @@ describe('EventEmitter', () => {
     emitter.event((n) => calls.push(`last${n}`));
     emitter.fire(1);
     emitter.fire(2);
-    expect(calls).toEqual(['self1', 'last1', 'next2', 'last2']);
+    expect(calls).toEqual(['self1', 'next1', 'last1', 'next2', 'last2']);
   });
 
   test('dispose drops every listener; a fire under way still reaches the rest', () => {

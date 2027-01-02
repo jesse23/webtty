@@ -1,6 +1,6 @@
 // Derived from coder/ghostty-web lib/interfaces.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The xterm.js-compatible public types (types): the terminal's options and theme, the
-// addon and disposable contracts, and the event signature the emitters implement.
+// The xterm.js-compatible public types (types): the terminal's options and theme, and the
+// addon contract.
 
 import type { TerminalEngine } from '../engine/engine-types';
 import type { RightClickBehavior } from './mouse-route';
@@ -67,14 +67,6 @@ export interface ITheme {
   brightCyan?: string;
   brightWhite?: string;
 }
-
-/** Anything that releases what it holds; returned by every event subscription. */
-export interface IDisposable {
-  dispose(): void;
-}
-
-/** An xterm-style `onX` event: subscribe a listener, dispose the result to unsubscribe. */
-export type IEvent<T> = (listener: (arg: T) => void) => IDisposable;
 
 /** An addon `loadAddon` activates on the terminal and disposes with it. */
 export interface ITerminalAddon {

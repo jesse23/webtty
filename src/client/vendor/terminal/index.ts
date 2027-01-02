@@ -12,8 +12,6 @@ export type {
   ITheme,
   ITerminalAddon,
   ITerminalCore,
-  IDisposable,
-  IEvent,
 } from './interfaces';
 
 // The interface to the engine
@@ -33,6 +31,7 @@ export type { FontMetrics } from './render/font-metrics';
 export type { IRenderable, RendererOptions } from './render/renderable';
 export { InputHandler } from './input-handler';
 export { EventEmitter } from './event-emitter';
+export type { IEvent } from './event-emitter';
 export { SelectionManager } from './selection-manager';
 
 // Addons
