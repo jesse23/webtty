@@ -3,7 +3,7 @@
 // compile the wasm for each one.
 
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Blood } from '../../blood/blood';
 import { type BloodExports, instantiateBlood } from '../../blood/blood-context';
 import type { TerminalEngine } from '../../engine/engine-types';
@@ -12,6 +12,9 @@ const VENDOR_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 
 /** Blood's pkg/vt as the page loads it (ADR 079). */
 export const WASM_PATH = path.join(VENDOR_DIR, 'blood', 'blood-vt.wasm');
+
+/** The same as the page's fetch takes it. */
+export const WASM_URL = pathToFileURL(WASM_PATH).href;
 
 /** The PTY captures the replay test feeds the engine. */
 export const FIXTURES_DIR = path.join(VENDOR_DIR, 'tests', 'fixtures');

@@ -3,7 +3,7 @@
 // by a regex, trailing punctuation dropped. It runs after the OSC 8 provider, so explicit
 // hyperlinks win (ADR 061).
 
-import type { IBufferRange, ILink, ILinkProvider } from '../link-types';
+import type { ILink, ILinkProvider } from '../link-types';
 import { type LinkOpener, openLinkOnModifier, windowOpen } from './open-link';
 
 /**

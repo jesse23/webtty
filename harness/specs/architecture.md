@@ -1,6 +1,6 @@
 # SPEC: Architecture
 
-**Last Updated:** 2027-01-01
+**Last Updated:** 2027-01-02
 
 ---
 
@@ -38,6 +38,7 @@ src/client:
 | Rule | Checked by |
 |---|---|
 | `src/client/**` imports no `node:*` module and nothing from outside `src/client`, not even a type: the page is built from that folder alone. | `scripts/check-architecture.ts` |
+| The page uses nothing that only Bun or Node has, such as `Buffer` or `process`: the tests run under Bun and would not notice. | `tsconfig.page.json`, which knows a browser with ES2022 only, in `bun run lint`; `tsconfig.json` checks the page, its tests and the scripts with Bun's types |
 | `src/client/vendor/terminal/**` and `src/client/vendor/blood/**` import nothing outside themselves but `vendor/engine/`, which imports neither: the terminal sees its engine only through that interface (ADR 079). | same |
 | App code (`src/client/**` outside `vendor/`) imports vendor code only through `vendor/terminal` (the barrel) and `vendor/blood/blood`, never a deep path. Tests may deep-import. | same |
 | `src/client/features/<a>/**` never imports `src/client/features/<b>/**`. Features reach each other only through handles the composition root passes in. | same |

@@ -3,7 +3,7 @@
 // terminals and key encoders on it, as a `TerminalEngine`.
 
 import type { EngineTerminalConfig, TerminalEngine } from '../engine/engine-types';
-import { DEFAULT_WASM_LOADER_DEPS, readWasm, type WasmLoaderDeps } from '../engine/read-wasm';
+import { readWasm } from '../engine/read-wasm';
 import { type BloodExports, instantiateBlood } from './blood-context';
 import { BloodKeyEncoder } from './blood-key-encoder';
 import { BloodTerminal } from './blood-terminal';
@@ -17,11 +17,8 @@ export class Blood implements TerminalEngine {
   }
 
   /** Loads the wasm from `wasmPath`. */
-  static async load(
-    wasmPath: string,
-    deps: WasmLoaderDeps = DEFAULT_WASM_LOADER_DEPS,
-  ): Promise<Blood> {
-    const module = await WebAssembly.compile(await readWasm(wasmPath, deps));
+  static async load(wasmPath: string): Promise<Blood> {
+    const module = await WebAssembly.compile(await readWasm(wasmPath));
     return new Blood(await instantiateBlood(module));
   }
 
