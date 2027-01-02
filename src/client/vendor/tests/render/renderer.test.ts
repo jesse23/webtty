@@ -79,6 +79,15 @@ describe('CanvasRenderer', () => {
     term.free();
   });
 
+  test(`no offset is shown over the oldest line`, async () => {
+    const term = await writtenTerminal();
+    const live = rasterRenderer(2);
+    live.r.setScrollOffset(5);
+    live.r.render(term, true, term.getScrollbackLength(), 0);
+    expect(live.r.scrollOffset).toBe(0);
+    term.free();
+  });
+
   test.each([
     ['setFontSize', (r: CanvasRenderer) => r.setFontSize(20), '20px monospace'],
     ['setFontFamily', (r: CanvasRenderer) => r.setFontFamily('serif'), '15px serif'],

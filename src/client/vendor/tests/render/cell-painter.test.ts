@@ -224,6 +224,16 @@ describe('CellPainter', () => {
     ]);
   });
 
+  test('a space with an accent is drawn', () => {
+    const t = painter();
+    const line = {
+      ...row([cell(0, { codepoint: 32, grapheme_len: 1 })]),
+      grapheme: () => ' \u0301',
+    };
+    t.p.paintRow(t.ctx, 0, 1, line);
+    expect(t.calls.filter((c) => c.startsWith('fillText'))).toEqual(['fillText( \u0301,0,11)']);
+  });
+
   test('a kitty placeholder draws its background only, never a glyph or a line', () => {
     const t = painter();
     const flags = CellFlags.UNDERLINE | CellFlags.STRIKETHROUGH;

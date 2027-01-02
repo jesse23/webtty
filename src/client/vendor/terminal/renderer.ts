@@ -104,7 +104,6 @@ export class CanvasRenderer {
     // resizes and repaints the canvas.
     const stop = watchDevicePixelRatio(win, (ratio) => {
       this.settings.devicePixelRatio = wholeDevicePixelRatio(ratio);
-      this.canvasStale = true;
     });
     this.disposables.add(toDisposable(stop));
     this.settings.metrics = this.measureFont();

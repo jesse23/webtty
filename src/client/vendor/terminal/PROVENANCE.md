@@ -77,6 +77,7 @@ webtty edits to these files are tracked in git from the commit that added them; 
 - `selection-manager.ts`, `terminal.ts`: `reset()` hands the new engine to the selection (`engineReplaced`), which drops what was selected. It kept the freed one, so nothing could be copied after a reset.
 - `input/key-encoding.ts`: Alt alone with a character that is not ASCII sends the character, as Option types it on a Mac. Upstream sent nothing.
 - `input-handler.ts`, `input/key-map.ts`, `input/key-encoding.ts`, `../engine/key-types.ts`, `../engine/engine-types.ts`: a key goes to the engine as the browser's `KeyboardEvent` (`TerminalEngine.encodeKey`, which `InputHandlerOptions` takes instead of `createKeyEncoder`). Upstream's `KEY_MAP` and its `Key`, `KeyAction`, `KeyEncoderOption` and `KeyEvent`, which put Ghostty's numbers in between and were kept whole until here, are removed with the encoder object; the page only ever sent a press and set the cursor key mode (ADR 079).
+- `renderer.ts`, `render/`, `terminal.ts`, `../engine/engine-types.ts`: a row is read in one way, `EngineTerminal.rowAt(row)` from the oldest in the scrollback on, instead of through the viewport's cells, the terminal as a scrollback provider and two lookups of graphemes. The renderer takes the cursor's shape and blink from the engine alone, remembers the cursor and the scrollbar it drew in rows of the screen, which do not move with a scroll, and trusts `needsFullRedraw()` on whether lines moved, so `frame-lines.ts` and `scroll-tracker.ts` are gone. The blink is read from the clock. The pixels are the same, but for a frame drawn by `repaint-on-visible.ts` in a scrolled view, whose rows from the scrollback were blank (ADR 042, ADR 043).
 
 ## webtty-original files
 
@@ -108,7 +109,7 @@ Every other `.ts` file here is derived from Coder's code and starts with `// Der
 
 ## Moves and splits
 
-Each commit that moves code out of an upstream-derived file appends its rows here (ADR 061). The moved lines keep their `(webtty, ADR NNN)` tags, and the new file starts with `// Derived from coder/ghostty-web lib/<original>.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).`
+Each commit that moves code out of an upstream-derived file appends its rows here (ADR 061). A row has the names of that commit; what is removed later is under Local changes. The moved lines keep their `(webtty, ADR NNN)` tags, and the new file starts with `// Derived from coder/ghostty-web lib/<original>.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).`
 
 | From (upstream file: symbols) | To | Commit subject |
 |---|---|---|

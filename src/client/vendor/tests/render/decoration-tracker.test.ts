@@ -45,6 +45,14 @@ describe('DecorationTracker', () => {
     expect(invalid(s)).toEqual([2, 3, 4]);
   });
 
+  test('a press that is no drag yet is not drawn', () => {
+    const t = new DecorationTracker();
+    t.selection = { hasSelection: () => false, getSelectionRange: () => range(1, 1) };
+    const s = state();
+    t.mark(s, 2, 0, 10, 0);
+    expect([invalid(s), t.frame.selection]).toEqual([[], null]);
+  });
+
   test('a selection past the canvas is clamped to its rows', () => {
     const t = new DecorationTracker();
     t.selection = { hasSelection: () => true, getSelectionRange: () => range(-8, 40) };
