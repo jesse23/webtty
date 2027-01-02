@@ -32,7 +32,7 @@ export class WritePipeline {
   /** Writes output to the engine and runs every step after it, in order. */
   write(data: string | Uint8Array, callback?: () => void): void {
     const host = this.host;
-    const engine = host.engine()!;
+    const engine = host.engine();
     // A view scrolled back stays on its text, as in Ghostty (`scroll-to-bottom =
     // no-output`): an app that redraws while working (a spinner, a status line) would
     // otherwise pull it down on every redraw. coder/ghostty-web scrolled to the bottom on
@@ -101,7 +101,7 @@ export class WritePipeline {
   /** Whether output leaves a view that is scrolled back on its text. */
   private keepsView(): boolean {
     const { host } = this;
-    return !host.findAnchored() && !host.engine()!.isAlternateScreen();
+    return !host.findAnchored() && !host.engine().isAlternateScreen();
   }
 
   /**
@@ -130,7 +130,6 @@ export class WritePipeline {
    */
   drainReplies(): void {
     const engine = this.host.engine();
-    if (!engine) return;
     while (true) {
       const response = engine.readResponse();
       if (response === null) break;
@@ -168,7 +167,7 @@ export class WritePipeline {
 
   /** The engine parses the VT stream, a waiting clear going in where it reaches ground. */
   private feed(data: string | Uint8Array): void {
-    const engine = this.host.engine()!;
+    const engine = this.host.engine();
     // A waiting clear goes in where the output reaches ground (webtty, ADR 054)
     if (this.pendingClear) {
       const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
@@ -193,7 +192,7 @@ export class WritePipeline {
 
   /** Clears at a shell prompt (FF sent for the redraw), elsewhere the rows above the cursor. */
   private writeClear(): void {
-    const engine = this.host.engine()!;
+    const engine = this.host.engine();
     // The output before it may have turned the alternate screen on
     if (engine.isAlternateScreen()) return;
     if (engine.cursorAtPrompt()) {

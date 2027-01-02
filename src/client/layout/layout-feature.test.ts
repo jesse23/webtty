@@ -80,19 +80,9 @@ describe('installLayout', () => {
   test('once the web fonts load, remeasures the font and refits', async () => {
     const { clock } = setup();
     clock.frame();
-    const renderer = fake.term.attachRenderer();
-    expect(renderer).toBeDefined();
     fake.term.calls.length = 0;
     await fake.fontsLoaded();
     expect(fake.term.calls).toEqual(['remeasureFont']);
-    expect(clock.pending.frames).toBe(1);
-  });
-
-  test('a font load before open() only refits', async () => {
-    const { clock } = setup();
-    clock.frame();
-    await fake.fontsLoaded();
-    expect(fake.term.calls).toEqual(['syncCellPixelSize']);
     expect(clock.pending.frames).toBe(1);
   });
 
@@ -123,7 +113,6 @@ describe('installLayout', () => {
     expect(observers[0].disconnected).toBe(true);
     expect(fake.win.queries[0].active).toEqual([]);
     fake.win.dispatch({ type: 'resize' });
-    fake.term.attachRenderer();
     await fake.fontsLoaded();
     clock.frame();
     expect(log).toEqual([]);
@@ -135,7 +124,6 @@ describe('installLayout', () => {
 describe('the padding follows the background the app set (ADR 073)', () => {
   const change = (theme: Record<string, string>) => {
     fake = fakeContext({ theme });
-    fake.term.attachRenderer();
     const { layout } = setup({}, fake);
     applyPaddingColor(fake.container, fake.ctx.theme.config);
     const { style } = fake.container;

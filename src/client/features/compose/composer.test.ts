@@ -19,11 +19,11 @@ function setup(theme: { foreground?: string; background?: string } = {}) {
   Object.defineProperty(canvas, 'offsetLeft', { value: 4 });
   Object.defineProperty(canvas, 'offsetWidth', { value: 800 });
   container.append(canvas);
-  const cursor = { spot: { left: 94, top: 40 } as { left: number; top: number } | undefined };
+  const cursor = { spot: { left: 94, top: 40 } };
   const term: ComposerTerminal = {
     getCursorCellOffset: () => cursor.spot,
     options: { fontFamily: 'Menlo', fontSize: 14 },
-    renderer: { getMetrics: () => ({ width: 9, height: 20 }) },
+    renderer: { getMetrics: () => ({ width: 9, height: 20 }), appColors: { current: {} } },
   };
   const clock = new ManualClock();
   const composer = new Composer(term, container, () => theme, {
@@ -118,20 +118,13 @@ describe('Composer', () => {
     expect([overlay.style.display, overlay.textContent]).toEqual(['none', '']);
   });
 
-  test('without a cursor cell the overlay stays where it was', () => {
-    const { cursor, overlay, fire, composer } = setup();
-    fire('compositionupdate', 'a');
-    cursor.spot = undefined;
-    composer.update();
-    expect(overlay.style.left).toBe('94px');
-  });
-
-  test('without renderer metrics or a canvas the overlay is one empty cell', () => {
+  test('without a canvas the overlay is one cell', () => {
     dom = createDomWindow();
     const container = dom.document.createElement('div');
     const term: ComposerTerminal = {
       getCursorCellOffset: () => ({ left: 10, top: 0 }),
       options: { fontFamily: 'Menlo', fontSize: 14 },
+      renderer: { getMetrics: () => ({ width: 9, height: 20 }), appColors: { current: {} } },
     };
     const composer = new Composer(term, container, () => ({}), {
       document: dom.document,
@@ -139,7 +132,7 @@ describe('Composer', () => {
     });
     composer.update();
     const overlay = container.querySelector('[data-compose]') as HTMLElement;
-    expect([overlay.style.height, overlay.style.maxWidth]).toEqual(['0px', '0px']);
+    expect([overlay.style.height, overlay.style.maxWidth]).toEqual(['20px', '9px']);
   });
 
   test('dispose removes the overlay and its listeners and cancels the frame; twice is a no-op', () => {

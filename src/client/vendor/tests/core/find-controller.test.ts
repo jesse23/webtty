@@ -98,16 +98,10 @@ describe('FindController', () => {
     engine.free();
   });
 
-  test('with no search open, or no engine, next and previous are not performed', async () => {
-    const { engine, find, host } = await finder();
+  test('with no search open, next and previous are not performed', async () => {
+    const { engine, find } = await finder();
     expect(find.select('next')).toBe(false);
     expect(find.select('previous')).toBe(false);
-    find.find('x');
-    const lost = new FindController({ ...host, engine: () => undefined });
-    lost.find('x');
-    expect(lost.select('next')).toBe(false);
-    // A step without an engine does nothing
-    lost.step(1000);
     engine.free();
   });
 

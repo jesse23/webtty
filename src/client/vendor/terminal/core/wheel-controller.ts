@@ -14,9 +14,6 @@ import { TickPacer, type WheelAccumulator, wheelArrowKey, wheelArrows, wheelTick
 import type { WheelHost } from './host-types';
 import { APP_CURSOR_KEYS_MODE } from './terminal-constants';
 
-/** The cell height the arrow keys count by before the renderer exists. */
-const FALLBACK_CELL_HEIGHT = 20;
-
 /**
  * The container's capture wheel listener and where each event goes. The normal screen's
  * scrollback is scrolled by the custom handler (webtty's SmoothScroll, ADR 040, ADR 045);
@@ -83,13 +80,13 @@ export class WheelController implements Disposable {
     const engine = this.host.engine();
     // App tracks the mouse (e.g. vim `set mouse=a`): report scroll ticks as mouse
     // buttons 4/5 (SGR 64/65) at the cell under the pointer, on either screen.
-    if (engine?.hasMouseTracking()) {
+    if (engine.hasMouseTracking()) {
       this.sendTicks(e);
       return;
     }
     // Alternate screen (vim, less, htop): arrow keys to the application, one per line of
     // travel, paced like the ticks (webtty, ADR 045)
-    if (engine?.isAlternateScreen() ?? false) this.sendArrows(e);
+    if (engine.isAlternateScreen()) this.sendArrows(e);
   };
 
   /**
@@ -99,7 +96,6 @@ export class WheelController implements Disposable {
   private sendTicks(e: WheelEvent): void {
     const host = this.host;
     const cellHeight = host.cellHeight();
-    if (cellHeight === undefined || !host.hasCanvas()) return;
     const pace = this.pace?.(e) ?? AT_ONCE;
     const ticks = wheelTicks(this.tickTravel, e, cellHeight, host.mouseScrollSpeed());
     if (ticks === 0) return;
@@ -118,11 +114,11 @@ export class WheelController implements Disposable {
   private sendArrows(e: WheelEvent): void {
     const host = this.host;
     const pace = this.pace?.(e) ?? AT_ONCE;
-    const cellHeight = host.cellHeight() ?? FALLBACK_CELL_HEIGHT;
+    const cellHeight = host.cellHeight();
     const lines = wheelArrows(this.arrowTravel, e, cellHeight, host.rows());
     if (lines === 0) return;
     const dir = Math.sign(lines);
-    const key = wheelArrowKey(dir, host.engine()?.getMode(APP_CURSOR_KEYS_MODE, false) ?? false);
+    const key = wheelArrowKey(dir, host.engine().getMode(APP_CURSOR_KEYS_MODE, false));
     this.pacer.push(key, dir, Math.abs(lines), pace);
   }
 }

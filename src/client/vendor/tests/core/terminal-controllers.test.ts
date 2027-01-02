@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { type ListenerRecord, RecordingTarget } from '../../../test-support/recording-target';
-import type { OpenedParts } from '../../terminal/core/opened-parts';
+import type { LinksPart, SelectionPart } from '../../terminal/core/host-types';
 import {
   type ControllersHost,
   type ControllersInternalsHost,
@@ -24,7 +24,7 @@ import { TerminalEmitters } from '../../terminal/core/terminal-emitters';
 function controllers() {
   const log: string[] = [];
   const clock = new ManualClock();
-  const term: ControllersHost = {
+  const term = {
     options: {
       rightClickBehavior: 'contextMenu',
       mouseScrollSpeed: 1,
@@ -33,27 +33,25 @@ function controllers() {
     rows: 5,
     viewportY: 3,
     getScrollbackLength: () => 10,
-    scrollToLine: (line) => void log.push(`scroll to ${line}`),
+    scrollToLine: (line: number) => void log.push(`scroll to ${line}`),
     scrollToBottom: () => void log.push('scroll to bottom'),
-  };
+    // The render loop reaches the engine's replies and modes
+    wasmTerm: { hasResponse: () => false, getMode: () => false },
+  } as unknown as ControllersHost;
   const emit = new TerminalEmitters();
   emit.data.event((data) => void log.push(`data ${JSON.stringify(data)}`));
-  // The input route reaches the selection, the render loop the engine's replies and modes
-  const parts = {
-    selection: { clearSelection: () => void log.push('clear selection') },
-    engine: { hasResponse: () => false, getMode: () => false },
-  };
+  const selection = { clearSelection: () => void log.push('clear selection') };
   const core = new TerminalControllers(
     term,
     {
       emit,
-      parts: () => parts as unknown as OpenedParts,
-      live: () => true,
+      selection: () => selection as SelectionPart,
+      links: () => ({}) as LinksPart,
       beforeRender: () => {},
       setTitle: (title) => void log.push(`title ${title}`),
       render: (force, opacity) => void log.push(`render ${force} ${opacity}`),
       anchorTextarea: () => {},
-      cellPixelSize: () => null,
+      cellPixelSize: () => ({ width: 8, height: 16 }),
     },
     clock,
   );
@@ -152,7 +150,7 @@ function world() {
     element: { id: 'element' },
     textarea: { id: 'textarea' },
     canvas: { id: 'canvas' },
-    engine: {
+    wasmTerm: {
       hasResponse: () => true,
       getMode: (mode: number) => mode === 2026 && sync.on,
       setMode: (mode: number, on: boolean) => void log.push(`mode ${mode} ${on}`),
@@ -162,18 +160,19 @@ function world() {
       setSearchHighlights: () => void log.push('highlight'),
       getMetrics: () => ({ width: 8, height: 16 }),
     },
-    links: { invalidateCache: () => void log.push('links stale') },
-    selection: { id: 'selection' },
   };
-  const term: ControllersHost = {
+  const links = { invalidateCache: () => void log.push('links stale') } as LinksPart;
+  const selection = {} as SelectionPart;
+  const term = {
     options: { rightClickBehavior: 'paste', mouseScrollSpeed: 3 },
     cols: 20,
     rows: 5,
     viewportY: 2,
     getScrollbackLength: () => 10,
-    scrollToLine: (line) => void log.push(`scroll to ${line}`),
+    scrollToLine: (line: number) => void log.push(`scroll to ${line}`),
     scrollToBottom: () => void log.push('scroll to bottom'),
-  };
+    ...parts,
+  } as unknown as ControllersHost;
   const emit = new TerminalEmitters();
   emit.data.event((data) => void log.push(`data ${data}`));
   emit.bell.event(() => void log.push('bell'));
@@ -184,8 +183,8 @@ function world() {
   emit.updatePainted.event(() => void log.push('update painted'));
   const inner: ControllersInternalsHost = {
     emit,
-    parts: () => parts as unknown as OpenedParts,
-    live: () => true,
+    selection: () => selection,
+    links: () => links,
     beforeRender: (now) => void log.push(`before render ${now}`),
     setTitle: (title) => void log.push(`title ${title}`),
     render: (force, opacity) => void log.push(`render ${force} ${opacity}`),
@@ -197,29 +196,29 @@ function world() {
   spyOn(core.finder, 'step').mockImplementation((now) => void log.push(`find step ${now}`));
   spyOn(core.writes, 'drainReplies').mockImplementation(() => void log.push('drain'));
   spyOn(core.viewport, 'pin').mockImplementation((e) => {
-    log.push(`pin ${(e as unknown) === parts.engine}`);
+    log.push(`pin ${(e as unknown) === parts.wasmTerm}`);
     return true;
   });
   spyOn(core.viewport, 'unpin').mockImplementation(
-    (e) => void log.push(`unpin ${(e as unknown) === parts.engine}`),
+    (e) => void log.push(`unpin ${(e as unknown) === parts.wasmTerm}`),
   );
   spyOn(core.sync, 'wrote').mockImplementation((data) => void log.push(`wrote ${data}`));
   spyOn(core.wheel, 'answered').mockImplementation(() => void log.push('answered'));
   spyOn(core.scrollbar, 'drag').mockImplementation(() => true);
   spyOn(core.mouse, 'encode').mockImplementation(() => 'report');
-  return { log, parts, term, inner, core, sync };
+  return { log, parts, links, selection, term, inner, core, sync };
 }
 
 // Each host member is one forwarding call to the terminal, its parts, its emitters or
 // another controller; these pin where each one goes.
 describe('TerminalControllers hosts', () => {
   test('focus: the parts and onData', () => {
-    const { log, parts, inner } = world();
-    const host = focusHost(inner);
+    const { log, parts, term, inner } = world();
+    const host = focusHost(term, inner);
     expect<unknown[]>([host.element(), host.textarea(), host.engine()]).toEqual([
       parts.element,
       parts.textarea,
-      parts.engine,
+      parts.wasmTerm,
     ]);
     host.send('x');
     expect(log).toEqual(['data x']);
@@ -233,7 +232,7 @@ describe('TerminalControllers hosts', () => {
       host.getScrollbackLength(),
       host.viewportY(),
       host.rows(),
-    ]).toEqual([parts.engine, 10, 2, 5]);
+    ]).toEqual([parts.wasmTerm, 10, 2, 5]);
     host.highlight({ matches: new Int32Array(0), selected: null });
     host.scrollToLine(4);
     host.changed({ total: 3, selected: 1 });
@@ -244,7 +243,7 @@ describe('TerminalControllers hosts', () => {
     const { log, parts, term, inner, core, sync } = world();
     const host = writeHost(term, inner, core);
     expect<unknown[]>([host.engine(), host.findAnchored()]).toEqual([
-      parts.engine,
+      parts.wasmTerm,
       core.finder.anchored,
     ]);
     host.send('r');
@@ -300,8 +299,8 @@ describe('TerminalControllers hosts', () => {
   });
 
   test("sync hold: the engine's mode 2026, read and turned off", () => {
-    const { log, inner, sync } = world();
-    const host = syncHoldHost(inner);
+    const { log, term, sync } = world();
+    const host = syncHoldHost(term);
     expect(host.active()).toBe(false);
     sync.on = true;
     expect(host.active()).toBe(true);
@@ -310,13 +309,9 @@ describe('TerminalControllers hosts', () => {
   });
 
   test("render loop: each of a frame's steps", () => {
-    const { log, inner, core, sync } = world();
-    const host = renderLoopHost(inner, core);
-    expect<unknown[]>([host.live(), host.hasReplies(), host.renderHeld(0)]).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    const { log, term, inner, core, sync } = world();
+    const host = renderLoopHost(term, inner, core);
+    expect([host.hasReplies(), host.renderHeld(0)]).toEqual([true, false]);
     sync.on = true;
     expect(host.renderHeld(1)).toBe(true);
     // A held frame makes the next update's end paint (ADR 067)
@@ -352,7 +347,7 @@ describe('TerminalControllers hosts', () => {
   });
 
   test('mouse: the parts, the grid, the cell, the option, the drag and onPasteRequest', () => {
-    const { log, parts, term, inner, core } = world();
+    const { log, parts, links, selection, term, inner, core } = world();
     const host = mouseHost(term, inner, core);
     expect<unknown[]>([
       host.element(),
@@ -370,10 +365,10 @@ describe('TerminalControllers hosts', () => {
     ]).toEqual([
       parts.element,
       parts.canvas,
-      parts.engine,
+      parts.wasmTerm,
       parts.renderer,
-      parts.links,
-      parts.selection,
+      links,
+      selection,
       5,
       20,
       2,
@@ -391,7 +386,6 @@ describe('TerminalControllers hosts', () => {
     expect<unknown[]>([
       host.engine(),
       host.cellHeight(),
-      host.hasCanvas(),
       host.rows(),
       host.mouseScrollSpeed(),
       host.encodeMouse({
@@ -402,7 +396,7 @@ describe('TerminalControllers hosts', () => {
         mods: 0,
         anyButtonPressed: false,
       }),
-    ]).toEqual([parts.engine, 16, true, 5, 3, 'report']);
+    ]).toEqual([parts.wasmTerm, 16, 5, 3, 'report']);
     host.send('w');
     expect(log).toEqual(['data w']);
   });

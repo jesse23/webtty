@@ -21,12 +21,12 @@ const BOX_PROPS = ['left', 'top', 'height', 'lineHeight', 'maxWidth'] as const;
 
 /** The part of the terminal the overlay reads: the cursor cell, the font and the cell size. */
 export interface ComposerTerminal {
-  getCursorCellOffset(): { left: number; top: number } | undefined;
+  getCursorCellOffset(): { left: number; top: number };
   readonly options: { fontFamily: string; fontSize: number };
-  readonly renderer?: {
-    getMetrics(): { width: number; height: number } | undefined;
+  readonly renderer: {
+    getMetrics(): { width: number; height: number };
     /** The default colours the app changed (OSC 10/11, reverse screen; ADR 073). */
-    readonly appColors?: { readonly current: { foreground?: string; background?: string } };
+    readonly appColors: { readonly current: { foreground?: string; background?: string } };
   };
 }
 
@@ -80,8 +80,7 @@ export class Composer {
 
   /** Re-place the overlay over the cursor cell. */
   update(): void {
-    const spot = this.term.getCursorCellOffset();
-    if (spot) this.placeOverlay(spot);
+    this.placeOverlay(this.term.getCursorCellOffset());
   }
 
   /** Removes the overlay and its listeners and stops following the cursor. Idempotent. */
@@ -130,15 +129,14 @@ export class Composer {
     for (const prop of BOX_PROPS) setPx(o, prop, box[prop]);
     o.style.fontFamily = this.term.options.fontFamily;
     o.style.fontSize = `${this.term.options.fontSize}px`;
-    const app = this.term.renderer?.appColors?.current;
+    const app = this.term.renderer.appColors.current;
     const theme = this.theme();
-    o.style.color = app?.foreground ?? theme.foreground ?? DEFAULT_FOREGROUND;
-    o.style.background = app?.background ?? theme.background ?? DEFAULT_BACKGROUND;
+    o.style.color = app.foreground ?? theme.foreground ?? DEFAULT_FOREGROUND;
+    o.style.background = app.background ?? theme.background ?? DEFAULT_BACKGROUND;
   }
 
   private cell(): { width: number; height: number } {
-    const metrics = this.term.renderer?.getMetrics();
-    return { width: metrics?.width ?? 0, height: metrics?.height ?? 0 };
+    return this.term.renderer.getMetrics();
   }
 }
 

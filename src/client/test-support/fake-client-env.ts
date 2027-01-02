@@ -98,7 +98,8 @@ export function fakeClientEnv(options: FakeClientEnvOptions = {}): FakeClientEnv
       // The fake terminal never reaches the engine; the options only carry it.
       return {} as TerminalEngine;
     },
-    createTerminal: (terminal) => {
+    createTerminal: (parent, terminal) => {
+      term.calls.push(`open:#${parent.id}`);
       terminalOptions.push(terminal);
       return term.asTerminal();
     },

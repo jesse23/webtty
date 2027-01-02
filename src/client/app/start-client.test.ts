@@ -90,7 +90,6 @@ describe('startClient', () => {
       theme: { background: '#101010' },
       colorScheme: 'dark',
     });
-    fake.term.attachRenderer();
     const query = fake.win.queries.find((q) => q.media === DARK_QUERY);
     if (query) query.matches = false;
     query?.dispatch({ type: 'change' });
@@ -150,7 +149,7 @@ describe('startClient', () => {
       Object.defineProperty(fake.container, name, { value, configurable: true });
     }
     Object.assign(fake.term, { element: fake.container });
-    Object.assign(fake.term.attachRenderer(), {
+    Object.assign(fake.term.renderer, {
       getMetrics: () => ({ width: 10, height: 20, baseline: 15 }),
       setScrollOffset: () => {},
     });
@@ -343,7 +342,7 @@ describe('startClient', () => {
     const view = create('canvas');
     view.width = 800;
     view.height = 400;
-    const renderer = fake.term.attachRenderer();
+    const { renderer } = fake.term;
     // The fit sizes the grid from the container and the renderer's cell size.
     Object.assign(fake.term, { element: fake.container });
     Object.assign(renderer, {

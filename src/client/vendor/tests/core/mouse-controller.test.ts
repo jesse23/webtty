@@ -33,7 +33,6 @@ interface Options {
   selection?: MenuSelection;
   rightClickBehavior?: RightClickBehavior;
   dragging?: boolean;
-  opened?: boolean;
 }
 
 /**
@@ -59,18 +58,17 @@ function mouse(options: Options = {}) {
   const engine =
     options.engine ??
     ({ getScrollbackLength: () => 0, hasMouseTracking: () => false } as MouseEngine);
-  const opened = options.opened ?? true;
   const host: MouseHost = {
-    element: () => (opened ? (element as unknown as HTMLElement) : undefined),
-    canvas: () => (opened ? (canvas as unknown as HTMLCanvasElement) : undefined),
-    engine: () => (opened ? engine : undefined),
-    renderer: () => (opened ? renderer : undefined),
-    links: () => options.links,
-    selection: () => options.selection,
+    element: () => element as unknown as HTMLElement,
+    canvas: () => canvas as unknown as HTMLCanvasElement,
+    engine: () => engine,
+    renderer: () => renderer,
+    links: () => options.links ?? { getLinkAt: async () => undefined },
+    selection: () => options.selection ?? ({} as MenuSelection),
     rows: () => 4,
     cols: () => 30,
     viewportY: () => 0,
-    cellPixelSize: () => (opened ? { width: 8, height: 16 } : null),
+    cellPixelSize: () => ({ width: 8, height: 16 }),
     rightClickBehavior: () => options.rightClickBehavior ?? 'contextMenu',
     dragScrollbar: () => {
       if (!options.dragging) return false;
@@ -147,13 +145,11 @@ describe('MouseController link hover', () => {
     expect(log).toEqual(['lookup 0,0', 'lookup 2,0', 'lookup 3,1']);
   });
 
-  test('a scrollbar drag takes the move; nothing is looked up before open()', () => {
+  test('a scrollbar drag takes the move: no link is looked up', () => {
     const log: string[] = [];
     const dragging = mouse({ links: lookups(log), dragging: true });
     dragging.move(1, 1);
     expect(dragging.log).toEqual(['drag']);
-    const closed = mouse({ links: lookups(log), opened: false });
-    closed.move(1, 1);
     expect(log).toEqual([]);
   });
 
@@ -244,7 +240,7 @@ describe('MouseController link clicks', () => {
 });
 
 describe('MouseController encode', () => {
-  test('encodes at the pointer cell in the app mode, and is empty before open()', async () => {
+  test('encodes at the pointer cell in the app mode', async () => {
     const loaded = await loadEngine();
     const wasmTerm = loaded.createTerminal(30, 4);
     wasmTerm.write('\x1b[?1000h\x1b[?1006h');
@@ -257,7 +253,6 @@ describe('MouseController encode', () => {
       anyButtonPressed: false,
     } as const;
     expect(mouse({ engine: wasmTerm }).controller.encode(report)).toBe('\x1b[<0;7;3M');
-    expect(mouse({ engine: wasmTerm, opened: false }).controller.encode(report)).toBe('');
     wasmTerm.free();
   });
 });
@@ -355,20 +350,6 @@ describe('MouseController right-click', () => {
     expect(n.calls).toEqual([]);
     expect(n.pastes()).toBe(0);
     n.free();
-  });
-
-  test('with no selection manager the menu still routes', () => {
-    const t = mouse({ rightClickBehavior: 'copyPaste' });
-    let cancelled = false;
-    t.container.dispatch({
-      type: 'contextmenu',
-      button: 2,
-      shiftKey: false,
-      preventDefault: () => {
-        cancelled = true;
-      },
-    } as unknown as Event);
-    expect(cancelled).toBe(false);
   });
 });
 

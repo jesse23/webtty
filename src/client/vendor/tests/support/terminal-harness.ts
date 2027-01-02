@@ -86,15 +86,12 @@ export async function openTerminal(
   const loaded = await loadEngine();
   const globals = stubGlobals();
   const container = globals.element();
-  const term = new Terminal(terminalOptions({ engine: loaded, cols: 20, rows: 5, ...options }));
+  const term = new Terminal(
+    container as unknown as HTMLElement,
+    terminalOptions({ engine: loaded, cols: 20, rows: 5, ...options }),
+  );
   const sent: string[] = [];
   term.onData((data) => sent.push(data));
-  try {
-    term.open(container as unknown as HTMLElement);
-  } catch (error) {
-    globals.restore();
-    throw error;
-  }
   return {
     term,
     container,
@@ -102,7 +99,7 @@ export async function openTerminal(
     win: globals.win,
     clock: globals.clock,
     sent,
-    canvas: rendererOf(term).getCanvas() as unknown as FakeElement,
+    canvas: term.canvas as unknown as FakeElement,
     close() {
       term.dispose();
       globals.restore();

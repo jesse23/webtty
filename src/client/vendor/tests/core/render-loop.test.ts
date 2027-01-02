@@ -10,9 +10,8 @@ import { RenderLoop } from '../../terminal/core/render-loop';
 function loop(start = 100) {
   const clock = new ManualClock(start);
   const calls: string[] = [];
-  const state = { live: true, replies: false, held: false };
+  const state = { replies: false, held: false };
   const host: RenderLoopHost = {
-    live: () => state.live,
     beforeRender: (now) => calls.push(`beforeRender ${now}`),
     stepFind: (now) => calls.push(`stepFind ${now}`),
     renderHeld: () => state.held,
@@ -85,16 +84,6 @@ describe('RenderLoop', () => {
     expect(calls).toEqual([]);
     renderLoop.start();
     expect(calls).toContain('render');
-  });
-
-  test('stops at the first frame where the host is not live', () => {
-    const { calls, clock, state, renderLoop } = loop();
-    renderLoop.start();
-    state.live = false;
-    calls.length = 0;
-    clock.frame();
-    expect(calls).toEqual([]);
-    expect(clock.pending.frames).toBe(0);
   });
 
   test('every frame requests the same callback: a frame allocates no closure', () => {

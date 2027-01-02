@@ -1,20 +1,18 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // Terminal (facade): the xterm.js-compatible terminal over an engine (`TerminalEngine`).
-// It holds the options and the emitters, composes the parts open() makes and the controllers
-// in core/, and dispose() releases all of it (ADR 061, ADR 065). webtty creates it with
-// `new Terminal({ engine: await Blood.load(url), ... })` and `open(container)`.
+// It holds the options and the emitters, builds the DOM, the engine, the renderer, input,
+// selection and links on its container, composes them with the controllers in core/, and
+// dispose() releases all of it (ADR 061, ADR 065). webtty creates it with
+// `new Terminal(container, { engine: await Blood.load(url), ... })`.
 
 import {
   anchorTextarea,
   createInputTextarea,
   createTerminalCanvas,
   focusTextareaOnPress,
-  labelContainer,
-  makeContainerEditable,
+  prepareContainer,
   sizeCanvasElement,
-  unlabelContainer,
 } from './core/dom-setup';
-import { disposeParts, type OpenedParts, type PartsMade } from './core/opened-parts';
 import { rendererOptions, toEngineConfig, unfilledBackground } from './core/option-mapping';
 import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
@@ -29,7 +27,7 @@ import type {
   ITerminalOptions,
   ITheme,
 } from './interfaces';
-import { DisposableStore } from './lifecycle/disposable-store';
+import { DisposableStore, toDisposable } from './lifecycle/disposable-store';
 import { LinkDetector } from './link-detector';
 import { CanvasRenderer } from './renderer';
 import { SelectionManager } from './selection-manager';
@@ -43,9 +41,6 @@ export {
 } from './core/terminal-geometry';
 export { mouseReportText } from './input/mouse-report';
 
-/** The parts with their classes, for the facade's own calls and its public getters. */
-type TerminalParts = OpenedParts<CanvasRenderer, InputHandler, SelectionManager, LinkDetector>;
-
 /** The xterm.js-compatible terminal: webtty's one terminal per page. */
 export class Terminal implements ITerminalCore {
   public cols: number;
@@ -53,15 +48,26 @@ export class Terminal implements ITerminalCore {
   /** The options as they are now: `setTheme` and `setFontSize` replace them. */
   public options: Readonly<ITerminalOptions>;
 
-  private parts?: TerminalParts;
-  private isOpen = false;
-  private isDisposed = false;
-  private addons: ITerminalAddon[] = [];
+  /** The container the terminal is in. */
+  public readonly element: HTMLElement;
+  /** It takes the mouse and its place in the layout; the renderer draws on one of its own. */
+  public readonly canvas: HTMLCanvasElement;
+  /** The hidden textarea keyboard input goes to. */
+  public readonly textarea: HTMLTextAreaElement;
+  /** The engine, public for webtty's features. `reset()` replaces it: read it each time. */
+  public wasmTerm: EngineTerminal;
+  /** The renderer, public for FitAddon and webtty's features. */
+  public readonly renderer: CanvasRenderer;
+
+  private readonly selection: SelectionManager;
+  private readonly links: LinkDetector;
+  /** All there is to release, newest first: the listeners before the DOM, the engine after it. */
+  private readonly disposables = new DisposableStore();
   // The title last reported through onTitleChange
   private currentTitle = '';
   private beforeRender?: (now: number) => void;
 
-  private readonly emit = new TerminalEmitters();
+  private readonly emit = this.disposables.add(new TerminalEmitters());
   // Public event accessors (xterm.js compatibility)
   public readonly onData: IEvent<string> = this.emit.data.event;
   public readonly onResize: IEvent<{ cols: number; rows: number }> = this.emit.resize.event;
@@ -94,8 +100,8 @@ export class Terminal implements ITerminalCore {
   // Focus, find, writes, the render loop, the view, the scrollbar, the mouse and the wheel
   private readonly core = new TerminalControllers(this, {
     emit: this.emit,
-    parts: () => this.parts,
-    live: () => !this.isDisposed && this.isOpen,
+    selection: () => this.selection,
+    links: () => this.links,
     beforeRender: (now) => this.beforeRender?.(now),
     setTitle: (title) => this.setTitle(title),
     render: (force, opacity) => this.renderFrame(force, opacity),
@@ -103,30 +109,74 @@ export class Terminal implements ITerminalCore {
     cellPixelSize: () => this.cellPixelSize(),
   });
 
-  constructor(options: ITerminalOptions) {
+  /**
+   * Opens the terminal in `container`: builds its parts, adds the listeners in their fixed
+   * order, renders the first frame and starts the render loop. One that fails half way
+   * releases what it made.
+   */
+  constructor(container: HTMLElement, options: ITerminalOptions) {
+    this.element = container;
     this.options = options;
     this.cols = options.cols;
     this.rows = options.rows;
+    const { disposables } = this;
+    try {
+      this.wasmTerm = this.createEngine();
+      disposables.add(toDisposable(() => this.wasmTerm.free()));
+      disposables.add(prepareContainer(container));
+      this.canvas = createTerminalCanvas(document);
+      this.textarea = createInputTextarea(document);
+      for (const node of [this.canvas, this.textarea]) {
+        container.appendChild(node);
+        disposables.add(toDisposable(() => node.remove()));
+      }
+      disposables.add(toDisposable(() => this.core.detach()));
+      // Focus is followed, and kept on the textarea, by the focus tracker (webtty, ADR 053)
+      this.core.focus.attach(container);
+      disposables.add(focusTextareaOnPress(this.canvas, this.textarea));
+      this.renderer = disposables.add(new CanvasRenderer(this.canvas, rendererOptions(options)));
+      // Sized with the renderer's resize, for its device-pixel scaling
+      this.renderer.resize(this.cols, this.rows);
+      // Cell pixels for Ghostty's size reports, before the first write, so a reply never
+      // says 0 px. Mode 2048 cannot be on yet, so there is no reply to drain. (webtty, ADR 042)
+      const px = this.cellPixelSize();
+      this.wasmTerm.setCellPixelSize(px.width, px.height);
+      disposables.add(this.createInput());
+      this.selection = disposables.add(
+        new SelectionManager(this, this.renderer, this.wasmTerm, this.textarea),
+      );
+      this.renderer.setSelectionManager(this.selection);
+      this.links = new LinkDetector(() => this.wasmTerm);
+      this.core.attach(container, document);
+      this.renderFrame(true);
+      this.core.renderLoop.start();
+      this.focus();
+    } catch (error) {
+      disposables.dispose();
+      throw error;
+    }
   }
 
-  /** The container open() was given; undefined before it and after dispose(). */
-  get element(): HTMLElement | undefined {
-    return this.parts?.element;
+  private createEngine(): EngineTerminal {
+    return this.options.engine.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
   }
 
-  /** The hidden textarea keyboard input goes to; undefined before open(). */
-  get textarea(): HTMLTextAreaElement | undefined {
-    return this.parts?.textarea;
-  }
-
-  /** The engine, public for webtty's features. */
-  get wasmTerm(): EngineTerminal | undefined {
-    return this.parts?.engine;
-  }
-
-  /** The renderer, public for FitAddon and webtty's features. */
-  get renderer(): CanvasRenderer | undefined {
-    return this.parts?.renderer;
+  private createInput(): InputHandler {
+    return new InputHandler({
+      engine: this.options.engine,
+      container: this.element,
+      onData: (data, mouseReport) => this.core.input(data, mouseReport),
+      // Application cursor mode and the like, read from the engine as each key arrives
+      getMode: (mode) => this.wasmTerm.getMode(mode, false),
+      // Cmd+C copies the selection; true when there was one
+      onCopy: () => this.copySelection(),
+      inputElement: this.textarea,
+      // Reports are encoded by the engine (webtty, ADR 049)
+      mouseConfig: {
+        hasMouseTracking: () => this.wasmTerm.hasMouseTracking(),
+        encode: (event) => this.core.mouse.encode(event),
+      },
+    });
   }
 
   /** Whether painting at `now` waits for the app's synchronized update (mode 2026, ADR 067). */
@@ -153,11 +203,9 @@ export class Terminal implements ITerminalCore {
    */
   setTheme(theme: ITheme, colorScheme: ITerminalOptions['colorScheme']): void {
     this.options = { ...this.options, theme, colorScheme };
-    const parts = this.parts;
-    if (!parts) return;
-    parts.renderer.appColors.setTheme(theme, unfilledBackground(this.options));
-    parts.engine.setColors(toEngineConfig(this.options));
-    parts.engine.setColorScheme(colorScheme);
+    this.renderer.appColors.setTheme(theme, unfilledBackground(this.options));
+    this.wasmTerm.setColors(toEngineConfig(this.options));
+    this.wasmTerm.setColorScheme(colorScheme);
     this.core.writes.drainReplies();
   }
 
@@ -168,92 +216,13 @@ export class Terminal implements ITerminalCore {
   setFontSize(fontSize: number): void {
     if (fontSize === this.options.fontSize) return;
     this.options = { ...this.options, fontSize };
-    const parts = this.parts;
-    if (!parts) return;
-    parts.renderer.setFontSize(fontSize);
-    parts.selection.clearSelection();
-    parts.renderer.resize(this.cols, this.rows);
-    sizeCanvasElement(parts.canvas, parts.renderer.getMetrics(), this.cols, this.rows);
+    this.renderer.setFontSize(fontSize);
+    this.clearSelection();
+    this.renderer.resize(this.cols, this.rows);
+    sizeCanvasElement(this.canvas, this.renderer.getMetrics(), this.cols, this.rows);
     // The scrollbar at its current opacity: a frame that drops it repaints every row
     // (webtty, ADR 043)
     this.renderFrame(true);
-  }
-
-  /**
-   * Opens the terminal in `parent`: builds its parts, adds the listeners in their fixed
-   * order, renders the first frame and starts the render loop. The engine comes from the
-   * Ghostty instance given to the constructor.
-   */
-  open(parent: HTMLElement): void {
-    if (this.isOpen) throw new Error('Terminal is already open');
-    if (this.isDisposed) throw new Error('Terminal has been disposed');
-    this.isOpen = true;
-    const made: PartsMade<TerminalParts> = { element: parent };
-    try {
-      const parts = this.createParts(parent, made);
-      this.parts = parts;
-      this.core.attach(parent, document);
-      this.renderFrame(true);
-      this.core.renderLoop.start();
-      this.focus();
-    } catch (error) {
-      this.isOpen = false;
-      this.cleanupComponents(this.parts ?? made);
-      throw new Error(`Failed to open terminal: ${error}`);
-    }
-  }
-
-  /**
-   * Builds the DOM, the engine, the renderer, input, selection and links, in the order
-   * open() has always made them (their listeners' order depends on it). Each part is noted
-   * in `made` as it exists, so a failure part way cleans up what was made.
-   */
-  private createParts(parent: HTMLElement, made: PartsMade<TerminalParts>): TerminalParts {
-    const domListeners = new DisposableStore();
-    made.domListeners = domListeners;
-    domListeners.add(makeContainerEditable(parent));
-    // Focus is followed, and kept on the textarea, by the focus tracker (webtty, ADR 053)
-    this.core.focus.attach(parent);
-    labelContainer(parent);
-    const engine = this.options.engine.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
-    made.engine = engine;
-    const canvas = createTerminalCanvas(document);
-    made.canvas = canvas;
-    parent.appendChild(canvas);
-    const textarea = createInputTextarea(document);
-    made.textarea = textarea;
-    parent.appendChild(textarea);
-    domListeners.add(focusTextareaOnPress(canvas, textarea));
-    const renderer = new CanvasRenderer(canvas, rendererOptions(this.options));
-    made.renderer = renderer;
-    // Sized with the renderer's resize, for its device-pixel scaling
-    renderer.resize(this.cols, this.rows);
-    // Cell pixels for Ghostty's size reports, before the first write, so a reply never
-    // says 0 px. Mode 2048 cannot be on yet, so there is no reply to drain. (webtty, ADR 042)
-    const px = cellDevicePixels(renderer.getMetrics());
-    engine.setCellPixelSize(px.width, px.height);
-    const input = new InputHandler({
-      engine: this.options.engine,
-      container: parent,
-      onData: (data, mouseReport) => this.core.input(data, mouseReport),
-      // Application cursor mode and the like, read from the engine as each key arrives
-      getMode: (mode: number) => this.wasmTerm?.getMode(mode, false) ?? false,
-      // Cmd+C copies the selection; true when there was one
-      onCopy: () => this.copySelection(),
-      inputElement: textarea,
-      // Reports are encoded by the engine (webtty, ADR 049)
-      mouseConfig: {
-        hasMouseTracking: () => this.wasmTerm?.hasMouseTracking() ?? false,
-        encode: (event) => this.core.mouse.encode(event),
-      },
-    });
-    made.input = input;
-    const selection = new SelectionManager(this, renderer, engine, textarea);
-    made.selection = selection;
-    renderer.setSelectionManager(selection);
-    const links = new LinkDetector(() => this.wasmTerm);
-    made.links = links;
-    return { element: parent, domListeners, engine, canvas, textarea, renderer, input, selection, links };
   }
 
   /**
@@ -263,10 +232,9 @@ export class Terminal implements ITerminalCore {
    * as it was, and only with 2004 on; ADR 049)
    */
   paste(text: string): void {
-    const parts = this.openParts();
     // Ghostty always scrolls to the bottom on a paste (webtty, ADR 055)
     this.scrollToBottom();
-    parts.engine.paste(text);
+    this.wasmTerm.paste(text);
     this.core.writes.drainReplies();
   }
 
@@ -309,8 +277,7 @@ export class Terminal implements ITerminalCore {
    * (webtty, ADR 057)
    */
   jumpToPrompt(delta: number): void {
-    const engine = this.wasmTerm;
-    if (engine) this.core.viewport.jumpToPrompt(delta, engine);
+    this.core.viewport.jumpToPrompt(delta, this.wasmTerm);
   }
 
   /**
@@ -322,7 +289,7 @@ export class Terminal implements ITerminalCore {
    * it. (webtty, ADR 054)
    */
   clearScreen(): boolean {
-    if (this.openParts().engine.isAlternateScreen()) return false;
+    if (this.wasmTerm.isAlternateScreen()) return false;
     this.clearSelection();
     this.core.writes.clearAtGround();
     return true;
@@ -330,7 +297,6 @@ export class Terminal implements ITerminalCore {
 
   /** Writes output to the terminal; `callback` runs on the next frame, after its render. */
   write(data: string | Uint8Array, callback?: () => void): void {
-    this.openParts();
     this.core.writes.write(data, callback);
   }
 
@@ -341,7 +307,6 @@ export class Terminal implements ITerminalCore {
 
   /** Resizes the grid, the engine and the canvas, fires onResize and renders every row. */
   resize(cols: number, rows: number): void {
-    const parts = this.openParts();
     if (cols === this.cols && rows === this.rows) return;
     // The loop stops while the engine reallocates its buffers, which detaches the typed
     // array views a frame reads, and starts again after. A flag cleared by an animation
@@ -353,9 +318,9 @@ export class Terminal implements ITerminalCore {
       // The device-pixel cell size goes in the same call, so a change of grid and pixels
       // is one size report. (webtty, ADR 042)
       const px = this.cellPixelSize();
-      parts.engine.resize(cols, rows, px?.width, px?.height);
-      parts.renderer.resize(cols, rows);
-      sizeCanvasElement(parts.canvas, parts.renderer.getMetrics(), cols, rows);
+      this.wasmTerm.resize(cols, rows, px.width, px.height);
+      this.renderer.resize(cols, rows);
+      sizeCanvasElement(this.canvas, this.renderer.getMetrics(), cols, rows);
       this.emit.resize.fire({ cols, rows });
       // A mode 2048 size report from the resize, sent after the PTY resize message
       // (webtty, ADR 042)
@@ -376,24 +341,22 @@ export class Terminal implements ITerminalCore {
    */
   syncCellPixelSize(): void {
     const px = this.cellPixelSize();
-    if (!this.wasmTerm || !px) return;
     this.wasmTerm.setCellPixelSize(px.width, px.height);
     this.core.writes.drainReplies();
   }
 
-  /** The renderer's cell in whole device pixels, or null before open(). (webtty) */
-  private cellPixelSize(): { width: number; height: number } | null {
-    return this.renderer ? cellDevicePixels(this.renderer.getMetrics()) : null;
+  /** The renderer's cell in whole device pixels. (webtty) */
+  private cellPixelSize(): { width: number; height: number } {
+    return cellDevicePixels(this.renderer.getMetrics());
   }
 
   /** Starts over on a new engine: the title, the selection and the controllers' engine state reset. */
   reset(): void {
-    const parts = this.openParts();
-    parts.engine.free();
-    parts.engine = this.options.engine.createTerminal(this.cols, this.rows, toEngineConfig(this.options));
-    parts.selection.engineReplaced(parts.engine);
+    this.wasmTerm.free();
+    this.wasmTerm = this.createEngine();
+    this.selection.engineReplaced(this.wasmTerm);
     this.syncCellPixelSize();
-    parts.renderer.clear();
+    this.renderer.clear();
     this.currentTitle = '';
     this.core.engineReplaced();
   }
@@ -403,28 +366,28 @@ export class Terminal implements ITerminalCore {
    * settles, which some browsers need for the focus to stick.
    */
   focus(): void {
-    if (this.isOpen) this.core.focus.focusContainer();
+    this.core.focus.focusContainer();
   }
 
   /** Activates an addon; dispose() disposes it. */
   loadAddon(addon: ITerminalAddon): void {
     addon.activate(this);
-    this.addons.push(addon);
+    this.disposables.add(addon);
   }
 
   /** The selected text, or '' with none. */
   public getSelection(): string {
-    return this.parts?.selection.getSelection() || '';
+    return this.selection.getSelection();
   }
 
   /** Clears the selection. */
   public clearSelection(): void {
-    this.parts?.selection.clearSelection();
+    this.selection.clearSelection();
   }
 
   /** Copies the selection to the clipboard; true when there was text to copy. */
   public copySelection(): boolean {
-    return this.parts?.selection.copySelection() || false;
+    return this.selection.copySelection();
   }
 
   /** viewportY, as a method (xterm.js compatibility). */
@@ -458,7 +421,6 @@ export class Terminal implements ITerminalCore {
 
   /** Scrolls the view by `amount` lines: positive is down, negative up into history. */
   public scrollLines(amount: number): void {
-    if (!this.wasmTerm) throw new Error('Terminal not open');
     this.core.viewport.scrollLines(amount);
   }
 
@@ -472,16 +434,9 @@ export class Terminal implements ITerminalCore {
     this.core.viewport.scrollToLine(line);
   }
 
-  /** Disposes the addons, the parts and the emitters. Calling it again does nothing. */
+  /** Releases everything the terminal made and added. Calling it again does nothing. */
   dispose(): void {
-    if (this.isDisposed) return;
-    this.isDisposed = true;
-    this.isOpen = false;
-    this.core.renderLoop.cancel();
-    for (const addon of this.addons) addon.dispose();
-    this.addons = [];
-    this.cleanupComponents(this.parts);
-    this.emit.dispose();
+    this.disposables.dispose();
   }
 
   /**
@@ -494,60 +449,34 @@ export class Terminal implements ITerminalCore {
 
   /**
    * The cursor cell's top-left corner in CSS pixels relative to the container's
-   * padding box, or undefined before open(). (webtty)
+   * padding box. (webtty)
    */
-  getCursorCellOffset(): { left: number; top: number } | undefined {
-    const parts = this.parts;
-    if (!parts) return undefined;
+  getCursorCellOffset(): { left: number; top: number } {
     return cursorCellOffset(
-      parts.engine.getCursor(),
+      this.wasmTerm.getCursor(),
       this.viewportY,
       { cols: this.cols, rows: this.rows },
-      parts.renderer.getMetrics(),
-      { left: parts.canvas.offsetLeft, top: parts.canvas.offsetTop },
+      this.renderer.getMetrics(),
+      { left: this.canvas.offsetLeft, top: this.canvas.offsetTop },
     );
   }
 
   /** Keeps the input textarea on the cursor cell, for the IME and dictation (webtty). */
   private anchorTextarea(): void {
-    const parts = this.parts;
-    const spot = this.getCursorCellOffset();
-    if (!parts || !spot) return;
-    anchorTextarea(parts.textarea, spot, parts.renderer.getMetrics().height);
+    anchorTextarea(this.textarea, this.getCursorCellOffset(), this.renderer.getMetrics().height);
   }
 
-  /** The number of scrollback lines, 0 before open(). */
+  /** The number of scrollback lines. */
   public getScrollbackLength(): number {
-    return this.wasmTerm?.getScrollbackLength() ?? 0;
+    return this.wasmTerm.getScrollbackLength();
   }
 
   /**
-   * Takes down what open() made, on dispose or after a failed open(): `parts` may be
-   * partial. Every listener, timer and frame open() and the controllers added goes (ADR 065).
-   */
-  private cleanupComponents(parts: Partial<OpenedParts> | undefined): void {
-    this.core.detach();
-    if (parts?.element) unlabelContainer(parts.element);
-    if (parts) disposeParts(parts);
-    this.parts = undefined;
-  }
-
-  /** The parts of an open terminal; throws before open() and after dispose(). */
-  private openParts(): TerminalParts {
-    if (this.isDisposed) throw new Error('Terminal has been disposed');
-    if (!this.isOpen || !this.parts) {
-      throw new Error('Terminal must be opened before use. Call terminal.open(parent) first.');
-    }
-    return this.parts;
-  }
-
-  /**
-   * Renders the current view now, if open, with the scrollbar at `opacity` (its current
+   * Renders the current view now, with the scrollbar at `opacity` (its current
    * one by default); `force` repaints every row.
    */
   private renderFrame(force: boolean, opacity = this.core.scrollbar.opacity): void {
-    const parts = this.parts;
-    if (parts) parts.renderer.render(parts.engine, force, this.viewportY, opacity);
+    this.renderer.render(this.wasmTerm, force, this.viewportY, opacity);
   }
 
   /** Fires onTitleChange when the title differs from the current one. */
@@ -559,11 +488,11 @@ export class Terminal implements ITerminalCore {
 
   /** Whether a mode is on: `isAnsi` for an ANSI mode, else DEC private (2004: bracketed paste). */
   public getMode(mode: number, isAnsi: boolean = false): boolean {
-    return this.openParts().engine.getMode(mode, isAnsi);
+    return this.wasmTerm.getMode(mode, isAnsi);
   }
 
   /** Whether the app tracks the mouse. */
   public hasMouseTracking(): boolean {
-    return this.openParts().engine.hasMouseTracking();
+    return this.wasmTerm.hasMouseTracking();
   }
 }

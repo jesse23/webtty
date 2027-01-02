@@ -1,6 +1,5 @@
 // Derived from coder/ghostty-web lib/terminal.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
-// The render loop (controller): one animation frame after another while the terminal is
-// open, each running beforeRender, a find step, the render, the replies that arose outside
+// The render loop (controller): one animation frame after another, each running beforeRender, a find step, the render, the replies that arose outside
 // a write and the textarea anchoring, in that order (ADR 042, ADR 045, ADR 055, ADR 061,
 // ADR 067).
 
@@ -16,8 +15,7 @@ export const browserFrames: FrameScheduler = {
 const performanceNow = (): number => performance.now();
 
 /**
- * Runs a frame at once on start() and then one per animation frame until cancelled or the
- * host is no longer live. A frame allocates nothing: the frame callback is made once.
+ * Runs a frame at once on start() and then one per animation frame until cancelled. A frame allocates nothing: the frame callback is made once.
  */
 export class RenderLoop {
   private frameId?: number;
@@ -50,7 +48,6 @@ export class RenderLoop {
   // Hot path: every frame. The order is fixed (ADR 061).
   private readonly frame = (now?: number): void => {
     const host = this.host;
-    if (!host.live()) return;
     host.beforeRender(now ?? this.now());
     host.stepFind(now ?? this.now());
     // Render with the engine's dirty tracking: it updates the render state once,

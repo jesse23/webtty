@@ -170,12 +170,8 @@ describe('LinkDetector', () => {
     const link = await detector.getLinkAt(0, 0);
     expect(link).toBeDefined();
     expect(await detector.getLinkAt(5, 0)).toBe(link as ILink);
-    detector.dispose();
+    detector.invalidateCache();
     expect(await detector.getLinkAt(5, 0)).not.toBe(link as ILink);
-  });
-
-  test('without an engine there are none', async () => {
-    expect(await new LinkDetector(() => undefined).getLinkAt(0, 0)).toBeUndefined();
   });
 });
 

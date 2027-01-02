@@ -55,9 +55,9 @@ export interface PtyParts {
 function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): ReplayGrid {
   const resize = (cols: number, rows: number): void => {
     const engine = term.wasmTerm;
-    engine?.resize(cols, rows);
+    engine.resize(cols, rows);
     // Drops the size reports (mode 2048): the program had them when it was resized
-    while (engine?.readResponse()) {}
+    while (engine.readResponse()) {}
   };
   return {
     resize,
@@ -69,7 +69,7 @@ function replayGrid(term: PtyTerminal, conptyResize: PtyParts['conptyResize']): 
     restore: (cols, rows) => {
       // The server resizes ConPTY after the replay, which still prints at the last size
       if (conptyResize?.joined(cols, rows)) return;
-      term.wasmTerm?.resize(term.cols, term.rows);
+      term.wasmTerm.resize(term.cols, term.rows);
       // Sends the report of the size it has now, if a program still wants them
       term.syncCellPixelSize();
     },

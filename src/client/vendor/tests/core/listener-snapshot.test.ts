@@ -5,7 +5,7 @@ import { FakeDocument, FakeElement, FakeWindow } from '../support/fake-event-tar
 import { terminalOptions } from '../support/plain-options';
 import { loadEngine } from '../support/wasm';
 
-// The baseline the vendor split (ADR 061) is held to: every listener Terminal.open() adds,
+// The baseline the vendor split (ADR 061) is held to: every listener a new Terminal adds,
 // in order, with its target, type and flags, and whether dispose() removes it (ADR 064).
 // Since ADR 065 every row is removed, and upstream's empty compositionupdate listener is
 // gone; a split step leaves this unchanged.
@@ -22,7 +22,7 @@ function row(record: ListenerRecord, targets: readonly RecordingTarget[]): strin
   return [record.target, record.type, ...flags, removed ? '-> removed' : '-> LEAKS'].join(' ');
 }
 
-/** The listeners, in the order open() adds them; dispose() removes every one (ADR 065). */
+/** The listeners, in the order the terminal adds them; dispose() removes every one (ADR 065). */
 const SNAPSHOT = [
   'container beforeinput -> removed',
   'container focusin -> removed',
@@ -105,14 +105,13 @@ describe('Terminal listener snapshot', () => {
 
   /** Opens a terminal as webtty does: copy on select, a blinking cursor, OSC 52 and OSC 9 reports on. */
   async function openTerminal(): Promise<Terminal> {
-    const term = new Terminal(terminalOptions({ engine: await loadEngine(), cursorBlink: true }));
-    term.open(container as unknown as HTMLElement);
-    return term;
+    const options = terminalOptions({ engine: await loadEngine(), cursorBlink: true });
+    return new Terminal(container as unknown as HTMLElement, options);
   }
 
   const targets = () => [container, doc, win, ...doc.created, ...win.mediaQueries];
 
-  test('open() adds these listeners in this order, and dispose() removes the ones marked', async () => {
+  test('a new terminal adds these listeners in this order, and dispose() removes the ones marked', async () => {
     const term = await openTerminal();
     const opened = timeline.length;
     term.dispose();

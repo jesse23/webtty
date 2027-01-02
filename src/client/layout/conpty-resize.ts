@@ -131,9 +131,9 @@ export class ConptyResize implements FitterHost {
       write(data);
       return;
     }
-    const cursor = this.term.wasmTerm?.getCursor();
+    const cursor = this.term.wasmTerm.getCursor();
     const starts =
-      cursor?.y === 0
+      cursor.y === 0
         ? !cursor.visible || data.includes(HIDE_CURSOR) || data.includes(HOME)
         : REPAINT.test(data);
     if (!starts) {
@@ -157,8 +157,8 @@ export class ConptyResize implements FitterHost {
     resize: () => void,
     write: (data: string) => void,
   ): void {
-    const cursor = this.term.wasmTerm?.getCursor();
-    const top = cursor?.y === 0;
+    const cursor = this.term.wasmTerm.getCursor();
+    const top = cursor.y === 0;
     if (top && !cursor.visible) {
       resize();
       write(data);
@@ -197,7 +197,7 @@ export class ConptyResize implements FitterHost {
     write: (data: string) => void,
   ): boolean {
     const engine = this.term.wasmTerm;
-    if (!engine || engine.isAlternateScreen()) return false;
+    if (engine.isAlternateScreen()) return false;
     const top = engine.getScrollbackLength();
     const screen = Array.from({ length: engine.rows }, (_, y) => engine.rowAt(top + y));
     const cells = screen.map((row) => row?.cells ?? null);
@@ -240,7 +240,7 @@ export class ConptyResize implements FitterHost {
   private rowsAbove(repaint: string, { cols, rows }: GridProposal): number {
     const first = FIRST_ROW.exec(repaint)?.[1].replace(ALL_COLORS, '').trimEnd();
     const engine = this.term.wasmTerm;
-    if (!first || !engine || engine.isAlternateScreen()) return 0;
+    if (!first || engine.isAlternateScreen()) return 0;
     for (let y = 0; y < rows; y++) {
       const row = (engine.rowAt(engine.getScrollbackLength() + y)?.cells ?? [])
         .map((cell) => (cell.width ? String.fromCodePoint(cell.codepoint || 32) : ''))

@@ -90,39 +90,20 @@ describe('Terminal options', () => {
 });
 
 describe('Terminal lifecycle', () => {
-  test('open() builds the DOM and its parts; dispose() takes them down', async () => {
+  test('the constructor builds the DOM in its container; dispose() takes it down', async () => {
     const { term, container } = await open();
     // The terminal's canvas, the renderer's drawing canvas (ADR 043), the input textarea
     expect(container.children.map((c) => c.tagName)).toEqual(['canvas', 'canvas', 'textarea']);
     expect(container.hasAttribute('role')).toBe(true);
-    expect([term.element, term.textarea, term.wasmTerm, term.renderer].every(Boolean)).toBe(true);
+    expect<unknown>(term.element).toBe(container);
     term.dispose();
     expect(container.children).toEqual([]);
     expect(container.hasAttribute('role')).toBe(false);
     // The tabindex stays, as it always has
     expect(container.hasAttribute('tabindex')).toBe(true);
-    expect([term.element, term.textarea, term.wasmTerm, term.renderer]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
   });
 
-  test('opening twice, or after dispose, throws; so does use before open', async () => {
-    const { term, container } = await open();
-    const parent = container as unknown as HTMLElement;
-    expect(() => term.open(parent)).toThrow('already open');
-    term.dispose();
-    expect(() => term.open(parent)).toThrow('disposed');
-    expect(() => term.write('x')).toThrow('disposed');
-    const closed = new Terminal(terminalOptions());
-    expect(() => closed.write('x')).toThrow('must be opened');
-    expect(() => closed.getMode(1)).toThrow('must be opened');
-    expect(() => closed.scrollLines(1)).toThrow('Terminal not open');
-  });
-
-  test('a failed open() takes down what it made and throws', () => {
+  test('a terminal whose engine cannot be made leaves the container as it was', () => {
     const globals = stubGlobals();
     try {
       const container = globals.element();
@@ -131,14 +112,10 @@ describe('Terminal lifecycle', () => {
           throw new Error('no engine');
         },
       } as never;
-      const term = new Terminal(terminalOptions({ engine }));
-      expect(() => term.open(container as unknown as HTMLElement)).toThrow(
-        'Failed to open terminal: Error: no engine',
-      );
+      const parent = container as unknown as HTMLElement;
+      expect(() => new Terminal(parent, terminalOptions({ engine }))).toThrow('no engine');
       expect(container.children).toEqual([]);
       expect(container.hasAttribute('role')).toBe(false);
-      expect(term.element).toBeUndefined();
-      term.dispose();
     } finally {
       globals.restore();
     }
@@ -175,17 +152,6 @@ describe('Terminal lifecycle', () => {
     doc.activeElement = null;
     clock.advance(0);
     expect(doc.activeElement).toBeNull();
-  });
-
-  test('before open() the read-only API answers empty', () => {
-    const term = new Terminal(terminalOptions());
-    expect(term.getScrollbackLength()).toBe(0);
-    expect(term.getCursorCellOffset()).toBeUndefined();
-    expect(term.getSelection()).toBe('');
-    expect(term.copySelection()).toBe(false);
-    term.syncCellPixelSize();
-    term.jumpToPrompt(-1);
-    term.focus();
   });
 });
 

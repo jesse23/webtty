@@ -102,7 +102,6 @@ export class ScrollbarController {
   private readonly press = (e: MouseEvent): void => {
     const canvas = this.host.canvas();
     const scrollOffset = this.host.scrollOffset();
-    if (!canvas || scrollOffset === undefined) return;
     const scrollbackLength = this.host.getScrollbackLength();
     if (scrollbackLength === 0) return;
 
@@ -140,18 +139,16 @@ export class ScrollbarController {
     this.dragging = false;
     this.dragStartY = null;
     const canvas = this.host.canvas();
-    if (canvas) {
-      canvas.style.userSelect = '';
-      canvas.style.webkitUserSelect = '';
-    }
+    canvas.style.userSelect = '';
+    canvas.style.webkitUserSelect = '';
     if (this.visible && this.host.getScrollbackLength() > 0) this.show();
   };
 
   /** Moves the view by the thumb's travel since the press, in proportion to the scrollback. */
   private dragTo(e: MouseEvent): void {
+    if (this.dragStartY === null) return;
     const canvas = this.host.canvas();
     const scrollOffset = this.host.scrollOffset();
-    if (!canvas || scrollOffset === undefined || this.dragStartY === null) return;
     const scrollbackLength = this.host.getScrollbackLength();
     if (scrollbackLength === 0) return;
 

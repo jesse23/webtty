@@ -86,7 +86,7 @@ describe('Terminal.dispose()', () => {
     expect(targets.map((target) => target.removed.length)).toEqual(removed);
   });
 
-  test('an open() that fails part way leaves nothing behind', async () => {
+  test('a terminal that fails part way leaves nothing behind', async () => {
     const engine = await loadEngine();
     globals = stubGlobals();
     const container = globals.element();
@@ -96,8 +96,10 @@ describe('Terminal.dispose()', () => {
       if (type === 'keydown') throw new Error('no keys');
       add(type, ...rest);
     };
-    const term = new Terminal(terminalOptions({ engine, cols: 20, rows: 5 }));
-    expect(() => term.open(container as unknown as HTMLElement)).toThrow('no keys');
+    const parent = container as unknown as HTMLElement;
+    const options = terminalOptions({ engine, cols: 20, rows: 5 });
+    expect(() => new Terminal(parent, options)).toThrow('no keys');
+    expect(container.children).toEqual([]);
     const targets = targetsOf(container, globals);
     expect(targets.some((target) => target.added.length > 0)).toBe(true);
     expect(leftover(targets, globals)).toEqual(NOTHING);

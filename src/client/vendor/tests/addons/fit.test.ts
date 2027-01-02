@@ -77,8 +77,6 @@ describe('FitAddon.proposeDimensions', () => {
   });
 
   test.each([
-    ['no element', () => ({ renderer: renderer(10, 20) })],
-    ['no renderer (before open)', () => ({ element: container(800, 400) })],
     [
       'a renderer with no cell yet',
       () => ({ element: container(800, 400), renderer: renderer(0, 20) }),

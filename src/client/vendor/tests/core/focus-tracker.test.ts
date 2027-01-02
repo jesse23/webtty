@@ -7,6 +7,7 @@ import {
   recordListeners,
 } from '../../../test-support/recording-target';
 import { type FocusEnv, FocusTracker } from '../../terminal/core/focus-tracker';
+import type { FocusHost } from '../../terminal/core/host-types';
 import { loadEngine } from '../support/wasm';
 
 // Mode 1004 focus reports, encoded by the engine and sent as Ghostty's Surface sends them: on a
@@ -32,20 +33,10 @@ afterEach(async () => {
   dom = undefined;
 });
 
+/** A host over `container` alone. */
+const hostOf = (container: HTMLElement) => ({ element: () => container }) as FocusHost;
+
 /** A tracker attached to a container holding a textarea; `sent` collects its reports. */
-/** A host over `container` alone, no engine. */
-function hostOf(container: HTMLElement | undefined) {
-  return {
-    element: () => container,
-    textarea: () => undefined,
-    engine: () => undefined,
-    send: () => {},
-  };
-}
-
-/** A host with nothing open. */
-const noHost = () => hostOf(undefined);
-
 async function tracked() {
   dom = createDomWindow();
   const { document, window } = dom;
@@ -62,9 +53,8 @@ async function tracked() {
   for (const target of [containerLog, page, win]) target.timeline = timeline;
   const engine = (await loadEngine()).createTerminal(20, 2);
   const sent: string[] = [];
-  let element: HTMLElement | undefined = container;
   const tracker = new FocusTracker({
-    element: () => element,
+    element: () => container,
     textarea: () => textarea,
     engine: () => engine,
     send: (data) => sent.push(data),
@@ -92,9 +82,6 @@ async function tracked() {
     windowBlur: () => win.dispatch({ type: 'blur' }),
     windowFocus: () => win.dispatch({ type: 'focus' }),
     visibility: () => page.dispatch({ type: 'visibilitychange' }),
-    detachElement: () => {
-      element = undefined;
-    },
   };
 }
 
@@ -122,10 +109,6 @@ describe('FocusTracker listeners', () => {
       expect([...target.removed].reverse()).toEqual(target.added);
     }
     engine.free();
-  });
-
-  test('dispose before attach does nothing', () => {
-    expect(() => new FocusTracker(noHost()).dispose()).not.toThrow();
   });
 });
 
@@ -159,12 +142,6 @@ describe('FocusTracker focusContainer', () => {
     clock.advance(10);
     expect([focuses, clock.pending.timers]).toEqual([1, 0]);
   });
-
-  test('does nothing before attach or without a container', () => {
-    const clock = new ManualClock();
-    new FocusTracker(noHost(), clock).focusContainer();
-    expect(clock.pending.timers).toBe(0);
-  });
 });
 
 describe('FocusTracker keeps focus off the container', () => {
@@ -177,7 +154,7 @@ describe('FocusTracker keeps focus off the container', () => {
   });
 
   test('a window coming back with the container active focuses the textarea', async () => {
-    const { container, textarea, page, windowFocus, detachElement, engine } = await tracked();
+    const { container, textarea, page, windowFocus, engine } = await tracked();
     let focused = 0;
     textarea.focus = () => {
       focused++;
@@ -186,10 +163,6 @@ describe('FocusTracker keeps focus off the container', () => {
     windowFocus();
     expect(focused).toBe(0);
     page.activeElement = container;
-    windowFocus();
-    expect(focused).toBe(1);
-    // With no container, as after dispose(), a window focus moves nothing
-    detachElement();
     windowFocus();
     expect(focused).toBe(1);
     engine.free();

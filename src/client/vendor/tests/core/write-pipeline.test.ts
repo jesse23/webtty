@@ -72,11 +72,7 @@ function recorded(options: Options = {}) {
 }
 
 /** A host that logs every call into `calls`. */
-function recordingHost(
-  calls: string[],
-  engine: () => WriteEngine | undefined,
-  options: Options,
-): WriteHost {
+function recordingHost(calls: string[], engine: () => WriteEngine, options: Options): WriteHost {
   return {
     engine,
     send: (data) => calls.push(`send ${JSON.stringify(data)}`),
@@ -241,13 +237,10 @@ describe('WritePipeline order', () => {
     term.free();
   });
 
-  test('drainReplies sends every queued reply, and nothing without an engine', () => {
+  test('drainReplies sends every queued reply', () => {
     const { calls, pipeline } = recorded({ replies: ['a', 'b'] });
     pipeline.drainReplies();
     expect(calls).toEqual(['reply a', 'send "a"', 'reply b', 'send "b"']);
-    const none: string[] = [];
-    new WritePipeline(recordingHost(none, () => undefined, {})).drainReplies();
-    expect(none).toEqual([]);
   });
 });
 

@@ -81,13 +81,12 @@ export interface FrameScheduler {
 
 /**
  * What the FocusTracker reads of the terminal, each call made when an event arrives: the
- * container and textarea (undefined before open() and after dispose()), the engine that
- * reads mode 1004 and encodes the report, and where a report goes (ADR 053).
+ * container and textarea, the engine that reads mode 1004 and encodes the report, and where a report goes (ADR 053).
  */
 export interface FocusHost {
-  element(): HTMLElement | undefined;
-  textarea(): HTMLTextAreaElement | undefined;
-  engine(): Pick<EngineTerminal, 'getMode' | 'encodeFocus'> | undefined;
+  element(): HTMLElement;
+  textarea(): HTMLTextAreaElement;
+  engine(): Pick<EngineTerminal, 'getMode' | 'encodeFocus'>;
   /** Sends bytes to the app, as onData. */
   send(data: string): void;
 }
@@ -108,7 +107,7 @@ export type FindEngine = Pick<
  * highlights, the view it scrolls to a match, and where a new count goes (onFindChange).
  */
 export interface FindHost {
-  engine(): FindEngine | undefined;
+  engine(): FindEngine;
   /** Hands the renderer the matches, or null to clear them. */
   highlight(highlights: SearchHighlights | null): void;
   getScrollbackLength(): number;
@@ -137,7 +136,7 @@ export type WriteEngine = Pick<
  * the view and the echo render.
  */
 export interface WriteHost {
-  engine(): WriteEngine | undefined;
+  engine(): WriteEngine;
   /** Sends bytes to the app, as onData: replies, and FF after a clear at a prompt. */
   send(data: string): void;
   /** Reports the focus if the write turned mode 1004 on (FocusTracker.followMode). */
@@ -173,13 +172,13 @@ export interface WriteHost {
   /** The output just written, which may begin a synchronized update (SyncHold.wrote). */
   wroteOutput(data: string | Uint8Array): void;
   /**
-   * Renders now, if the terminal is open and no synchronized update holds painting, so
+   * Renders now, if no synchronized update holds painting, so
    * typed input's echo shows without a frame's wait.
    */
   renderEcho(): void;
 }
 
-/** What the SyncHold reads and changes of the engine's mode 2026; nothing before open(). */
+/** What the SyncHold reads and changes of the engine's mode 2026. */
 export interface SyncHoldHost {
   /** Whether mode 2026 is on. */
   active(): boolean;
@@ -189,8 +188,6 @@ export interface SyncHoldHost {
 
 /** The steps of one render-loop frame, called in the order the RenderLoop fixes. */
 export interface RenderLoopHost {
-  /** Open and not disposed: the loop stops at the first frame where this is false. */
-  live(): boolean;
   /** The embedder's callback (attachBeforeRender), so an animation shows in this frame. */
   beforeRender(now: number): void;
   stepFind(now: number): void;
@@ -250,22 +247,22 @@ export interface MenuSelection {
 
 /**
  * What the MouseController reads of the terminal, each call made when an event arrives:
- * the parts open() creates (undefined before it and after dispose()), the grid and view,
+ * the terminal's parts, the grid and view,
  * the device cell size, the right-click option, the scrollbar drag that takes a move
  * first, and where a right-click paste goes (onPasteRequest).
  */
 export interface MouseHost {
-  element(): HTMLElement | undefined;
-  canvas(): HTMLCanvasElement | undefined;
-  engine(): MouseEngine | undefined;
-  renderer(): MouseRenderer | undefined;
-  links(): LinkSource | undefined;
-  selection(): MenuSelection | undefined;
+  element(): HTMLElement;
+  canvas(): HTMLCanvasElement;
+  engine(): MouseEngine;
+  renderer(): MouseRenderer;
+  links(): LinkSource;
+  selection(): MenuSelection;
   rows(): number;
   cols(): number;
   viewportY(): number;
-  /** The renderer's cell in whole device pixels, or null before open() (ADR 042). */
-  cellPixelSize(): { width: number; height: number } | null;
+  /** The renderer's cell in whole device pixels, (ADR 042). */
+  cellPixelSize(): { width: number; height: number };
   rightClickBehavior(): RightClickBehavior;
   /** Moves a scrollbar drag in progress; true when there was one and the move is used up. */
   dragScrollbar(e: MouseEvent): boolean;
@@ -280,13 +277,12 @@ export type WheelEngine = Pick<
 
 /**
  * What the WheelController reads of the terminal when a wheel event arrives: the engine,
- * the cell height (undefined before open()), whether the canvas exists, the grid's rows,
+ * the cell height, the grid's rows,
  * the scroll speed option, the mouse encoder, and where ticks and arrows go (onData).
  */
 export interface WheelHost {
-  engine(): WheelEngine | undefined;
-  cellHeight(): number | undefined;
-  hasCanvas(): boolean;
+  engine(): WheelEngine;
+  cellHeight(): number;
   rows(): number;
   mouseScrollSpeed(): number;
   /** A mouse report at a client position, or '' (MouseController.encode). */
@@ -307,17 +303,34 @@ export interface ScrollbarClock extends TimeoutScheduler {
 
 /**
  * What the ScrollbarController reads of the terminal when a press, drag or scroll arrives:
- * the canvas and how far row 0 sits below its top (both undefined before open() and after
- * dispose()), the scrollback and view it moves, and the frame that shows a new opacity.
+ * the canvas and how far row 0 sits below its top, the scrollback and view it moves, and the frame that shows a new opacity.
  */
 export interface ScrollbarHost {
-  canvas(): HTMLCanvasElement | undefined;
-  /** The renderer's scroll offset (ADR 043), or undefined without a renderer. */
-  scrollOffset(): number | undefined;
+  canvas(): HTMLCanvasElement;
+  /** The renderer's scroll offset (ADR 043). */
+  scrollOffset(): number;
   getScrollbackLength(): number;
   rows(): number;
   viewportY(): number;
   scrollToLine(line: number): void;
-  /** Renders a frame with the scrollbar at `opacity`, if the terminal is open. */
+  /** Renders a frame with the scrollbar at `opacity`. */
   render(opacity: number): void;
+}
+
+/**
+ * What the controllers reach of the CanvasRenderer: the mouse's reads, the find
+ * highlights and the sub-line offset the view keeps across output (ADR 066).
+ */
+export interface RendererPart extends MouseRenderer {
+  setSearchHighlights(highlights: SearchHighlights | null): void;
+  readonly requestedOffset: number;
+}
+
+/** What the controllers reach of the SelectionManager: the right-click calls. */
+export type SelectionPart = MenuSelection;
+
+/** What the controllers reach of the LinkDetector: lookups and the stale cache. */
+export interface LinksPart extends LinkSource {
+  /** The content changed: cached links may no longer be there. */
+  invalidateCache(): void;
 }

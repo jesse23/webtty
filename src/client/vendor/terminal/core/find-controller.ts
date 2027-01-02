@@ -48,7 +48,7 @@ export class FindController {
   /** Starts a search for `needle`, every match highlighted and none selected; '' ends it. */
   find(needle: string): void {
     this.needle = needle;
-    this.host.engine()?.setSearch(needle);
+    this.host.engine().setSearch(needle);
     this.anchor = null;
     this.stale = !!needle;
     this.readAt = 0;
@@ -66,8 +66,8 @@ export class FindController {
    * if none of its rows is in view. False with no search open.
    */
   select(direction: 'next' | 'previous'): boolean {
+    if (!this.needle) return false;
     const engine = this.host.engine();
-    if (!this.needle || !engine) return false;
     engine.searchSelect(direction);
     const match = engine.searchSelectedMatch();
     if (match) {
@@ -93,8 +93,8 @@ export class FindController {
    * read took. A scrolled view on a selected match is kept on its rows.
    */
   step(now: number): void {
+    if (!this.needle) return;
     const engine = this.host.engine();
-    if (!this.needle || !engine) return;
     if (engine.searchStep(FIND_STEP_MS)) {
       this.stale = true;
       this.report();
@@ -115,7 +115,7 @@ export class FindController {
 
   /** Reports through the host if the count or the selected match changed. */
   private report(): void {
-    const state = this.host.engine()?.searchState() ?? { total: 0, selected: null };
+    const state = this.host.engine().searchState();
     if (state.total === this.state.total && state.selected === this.state.selected) return;
     this.state = state;
     this.host.changed(state);

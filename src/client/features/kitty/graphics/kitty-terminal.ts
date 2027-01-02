@@ -10,11 +10,11 @@ export interface KittyTerminal {
   write(data: string): void;
   /** Rows scrolled back from the bottom. */
   readonly viewportY: number;
-  readonly renderer?: {
-    getMetrics(): { width: number; height: number } | undefined;
+  readonly renderer: {
+    getMetrics(): { width: number; height: number };
     readonly scrollOffset: number;
   };
-  readonly wasmTerm?: {
+  readonly wasmTerm: {
     /** The cursor's cell on the screen. */
     getCursor(): { x: number; y: number };
     isAlternateScreen(): boolean;
@@ -32,7 +32,7 @@ export interface KittyTerminal {
   readonly onUpdatePainted?: (listener: () => void) => { dispose(): void };
 }
 
-/** A cell's size in CSS pixels, with the terminal's defaults before the renderer exists. */
+/** A cell's size in CSS pixels. */
 export interface CellSize {
   width: number;
   height: number;
@@ -51,10 +51,10 @@ export interface Scale {
   y: number;
 }
 
-/** The terminal's cell size, 8x16 until the renderer has measured the font. */
+/** The terminal's cell size. */
 export function cellSize(term: KittyTerminal): CellSize {
-  const m = term.renderer?.getMetrics();
-  return { width: m?.width ?? 8, height: m?.height ?? 16 };
+  const { width, height } = term.renderer.getMetrics();
+  return { width, height };
 }
 
 /** The scale an image placed now is sized for, from the cell size and `devicePixelRatio`. */
@@ -65,12 +65,11 @@ export function deviceScale(cell: CellSize, devicePixelRatio: number): Scale {
 
 /** Scrollback rows above the screen; the alternate screen has none, so its rows are viewport rows. */
 export function scrollbackLength(term: KittyTerminal): number {
-  const wasm = term.wasmTerm;
-  if (!wasm || wasm.isAlternateScreen()) return 0;
-  return wasm.getScrollbackLength();
+  const engine = term.wasmTerm;
+  return engine.isAlternateScreen() ? 0 : engine.getScrollbackLength();
 }
 
 /** The pixel offset of pixel-smooth scrolling (ADR 040, ADR 043). */
 export function scrollOffset(term: KittyTerminal): number {
-  return term.renderer?.scrollOffset ?? 0;
+  return term.renderer.scrollOffset;
 }

@@ -75,14 +75,10 @@ export class MouseController implements Disposable {
    */
   encode(event: MouseEventReport): string {
     const host = this.host;
-    const px = host.cellPixelSize();
     const engine = host.engine();
     const renderer = host.renderer();
-    const canvas = host.canvas();
-    const element = host.element();
-    if (!engine || !renderer || !canvas || !element || !px) return '';
     const metrics = renderer.getMetrics();
-    const rect = canvas.getBoundingClientRect();
+    const rect = host.canvas().getBoundingClientRect();
     const { geometry, x, y } = mouseSurface(
       event.clientX,
       event.clientY,
@@ -95,8 +91,8 @@ export class MouseController implements Disposable {
         cellWidth: metrics.width,
         cellHeight: metrics.height,
       },
-      element.getBoundingClientRect(),
-      px,
+      host.element().getBoundingClientRect(),
+      host.cellPixelSize(),
     );
     engine.setMouseGeometry(geometry);
     const { clientX: _x, clientY: _y, ...input } = event;
@@ -109,10 +105,7 @@ export class MouseController implements Disposable {
    * move inside the period is looked at when it ends.
    */
   private readonly move = (e: MouseEvent): void => {
-    const host = this.host;
-    if (!host.canvas() || !host.renderer() || !host.engine()) return;
-    if (host.dragScrollbar(e)) return;
-    if (!host.links()) return;
+    if (this.host.dragScrollbar(e)) return;
     if (this.throttle) {
       this.pendingMove = e;
       return;
@@ -128,17 +121,13 @@ export class MouseController implements Disposable {
     }, MOUSE_MOVE_THROTTLE_MS);
   };
 
-  /** The link under the pointer, as an absolute buffer row, or undefined before open(). */
-  private linkAt(e: MouseEvent): Promise<ILink | undefined> | undefined {
+  /** The link under the pointer, looked up by its absolute buffer row. */
+  private linkAt(e: MouseEvent): Promise<ILink | undefined> {
     const host = this.host;
-    const canvas = host.canvas();
-    const renderer = host.renderer();
-    const links = host.links();
-    const engine = host.engine();
-    if (!canvas || !renderer || !links || !engine) return undefined;
-    const { x, y } = pointerCell(e.clientX, e.clientY, canvas.getBoundingClientRect(), renderer);
-    const row = viewportRowToBufferRow(y, engine.getScrollbackLength(), host.viewportY());
-    return links.getLinkAt(x, row);
+    const rect = host.canvas().getBoundingClientRect();
+    const { x, y } = pointerCell(e.clientX, e.clientY, rect, host.renderer());
+    const scrollback = host.engine().getScrollbackLength();
+    return host.links().getLinkAt(x, viewportRowToBufferRow(y, scrollback, host.viewportY()));
   }
 
   /**
@@ -147,7 +136,7 @@ export class MouseController implements Disposable {
    */
   private hover(e: MouseEvent): void {
     this.linkAt(e)
-      ?.then((link) => {
+      .then((link) => {
         if (link !== this.hoveredLink) this.setHovered(link);
       })
       .catch((err) => {
@@ -160,18 +149,16 @@ export class MouseController implements Disposable {
     this.hoveredLink = link;
     // The cursor on both the container and the canvas
     const cursorStyle = mouseCursorFor(link);
-    const element = host.element();
-    const canvas = host.canvas();
-    if (element) element.style.cursor = cursorStyle;
-    if (canvas) canvas.style.cursor = cursorStyle;
+    host.element().style.cursor = cursorStyle;
+    host.canvas().style.cursor = cursorStyle;
     // The underline: the link's own range, OSC 8 or regex, while any of it is in view (webtty)
     host
       .renderer()
-      ?.setHoveredLinkRange(
+      .setHoveredLinkRange(
         link
           ? linkViewportRange(
               link.range,
-              host.engine()?.getScrollbackLength() || 0,
+              host.engine().getScrollbackLength(),
               host.viewportY(),
               host.rows(),
             )
@@ -182,16 +169,11 @@ export class MouseController implements Disposable {
   /** The pointer left the container: no link is hovered. */
   private readonly leave = (): void => {
     const host = this.host;
-    const renderer = host.renderer();
-    if (renderer && host.engine()) renderer.setHoveredLinkRange(null);
+    host.renderer().setHoveredLinkRange(null);
     if (!this.hoveredLink) return;
     this.hoveredLink = undefined;
-    const element = host.element();
-    if (element) {
-      element.style.cursor = mouseCursorFor(undefined);
-      const canvas = host.canvas();
-      if (canvas) canvas.style.cursor = mouseCursorFor(undefined);
-    }
+    host.element().style.cursor = mouseCursorFor(undefined);
+    host.canvas().style.cursor = mouseCursorFor(undefined);
   };
 
   /**
@@ -225,20 +207,20 @@ export class MouseController implements Disposable {
     const selection = host.selection();
     const behavior = host.rightClickBehavior();
     const action = rightClickAction({
-      tracking: host.engine()?.hasMouseTracking() ?? false,
+      tracking: host.engine().hasMouseTracking(),
       shiftKey: e.shiftKey,
       fromKeyboard: this.menuSource.fromKeyboard(e),
       behavior,
-      hasSelection: behavior === 'copyPaste' && (selection?.getSelection() || '') !== '',
+      hasSelection: behavior === 'copyPaste' && selection.getSelection() !== '',
     });
     if (action === 'menu') {
-      selection?.prepareContextMenu(e);
+      selection.prepareContextMenu(e);
       return;
     }
     e.preventDefault();
     if (action === 'copy') {
-      selection?.copySelection();
-      selection?.clearSelection();
+      selection.copySelection();
+      selection.clearSelection();
     } else if (action === 'paste') {
       host.requestPaste();
     }

@@ -9,7 +9,6 @@ afterEach(() => fake.dom.close());
 describe('installRepaintOnVisible', () => {
   test('a tab made visible again repaints every row at the current viewport', () => {
     fake = fakeContext();
-    fake.term.attachRenderer();
     fake.term.viewportY = 3;
     installRepaintOnVisible(fake.ctx);
     fake.setVisibility('hidden');
@@ -31,16 +30,8 @@ describe('installRepaintOnVisible', () => {
     wasmTerm.free();
   });
 
-  test('before the terminal is open there is nothing to repaint', () => {
-    fake = fakeContext();
-    installRepaintOnVisible(fake.ctx);
-    fake.setVisibility('visible');
-    expect(fake.term.calls).toEqual([]);
-  });
-
   test('dispose removes the listener; twice is a no-op', () => {
     fake = fakeContext();
-    fake.term.attachRenderer();
     const feature = installRepaintOnVisible(fake.ctx);
     feature.dispose();
     feature.dispose();

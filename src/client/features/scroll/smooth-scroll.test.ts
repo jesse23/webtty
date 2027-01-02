@@ -195,15 +195,10 @@ describe('SmoothScroll', () => {
     expect([term.viewportY, offsets.at(-1)]).toEqual([3, 0]);
   });
 
-  test('leaves the alternate screen, and a terminal without a renderer, to the terminal', () => {
+  test('leaves the alternate screen to the terminal', () => {
     const alt = fake(10);
     alt.term.wasmTerm.isAlternateScreen = () => true;
     expect(alt.scroll.handleWheel(wheel(-40))).toBe(false);
-    const bare = fake(10);
-    (bare.term as { renderer?: unknown }).renderer = undefined;
-    expect(bare.scroll.handleWheel(wheel(-40))).toBe(false);
-    bare.scroll.update();
-    bare.scroll.frame(16);
   });
 
   describe('mouse wheel glide', () => {

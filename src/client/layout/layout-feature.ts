@@ -75,14 +75,11 @@ export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeatu
   const schedule = (): void => fitter.schedule();
   // The terminal follows its host later: the padding is then placed again
   if (deps.host) store.add(term.onResize(schedule));
-  const appColors = term.renderer?.appColors;
-  if (appColors) {
-    store.add(
-      appColors.onChange(({ background }) =>
-        applyPaddingColor(container, ctx.theme.config, background),
-      ),
-    );
-  }
+  store.add(
+    term.renderer.appColors.onChange(({ background }) =>
+      applyPaddingColor(container, ctx.theme.config, background),
+    ),
+  );
 
   schedule();
   const observer = new deps.ResizeObserver(() => schedule());
@@ -103,7 +100,7 @@ export function installLayout(ctx: ClientContext, deps: LayoutDeps): LayoutFeatu
   // strips go, so fit again once the metrics have changed.
   doc.fonts.ready.then(() => {
     if (store.isDisposed) return;
-    term.renderer?.remeasureFont();
+    term.renderer.remeasureFont();
     schedule();
   });
 

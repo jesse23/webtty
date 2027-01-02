@@ -5,7 +5,7 @@
 import type { TerminalEngine } from '../engine/engine-types';
 import type { RightClickBehavior } from './mouse-route';
 
-/** What `new Terminal(options)` takes; the page passes every one, from its config. */
+/** What `new Terminal(container, options)` takes; the page passes every one, from its config. */
 export interface ITerminalOptions {
   /** Makes the terminal's engine, and a new one on `reset()`; it also encodes the keys. */
   engine: TerminalEngine;
@@ -84,7 +84,7 @@ export interface ITerminalAddon {
 
 /** What an addon sees of the terminal it is activated on. */
 export interface ITerminalCore {
-  element?: HTMLElement;
-  /** The cell size, for FitAddon; set while the terminal is open (webtty, ADR 061) */
-  readonly renderer?: { getMetrics(): { width: number; height: number } };
+  readonly element: HTMLElement;
+  /** The cell size, for FitAddon (webtty, ADR 061) */
+  readonly renderer: { getMetrics(): { width: number; height: number } };
 }

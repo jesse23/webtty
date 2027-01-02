@@ -65,8 +65,8 @@ export class LinkDetector {
   /** The links of the rows looked at since the content last changed, hyperlinks first. */
   private readonly rows = new Map<number, ILink[]>();
 
-  /** `engine` is undefined before open() and after dispose(). */
-  constructor(private readonly engine: () => LinkEngine | undefined) {}
+  /** `engine` is asked each time: reset() replaces it. */
+  constructor(private readonly engine: () => LinkEngine) {}
 
   /** The link at column `col` of `row` (0 = the oldest scrollback row), or undefined. */
   async getLinkAt(col: number, row: number): Promise<ILink | undefined> {
@@ -80,17 +80,13 @@ export class LinkDetector {
 
   private linksOn(row: number): ILink[] {
     const engine = this.engine();
-    const cells = engine?.rowAt(row)?.cells;
-    if (!engine || !cells) return [];
+    const cells = engine.rowAt(row)?.cells;
+    if (!cells) return [];
     return [...hyperlinks(cells, row, (col) => engine.linkAt(row, col)), ...textUrls(cells, row)];
   }
 
   /** The content changed. */
   invalidateCache(): void {
     this.rows.clear();
-  }
-
-  dispose(): void {
-    this.invalidateCache();
   }
 }

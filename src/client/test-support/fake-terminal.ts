@@ -33,8 +33,10 @@ export type TerminalEventName = keyof TerminalEvents;
 export interface FakeRenderer {
   render(buffer: object, forceAll: boolean, viewportY: number): void;
   remeasureFont(): void;
+  getMetrics(): { width: number; height: number };
+  setScrollOffset(offset: number): void;
   /** The default colours the app changed (ADR 073); fire `appColorsChange` to change them. */
-  appColors: { onChange: IEvent<{ background?: string }> };
+  appColors: { current: { background?: string }; onChange: IEvent<{ background?: string }> };
 }
 
 /** A fake `Terminal`: fire its events, read what was written, called and subscribed. */
@@ -45,9 +47,16 @@ export class FakeTerminal {
   /** What `getScrollbackLength` returns. */
   scrollbackLength = 0;
   options: Record<string, unknown> = {};
-  /** Undefined until {@link attachRenderer}, as before `open()`. */
-  renderer: FakeRenderer | undefined;
-  wasmTerm: object | undefined;
+  /** The engine, an empty normal screen; a test gives it the calls it needs. */
+  wasmTerm: object = {
+    rows: 24,
+    getCursor: () => ({ x: 0, y: 1, visible: true }),
+    isAlternateScreen: () => false,
+    getScrollbackLength: () => 0,
+    rowAt: () => null,
+    resize: () => {},
+    readResponse: () => null,
+  };
   /** Whether there is a selection, for `copySelection`. */
   hasSelection = false;
   /** What `clearScreen` returns: false stands for the alternate screen (ADR 054). */
@@ -66,6 +75,15 @@ export class FakeTerminal {
   readonly calls: string[] = [];
   /** Every event subscription, by event name, in order. */
   readonly subscriptions: TerminalEventName[] = [];
+
+  readonly renderer: FakeRenderer = {
+    render: (_buffer, forceAll, viewportY) =>
+      this.calls.push(`render:${forceAll ? 'all' : 'dirty'}@${viewportY}`),
+    remeasureFont: () => this.calls.push('remeasureFont'),
+    getMetrics: () => ({ width: 8, height: 16 }),
+    setScrollOffset: () => {},
+    appColors: { current: {}, onChange: this.appColorsChange.event },
+  };
 
   private readonly emitters = new Map<TerminalEventName, EventEmitter<unknown>>();
 
@@ -154,23 +172,6 @@ export class FakeTerminal {
   loadAddon(addon: { activate(terminal: unknown): void }): void {
     this.calls.push('loadAddon');
     addon.activate(this);
-  }
-
-  /** Gives the terminal a renderer and an engine, as `open()` does; returns the renderer. */
-  attachRenderer(): FakeRenderer {
-    this.wasmTerm = {};
-    this.renderer = {
-      render: (_buffer, forceAll, viewportY) =>
-        this.calls.push(`render:${forceAll ? 'all' : 'dirty'}@${viewportY}`),
-      remeasureFont: () => this.calls.push('remeasureFont'),
-      appColors: { onChange: this.appColorsChange.event },
-    };
-    return this.renderer;
-  }
-
-  /** Records the open; the real one builds the canvas and the input handler in `parent`. */
-  async open(parent: HTMLElement): Promise<void> {
-    this.calls.push(`open:#${parent.id}`);
   }
 
   dispose(): void {

@@ -34,7 +34,7 @@ afterEach(async () => {
   dom = undefined;
 });
 
-function scrollbar(options: { scrollback?: number; opened?: boolean; scrollOffset?: number } = {}) {
+function scrollbar(options: { scrollback?: number; scrollOffset?: number } = {}) {
   dom = createDomWindow();
   const { document, window } = dom;
   const container = document.createElement('div');
@@ -46,10 +46,9 @@ function scrollbar(options: { scrollback?: number; opened?: boolean; scrollOffse
   const state = { viewportY: 0, scrollback: options.scrollback ?? 100 };
   const lines: number[] = [];
   const renders: number[] = [];
-  const opened = options.opened ?? true;
   const host: ScrollbarHost = {
-    canvas: () => (opened ? canvas : undefined),
-    scrollOffset: () => (opened ? (options.scrollOffset ?? 0) : undefined),
+    canvas: () => canvas,
+    scrollOffset: () => options.scrollOffset ?? 0,
     getScrollbackLength: () => state.scrollback,
     rows: () => ROWS,
     viewportY: () => state.viewportY,
@@ -104,12 +103,10 @@ describe('ScrollbarController press', () => {
     expect(lines).toEqual([100]);
   });
 
-  test('without scrollback, or before open(), a press does nothing', () => {
-    for (const options of [{ scrollback: 0 }, { opened: false }]) {
-      const { press, lines, later } = scrollbar(options);
-      press(COLUMN_X, 4);
-      expect([lines, later]).toEqual([[], ['selection']]);
-    }
+  test('without scrollback a press does nothing', () => {
+    const { press, lines, later } = scrollbar({ scrollback: 0 });
+    press(COLUMN_X, 4);
+    expect([lines, later]).toEqual([[], ['selection']]);
   });
 });
 
@@ -131,8 +128,8 @@ describe('ScrollbarController drag', () => {
     expect(bar.drag(move(0))).toBe(false);
   });
 
-  test('a release with no drag, and a drag with nothing open, do nothing', () => {
-    const { bar, release, move, lines } = scrollbar({ opened: false });
+  test('a release and a move with no drag do nothing', () => {
+    const { bar, release, move, lines } = scrollbar();
     release();
     expect(bar.drag(move(0))).toBe(false);
     expect(lines).toEqual([]);
@@ -241,11 +238,11 @@ describe('ScrollbarController teardown', () => {
   });
 });
 
-/** A host with no canvas and no scrollback. */
+/** A host with no scrollback. */
 function idleHost(): ScrollbarHost {
   return {
-    canvas: () => undefined,
-    scrollOffset: () => undefined,
+    canvas: () => ({}) as HTMLCanvasElement,
+    scrollOffset: () => 0,
     getScrollbackLength: () => 0,
     rows: () => 1,
     viewportY: () => 0,

@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { RecordingTarget } from '../../../test-support/recording-target';
 import type { EngineTerminal } from '../../engine/engine-types';
-import type { WheelEngine, WheelHost } from '../../terminal/core/host-types';
+import type {
+  LinkSource,
+  MenuSelection,
+  WheelEngine,
+  WheelHost,
+} from '../../terminal/core/host-types';
 import { MouseController } from '../../terminal/core/mouse-controller';
 import { WheelController } from '../../terminal/core/wheel-controller';
 import { AT_ONCE, type Pace } from '../../terminal/glide';
@@ -13,8 +18,6 @@ import { loadEngine } from '../support/wasm';
 
 interface Options {
   engine?: WheelEngine;
-  cellHeight?: number;
-  hasCanvas?: boolean;
   /** What the mouse encoder returns, `<button>` by default. */
   encoded?: string;
 }
@@ -25,9 +28,8 @@ function wheelOn(options: Options = {}) {
   const log: string[] = [];
   const container = new RecordingTarget('container');
   const host: WheelHost = {
-    engine: () => options.engine,
-    cellHeight: () => ('cellHeight' in options ? options.cellHeight : 20),
-    hasCanvas: () => options.hasCanvas ?? true,
+    engine: () => options.engine ?? engineIn({}),
+    cellHeight: () => 20,
     rows: () => 10,
     mouseScrollSpeed: () => 1,
     encodeMouse: (event) => options.encoded ?? `<${event.button}>`,
@@ -95,7 +97,6 @@ describe('WheelController listener', () => {
     const controller = new WheelController({
       engine: () => engineIn({ alternate: true }),
       cellHeight: () => 20,
-      hasCanvas: () => true,
       rows: () => 10,
       mouseScrollSpeed: () => 1,
       encodeMouse: () => '',
@@ -146,14 +147,8 @@ describe('WheelController routing', () => {
     ]);
   });
 
-  test('no ticks before open(), nor while the encoder sends nothing', () => {
-    const tracking = engineIn({ tracking: true });
-    for (const options of [{ cellHeight: undefined }, { hasCanvas: false }]) {
-      const t = wheelOn({ engine: tracking, ...options });
-      t.controller.handle(wheelEvent(3).event);
-      expect(t.pushed).toEqual([]);
-    }
-    const silent = wheelOn({ engine: tracking, encoded: '' });
+  test('no ticks while the encoder sends nothing', () => {
+    const silent = wheelOn({ engine: engineIn({ tracking: true }), encoded: '' });
     silent.controller.handle(wheelEvent(3).event);
     expect(silent.pushed).toEqual([]);
   });
@@ -167,8 +162,8 @@ describe('WheelController routing', () => {
     expect(app.pushed).toEqual([['\x1bOB', 1, 2, AT_ONCE]]);
   });
 
-  test('arrows count 20 px cells before open(), and a part line sends nothing yet', () => {
-    const t = wheelOn({ engine: engineIn({ alternate: true }), cellHeight: undefined });
+  test("arrows count the cells' height, and a part line sends nothing yet", () => {
+    const t = wheelOn({ engine: engineIn({ alternate: true }) });
     const pixels = (deltaY: number) => wheelEvent(deltaY, { deltaMode: 0 }).event;
     t.controller.handle(pixels(30));
     t.controller.handle(pixels(10));
@@ -179,11 +174,9 @@ describe('WheelController routing', () => {
   });
 
   test('the normal screen scrollback is left to the embedder', () => {
-    for (const engine of [engineIn({}), undefined]) {
-      const t = wheelOn({ engine });
-      t.controller.handle(wheelEvent(3).event);
-      expect(t.pushed).toEqual([]);
-    }
+    const t = wheelOn({ engine: engineIn({}) });
+    t.controller.handle(wheelEvent(3).event);
+    expect(t.pushed).toEqual([]);
   });
 });
 
@@ -208,8 +201,8 @@ describe('WheelController in mouse-tracking apps', () => {
         getMetrics: () => ({ width: 10, height: 20 }),
         setHoveredLinkRange: () => {},
       }),
-      links: () => undefined,
-      selection: () => undefined,
+      links: () => ({}) as LinkSource,
+      selection: () => ({}) as MenuSelection,
       rows: () => 10,
       cols: () => 40,
       viewportY: () => 0,
@@ -222,7 +215,6 @@ describe('WheelController in mouse-tracking apps', () => {
     const wheel = new WheelController({
       engine: () => wasmTerm,
       cellHeight: () => 20,
-      hasCanvas: () => true,
       rows: () => 10,
       mouseScrollSpeed: () => 1,
       encodeMouse: (event) => mouse.encode(event),
