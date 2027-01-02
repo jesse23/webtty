@@ -73,6 +73,16 @@ export const MORE_STEPS: readonly Step[] = [
       await p.wheel(37);
     },
   ],
+  [
+    'the tab shown again while an update is held',
+    async (p) => {
+      // Nothing else paints until the update ends
+      await p.output('\x1b[?2026h');
+      await p.eval(`document.dispatchEvent(new Event('visibilitychange'))`);
+      await p.eval(`document.title = 'shown again'`);
+    },
+  ],
+  ['the end of the update', (p) => p.output('\x1b[?2026l\x1b]2;after it\x07')],
   ['a key, which goes to the bottom', (p) => p.keys('q')],
   [
     'find',
