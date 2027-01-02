@@ -7,8 +7,9 @@ import { keyMods } from '../../engine/key-types';
 import { type Disposable, listen } from '../../lifecycle/disposable-store';
 import { AT_ONCE, type Pace } from '../glide';
 import type { TerminalContext } from '../terminal-context';
-import type { MouseController } from './mouse-controller';
-import { TickPacer, type WheelAccumulator, wheelArrowKey, wheelArrows, wheelTicks } from './wheel';
+import { encodeMouse } from './mouse-report';
+import { TickPacer } from './tick-pacer';
+import { type WheelAccumulator, wheelArrowKey, wheelArrows, wheelTicks } from './wheel-ticks';
 
 /** DEC private mode 1: application cursor keys, which the arrow keys follow. */
 const APP_CURSOR_KEYS_MODE = 1;
@@ -27,12 +28,11 @@ export class WheelController implements Disposable {
 
   /**
    * Adds the wheel listener: capture, so it runs before the browser scrolls, and not
-   * passive, so it can cancel a zoom. `mouse` encodes the ticks; `pacer` sends them and the
-   * arrows over frames, by default to the app.
+   * passive, so it can cancel a zoom. `pacer` sends the ticks and the arrows over frames, by
+   * default to the app.
    */
   constructor(
     private readonly terminal: TerminalContext,
-    private readonly mouse: Pick<MouseController, 'encode'>,
     private readonly pacer: Pick<TickPacer, 'push' | 'cancel' | 'answered'> = new TickPacer(
       (data) => terminal.send(data),
     ),
@@ -95,7 +95,7 @@ export class WheelController implements Disposable {
     const pace = this.pace?.(e) ?? AT_ONCE;
     const ticks = wheelTicks(this.tickTravel, e, height, options.mouseScrollSpeed);
     if (ticks === 0) return;
-    const tick = this.mouse.encode({
+    const tick = encodeMouse(this.terminal, {
       action: 'press',
       button: ticks < 0 ? 'four' : 'five',
       mods: keyMods(e),

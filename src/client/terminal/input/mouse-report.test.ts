@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import type { MouseInput } from '../../engine/engine-types';
 import { Mods } from '../../engine/key-types';
 import { createDomWindow, type DomWindow } from '../../test-support/dom-window';
+import { mouseTracking, terminalContext } from '../../test-support/fake-terminal-context';
+import { loadEngine } from '../../test-support/wasm';
 import {
+  encodeMouse,
   MOUSE_BUTTONS,
-  type MouseEventReport,
   MouseReporter,
-  type MouseTrackingConfig,
   motionButton,
   mouseReportText,
+  mouseSurface,
 } from './mouse-report';
 
 // Mouse reports to the app (ADR 049, ADR 051): which presses, moves and releases reach
@@ -41,30 +44,22 @@ describe('MouseReporter', () => {
   let inner: HTMLElement;
   let outside: HTMLElement;
   let tracking: boolean;
-  let encoded: MouseEventReport[];
+  let encoded: MouseInput[];
   let sent: [string, boolean][];
 
   /** A reporter wired as the InputHandler wires it: presses on the container, the rest on the document. */
   function reporter(): MouseReporter {
-    const mouse = new MouseReporter(container, trackingConfig(), (data, report) =>
-      sent.push([data, report]),
-    );
+    const text = ({ action, button }: MouseInput) =>
+      action === 'motion' && button === 'middle' ? '' : `<${action}:${button}>`;
+    const terminal = terminalContext({
+      element: container,
+      ...mouseTracking(encoded, text, () => tracking),
+    });
+    const mouse = new MouseReporter(terminal, (data, report) => sent.push([data, report]));
     container.addEventListener('mousedown', (e) => mouse.down(e));
     dom.document.addEventListener('mouseup', (e) => mouse.up(e));
     dom.document.addEventListener('mousemove', (e) => mouse.move(e));
     return mouse;
-  }
-
-  function trackingConfig(): MouseTrackingConfig {
-    return {
-      hasMouseTracking: () => tracking,
-      encode: (event) => {
-        encoded.push(event);
-        return event.button === 'middle' && event.action === 'motion'
-          ? ''
-          : `<${event.action}:${event.button}>`;
-      },
-    };
   }
 
   /** Dispatches a mouse event on `target` and returns whether it was prevented. */
@@ -106,11 +101,11 @@ describe('MouseReporter', () => {
       action: 'press',
       button: 'left',
       mods: Mods.ALT,
-      clientX: 12,
-      clientY: 34,
+      x: 12,
+      y: 34,
       anyButtonPressed: true,
     });
-    expect(encoded[1]).toMatchObject({ clientX: -40, anyButtonPressed: true });
+    expect(encoded[1]).toMatchObject({ x: -40, anyButtonPressed: true });
     expect(encoded[2]).toMatchObject({ action: 'release', anyButtonPressed: false });
   });
 
@@ -214,5 +209,84 @@ describe('mouseReportText', () => {
 
   test('drops a report with raw bytes above 0x7f, which text frames cannot carry', () => {
     expect(mouseReportText(new Uint8Array([0x1b, 0x5b, 0x4d, 0x20, 0x80, 0x21]))).toBe('');
+  });
+});
+
+describe('mouseSurface', () => {
+  // A 9.6 x 19.2 px CSS cell at DPR 1.25 is 12 x 24 device pixels.
+  const grid = { left: 110, top: 57, cols: 100, rows: 30, cellWidth: 9.6, cellHeight: 19.2 };
+  const box = { left: 100, top: 50, right: 110 + 960 + 7, bottom: 57 + 576 + 3 };
+  const cellPx = { width: 12, height: 24 };
+  const surface = (x: number, y: number) => mouseSurface(x, y, grid, box, cellPx);
+
+  test('is the container in device-pixel cells, the padding around the grid', () => {
+    expect(surface(0, 0).geometry).toEqual({
+      screenWidth: 13 + 1200 + 9,
+      screenHeight: 9 + 720 + 4,
+      cellWidth: 12,
+      cellHeight: 24,
+      paddingTop: 9,
+      paddingRight: 9,
+      paddingBottom: 4,
+      paddingLeft: 13,
+    });
+  });
+
+  test('puts cell boundaries exactly where the CSS grid has them, at any column', () => {
+    // Column 99 (0-based) starts at 110 + 99 * 9.6 = 1060.4 CSS px
+    const cell = (x: number) => Math.floor((surface(x, 60).x - 13) / 12);
+    expect(cell(1060.3)).toBe(98);
+    expect(cell(1060.5)).toBe(99);
+    expect(cell(110)).toBe(0);
+    const row = (y: number) => Math.floor((surface(120, y).y - 9) / 24);
+    expect(row(57 + 29 * 19.2 - 0.1)).toBe(28);
+    expect(row(57 + 29 * 19.2 + 0.1)).toBe(29);
+  });
+
+  test('positions in the padding fall before or after the grid', () => {
+    expect(surface(101, 51).x).toBeLessThan(13);
+    expect(surface(101, 51).y).toBeLessThan(9);
+    expect(surface(1075, 60).x).toBeGreaterThan(13 + 1200);
+  });
+
+  test('a grid past the container edge has no negative padding', () => {
+    const tight = mouseSurface(
+      0,
+      0,
+      grid,
+      { left: 120, top: 60, right: 1000, bottom: 600 },
+      cellPx,
+    );
+    expect(tight.geometry).toMatchObject({
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+    });
+  });
+});
+
+describe('encodeMouse', () => {
+  test('encodes at the pointer cell in the app mode', async () => {
+    const term = (await loadEngine()).createTerminal(30, 4);
+    term.write('\x1b[?1000h\x1b[?1006h');
+    const terminal = terminalContext({
+      element: { getBoundingClientRect: () => ({ left: 0, top: 0, right: 240, bottom: 64 }) },
+      canvas: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+      renderer: { scrollOffset: 0, getMetrics: () => ({ width: 8, height: 16 }) },
+      engine: term,
+      cols: 30,
+      rows: 4,
+    });
+    const report = {
+      action: 'press',
+      button: 'left',
+      mods: 0,
+      clientX: 8 * 6 + 1,
+      clientY: 16 * 2 + 1,
+      anyButtonPressed: false,
+    } as const;
+    expect(encodeMouse(terminal, report)).toBe('\x1b[<0;7;3M');
+    term.free();
   });
 });

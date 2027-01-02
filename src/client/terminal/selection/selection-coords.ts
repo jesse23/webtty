@@ -1,7 +1,7 @@
 // Derived from coder/ghostty-web lib/selection-manager.ts (MIT, see LICENSE and PROVENANCE.md in terminal/).
 // Selection coordinates (util): the range between the two ends in viewport rows, and the
 // drag and canvas-edge maths of the selection gestures (ADR 043, ADR 061). Pixels to cells
-// and viewport rows to screen rows are in terminal-geometry.ts.
+// and viewport rows to screen rows are in pointer-cell.ts.
 
 import type { ScreenCell } from '../../engine/engine-types';
 import type { CellRange } from '../cell-range';

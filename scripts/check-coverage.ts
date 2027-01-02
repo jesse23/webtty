@@ -48,7 +48,7 @@ export const PURE_MODULES: readonly string[] = [
   'src/client/features/scroll/scroll-split.ts',
   'src/client/layout/edge-rects.ts',
   'src/client/layout/fit-insets.ts',
-  'src/client/terminal/terminal-geometry.ts',
+  'src/client/terminal/pointer-cell.ts',
   'src/client/engine/blood/key-protocol-reply.ts',
   'src/client/engine/blood/text-mime.ts',
   'src/client/terminal/input/key-encoding.ts',

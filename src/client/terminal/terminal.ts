@@ -17,6 +17,7 @@ import {
   anchorTextarea,
   createInputTextarea,
   createTerminalCanvas,
+  cursorCellOffset,
   focusTextareaOnPress,
   prepareContainer,
 } from './dom-setup';
@@ -24,16 +25,17 @@ import { FindController } from './find-controller';
 import { FocusTracker } from './focus-tracker';
 import type { Pace } from './glide';
 import { InputHandler } from './input/input-handler';
-import { MouseController } from './input/mouse-controller';
+import { RightClickMenu } from './input/right-click';
 import { WheelController } from './input/wheel-controller';
+import { LinkHover } from './links/link-hover';
 import { rendererOptions, toEngineConfig, unfilledBackground } from './option-mapping';
+import { cellDevicePixels } from './render/device-pixel-ratio';
 import { CanvasRenderer } from './render/renderer';
 import { RenderLoop } from './render-loop';
 import { ScrollbarController } from './scrollbar-controller';
 import { SelectionManager } from './selection/selection-manager';
 import { SyncHold } from './sync-hold';
 import type { TerminalContext } from './terminal-context';
-import { cellDevicePixels, cursorCellOffset } from './terminal-geometry';
 import type { ITerminalOptions, ITheme } from './terminal-options';
 import { Viewport } from './viewport';
 import { WritePipeline } from './write-pipeline';
@@ -71,8 +73,6 @@ export class Terminal implements TerminalContext {
   private readonly selection: SelectionManager;
   /** The scrollbar's press, drag and fade (ADR 043). */
   private readonly scrollbar: ScrollbarController;
-  /** Link hover and clicks, the mouse reports and the right-click route (ADR 049, ADR 051). */
-  private readonly mouse: MouseController;
   /** Output into the engine and every step after it, in a fixed order. */
   private readonly writes: WritePipeline;
   /** One frame after another, each in a fixed order. */
@@ -155,8 +155,6 @@ export class Terminal implements TerminalContext {
       const input = new InputHandler(this, {
         send: (data, mouseReport) => this.input(data, mouseReport),
         copySelection: () => this.copySelection(),
-        // Made later: its listeners come after the selection's
-        mouse: { encode: (event) => this.mouse.encode(event) },
       });
       disposables.add(input);
       this.selection = disposables.add(new SelectionManager(this));
@@ -166,16 +164,11 @@ export class Terminal implements TerminalContext {
         new ScrollbarController(this, (opacity) => this.renderFrame(false, opacity)),
       );
       const { finder, scrollbar, selection, sync, viewport } = this;
-      this.mouse = disposables.add(
-        new MouseController(this, {
-          selection,
-          scrollbar,
-          requestPaste: () => this.pasteRequest.fire(),
-        }),
-      );
+      disposables.add(new LinkHover(this, scrollbar));
+      disposables.add(new RightClickMenu(this, selection, () => this.pasteRequest.fire()));
       // A scrollbar drag ends wherever the button is released
       scrollbar.watchRelease(document);
-      this.wheel = disposables.add(new WheelController(this, this.mouse));
+      this.wheel = disposables.add(new WheelController(this));
       this.writes = disposables.add(
         new WritePipeline(this, {
           viewport,

@@ -165,7 +165,7 @@ terminal/
   terminal.ts           facade: Terminal (its API and events; makes its parts)              (≤ 600)
   terminal-options.ts   the options a page gives
   terminal-context.ts   what the parts see of the Terminal; they import this, never terminal.ts
-  option-mapping.ts  dom-setup.ts  terminal-geometry.ts  cell-range.ts
+  option-mapping.ts  dom-setup.ts  pointer-cell.ts  cell-range.ts
   viewport.ts  focus-tracker.ts  find-controller.ts  write-pipeline.ts  render-loop.ts  scrollbar-controller.ts
   sync-hold.ts (painting held during an app's synchronized update)  sync-scan.ts  glide.ts
   render/               renderer.ts   facade: CanvasRenderer                                (≤ 400 until it is split)
@@ -173,10 +173,10 @@ terminal/
                         row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts  decoration-tracker.ts  viewport-clip.ts
                         search-highlights.ts  app-colors.ts (the default colours a program changed, ADR 073)
   input/                input-handler.ts   facade: InputHandler
-                        key-encoding.ts  text-input.ts (SentText)  mouse-report.ts  mouse-controller.ts  right-click.ts  wheel.ts  wheel-controller.ts
+                        key-encoding.ts  text-input.ts (SentText)  mouse-report.ts  right-click.ts  wheel-controller.ts  wheel-ticks.ts  tick-pacer.ts
   selection/            selection-manager.ts   facade: SelectionManager state + API
                         selection-coords.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
-  links/                find-link.ts
+  links/                find-link.ts  link-hover.ts
 ```
 
 The engine is beside it, so that either side can change without the other (ADR 079):

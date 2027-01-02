@@ -1,7 +1,7 @@
 // webtty (ADR 045, ADR 066), not from upstream.
 // A value that moves toward a target a frame at a time (object): the one motion behind
 // scrolling's glides, for the scrollback position (the app's smooth-scroll.ts) and for
-// the scroll ticks paced to apps (wheel.ts).
+// the scroll ticks paced to apps (tick-pacer.ts).
 
 /** One frame at 60 Hz. */
 export const FRAME_MS = 1000 / 60;

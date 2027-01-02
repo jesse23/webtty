@@ -1,6 +1,6 @@
 // webtty (ADR 039, ADR 061), not from upstream.
-// The device pixel ratio the canvas is drawn at (util): rounded up to a whole ratio, and
-// followed as it changes through a re-armed resolution media query.
+// The device pixel ratio (util): the whole one the canvas is drawn at, the page's own as it
+// changes, followed through a re-armed resolution media query, and a cell in its pixels.
 
 /**
  * The ratio the canvas is drawn at: the device pixel ratio rounded up to a whole
@@ -37,4 +37,27 @@ export function watchDevicePixelRatio(
   };
   arm();
   return () => stop();
+}
+
+/**
+ * A cell's size in whole device pixels, as the engine reports it to programs (XTWINOPS
+ * 14/16/18/19 t, mode 2048): the CSS cell times `devicePixelRatio`, rounded, at least 1.
+ * Programs size their image frames as columns times this, so the kitty feature asks for it
+ * too. (webtty, ADR 042)
+ */
+export function deviceCellPixels(cssCell: number, dpr: number): number {
+  return Math.max(1, Math.round(cssCell * dpr));
+}
+
+/** The page's device pixel ratio, 1 outside a browser or when the window reports none. */
+export function pageDevicePixelRatio(): number {
+  return (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+}
+
+/** A `cell` of CSS pixels in whole device pixels (deviceCellPixels on each side). (webtty, ADR 042) */
+export function cellDevicePixels(
+  cell: { width: number; height: number },
+  dpr: number = pageDevicePixelRatio(),
+): { width: number; height: number } {
+  return { width: deviceCellPixels(cell.width, dpr), height: deviceCellPixels(cell.height, dpr) };
 }

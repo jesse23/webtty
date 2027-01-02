@@ -10,8 +10,8 @@ import type { Clock } from '../../lifecycle/clock';
 import { DisposableStore, type ListenerTarget, listen } from '../../lifecycle/disposable-store';
 import type { CellRange } from '../cell-range';
 import { pressToApp } from '../input/right-click';
+import { pointerCell, viewportRowToBufferRow } from '../pointer-cell';
 import type { TerminalContext } from '../terminal-context';
-import { pointerCell, viewportRowToBufferRow } from '../terminal-geometry';
 import {
   AUTO_SCROLL_LINES,
   AutoScroll,
