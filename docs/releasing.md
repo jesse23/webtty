@@ -14,15 +14,11 @@ The button "Run workflow" on GitHub shows only once `release.yml` on `main` has 
 
 ## Once, before the first beta
 
-npm lets a workflow publish a package only if it exists. So you publish an empty first version of the four system packages by hand, and then name the workflow that may publish them. Do it right before the beta: npm wants the first release through the workflow within two days. That counts for each package: if the beta stops after two of the four and stays so for longer, the other two have to be set up again with step 4 before you go on. `webtty` itself is set up already.
+npm lets a workflow publish a package only if it exists. So you publish an empty first version of the four system packages by hand, and then name the workflow that may publish them. Do it right before the beta: npm wants the first release through the workflow within two days. That counts for each package: if the beta stops after two of the four and stays so for longer, the other two have to be set up again with step 3 before you go on. `webtty` itself is set up already.
 
-You need Node 22.14 or later, npm 11.15 or later (`npm --version`), Bun, and two-factor login on your npm account.
+You need Node 22.14 or later, npm 11.15 or later (`npm --version`), Bun, and two-factor login on your npm account. The packages are in the npm organisation `cd6oy`, so the account has to be one of its owners.
 
-1. **Get the organisation.** On [npmjs.com](https://www.npmjs.com), click your picture, then "Add an Organization". Name: `webtty`. Choose "Unlimited public packages", which is free, and "Create". You should see the page of the organisation `webtty`.
-
-   **If the name is not to be had,** use your own scope, which needs no organisation. In `scripts/npm-packages/packages.ts` change `'@webtty/'` to `'@jesse23/webtty-'`, change the names in the release process, and merge that into `next`. Then go on here; the commands are the same.
-
-2. **Log in and make the placeholders.**
+1. **Log in and make the placeholders.**
 
    ```sh
    npm login
@@ -31,17 +27,17 @@ You need Node 22.14 or later, npm 11.15 or later (`npm --version`), Bun, and two
    bun scripts/release/placeholders.ts placeholders
    ```
 
-   You should see your npm name, then four lines such as `placeholders/darwin-arm64: @webtty/darwin-arm64@0.0.0-placeholder`.
+   You should see your npm name, then four lines such as `placeholders/darwin-arm64: @cd6oy/webtty-darwin-arm64@0.0.0-placeholder`.
 
-3. **Publish them.** npm may ask you to confirm in the browser.
+2. **Publish them.** npm may ask you to confirm in the browser.
 
    ```sh
    for folder in ./placeholders/*; do npm publish "$folder" --access public --tag placeholder; done
    ```
 
-   You should see four lines that start with `+`, such as `+ @webtty/darwin-arm64@0.0.0-placeholder`.
+   You should see four lines that start with `+`, such as `+ @cd6oy/webtty-darwin-arm64@0.0.0-placeholder`.
 
-4. **Let the workflow publish them.** This asks for two-factor login.
+3. **Let the workflow publish them.** This asks for two-factor login.
 
    ```sh
    for folder in ./placeholders/*; do
@@ -53,7 +49,7 @@ You need Node 22.14 or later, npm 11.15 or later (`npm --version`), Bun, and two
 
    For each you should see `jesse23/webtty`, `release.yml` and the permission to publish. The same can be done on the website: the package, "Settings", "Trusted Publisher", "GitHub Actions", with organization or user `jesse23`, repository `webtty`, workflow filename `release.yml`, no environment, and `npm publish` allowed.
 
-5. **Start the beta,** as below.
+4. **Start the beta,** as below.
 
 ## A beta
 

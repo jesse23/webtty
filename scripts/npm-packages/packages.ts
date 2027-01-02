@@ -6,7 +6,7 @@ export const SYSTEMS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64'
 export type System = (typeof SYSTEMS)[number];
 
 /** What the name of a system's package starts with. This line is the only place that says it. */
-export const SYSTEM_PACKAGE = '@webtty/';
+export const SYSTEM_PACKAGE = '@cd6oy/webtty-';
 
 export const MAIN_PACKAGE = 'webtty';
 /** The launcher, in `webtty`, and the program, in the package of a system. */

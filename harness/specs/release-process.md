@@ -15,7 +15,7 @@ Decided in [ADR 082](../adrs/082.release-process.npm-packages.md).
 | Package | Content |
 |---|---|
 | `webtty` | The launcher `bin/webtty`, a shell script. `optionalDependencies` names the packages below, each with exactly its own version |
-| `@webtty/darwin-arm64`, `@webtty/darwin-x64`, `@webtty/linux-arm64`, `@webtty/linux-x64` | The program for that system, with `os` and `cpu`, and `THIRD_PARTY_LICENSES`, the licences of all that is in it |
+| `@cd6oy/webtty-darwin-arm64`, `@cd6oy/webtty-darwin-x64`, `@cd6oy/webtty-linux-arm64`, `@cd6oy/webtty-linux-x64` | The program for that system, with `os` and `cpu`, and `THIRD_PARTY_LICENSES`, the licences of all that is in it |
 
 Each also has `package.json`, `README.md` and `LICENSE`. All of it is in `scripts/npm-packages/`; the first part of the names is `SYSTEM_PACKAGE` in `packages.ts`, and nothing else has to change with it but this SPEC. `webtty` must have no `dist/client-browser.js`: a server of webtty 2 that still runs would serve it as its own page (ADR 080).
 
