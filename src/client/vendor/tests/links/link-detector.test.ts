@@ -33,7 +33,9 @@ function screen(output: string, cols = 80) {
     const found = new Set<ILink>();
     for (let col = -1; col <= cols; col++) {
       const link = await detector.getLinkAt(col, row);
-      if (link) found.add(link);
+      if (!link) continue;
+      found.add(link);
+      expect(col).toBeWithin(link.range.start.x, link.range.end.x + 1);
     }
     return [...found].map(({ text, range }) => {
       expect([range.start.y, range.end.y]).toEqual([row, row]);

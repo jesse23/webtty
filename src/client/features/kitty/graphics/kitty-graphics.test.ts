@@ -37,6 +37,15 @@ describe('a=t followed by a=p', () => {
     expect(h.written).toEqual([`\n${ESC}[5G`]);
   });
 
+  test("puts the image on the cursor's cell", async () => {
+    const h = graphicsHarness();
+    h.g.feed(apc('a=t,f=32,s=20,v=40,i=1', zeros(20 * 40 * 4)) + apc('a=p,i=1'));
+    await flush();
+    h.clock.frame();
+    // Column 2 and row 3, at 10x20 px cells
+    expect(h.shown.map(({ rect }) => rect.slice(4))).toEqual([[20, 60, 20, 40]]);
+  });
+
   test('a=p for an id never transmitted is ENOENT', () => {
     const h = graphicsHarness();
     h.g.feed(apc('a=p,i=9'));
