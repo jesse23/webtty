@@ -61,7 +61,7 @@ src/client/
                           writes by engine/replay.test.ts
 ```
 
-The TypeScript in `terminal/` is excluded from Biome so Coder's lines are not reformatted and webtty's edits stay readable as diffs, and is type-checked with the rest of `src/`. webtty's edits to it are tracked in git and listed in its `PROVENANCE.md`.
+`terminal/` is type-checked, linted, formatted and measured like the rest of `src/`. What webtty changed in Coder's code is tracked in git and listed in its `PROVENANCE.md`.
 
 ## Page
 

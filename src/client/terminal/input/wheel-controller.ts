@@ -4,11 +4,11 @@
 // over frames (ADR 045, ADR 049). Moved out of terminal.ts (ADR 061).
 
 import { keyMods } from '../../engine/key-types';
-import { AT_ONCE, type Pace } from '../glide';
 import { type Disposable, listen } from '../../lifecycle/disposable-store';
-import { TickPacer, type WheelAccumulator, wheelArrowKey, wheelArrows, wheelTicks } from './wheel';
-import type { MouseController } from './mouse-controller';
+import { AT_ONCE, type Pace } from '../glide';
 import type { TerminalContext } from '../terminal-context';
+import type { MouseController } from './mouse-controller';
+import { TickPacer, type WheelAccumulator, wheelArrowKey, wheelArrows, wheelTicks } from './wheel';
 
 /** DEC private mode 1: application cursor keys, which the arrow keys follow. */
 const APP_CURSOR_KEYS_MODE = 1;
@@ -71,7 +71,7 @@ export class WheelController implements Disposable {
     if (e.ctrlKey) e.preventDefault();
     e.stopPropagation();
 
-    if (this.customHandler && this.customHandler(e)) return;
+    if (this.customHandler?.(e)) return;
 
     const { engine } = this.terminal;
     // App tracks the mouse (e.g. vim `set mouse=a`): report scroll ticks as mouse

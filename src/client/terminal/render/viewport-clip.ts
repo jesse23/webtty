@@ -30,7 +30,7 @@ export interface VisibleArea {
  */
 export function createDrawingCanvas(
   doc: Pick<Document, 'createElement'>,
-  element: HTMLCanvasElement
+  element: HTMLCanvasElement,
 ): HTMLCanvasElement {
   const canvas = doc.createElement('canvas');
   canvas.style.position = 'absolute';
@@ -98,9 +98,7 @@ export class ViewportClip {
     this.readRow = last;
     this.readVersion = version;
     const row = rowAt(last);
-    this.endsInRow =
-      row?.cells.slice(0, cols).some((cell) => isPowerline(cell.codepoint)) ??
-      false;
+    this.endsInRow = row?.cells.slice(0, cols).some((cell) => isPowerline(cell.codepoint)) ?? false;
   }
 
   /** The part in view at ratio `dpr` and rows `cellHeight` high, tagged with `version`. */

@@ -10,10 +10,10 @@ import type { TerminalEffects } from '../engine/engine-types';
 import { browserClock, type Clock } from '../lifecycle/clock';
 import type { FindController } from './find-controller';
 import type { FocusTracker } from './focus-tracker';
+import type { WheelController } from './input/wheel-controller';
 import type { SyncHold } from './sync-hold';
 import type { TerminalContext } from './terminal-context';
 import type { Viewport } from './viewport';
-import type { WheelController } from './input/wheel-controller';
 
 /** The parts a write goes through after the engine, and what it reports to the terminal. */
 export interface WriteSteps {

@@ -3,8 +3,8 @@
 // options, with the theme's CSS colours as numbers (ADR 061).
 
 import type { EngineTerminalConfig } from '../engine/engine-types';
-import type { ITerminalOptions } from './terminal-options';
 import type { RendererOptions } from './render/renderable';
+import type { ITerminalOptions } from './terminal-options';
 
 /**
  * A CSS colour as 0xRRGGBB (`#rgb`, `#rrggbb` or `rgb(r, g, b)`), or undefined when it is
@@ -77,7 +77,7 @@ export function toEngineConfig(options: ITerminalOptions): EngineTerminalConfig 
  * a black cell is black there; else unset, which is black. (webtty, ADR 073, ADR 078)
  */
 export function unfilledBackground(
-  options: Pick<ITerminalOptions, 'theme' | 'colorScheme'>
+  options: Pick<ITerminalOptions, 'theme' | 'colorScheme'>,
 ): number | undefined {
   return options.colorScheme === 'light' ? parseThemeColor(options.theme.background) : undefined;
 }

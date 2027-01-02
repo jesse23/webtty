@@ -7,14 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": [
-      "**",
-      "!**/node_modules",
-      "!**/dist",
-      "!harness/.harness-lock.json",
-      "!src/client/terminal/**/*.ts",
-      "src/client/terminal/**/*.test.ts"
-    ]
+    "includes": ["**", "!**/node_modules", "!**/dist", "!harness/.harness-lock.json"]
   },
   "formatter": {
     "enabled": true,

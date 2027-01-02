@@ -4,8 +4,8 @@
 // encoder reports it (ADR 049, ADR 051, ADR 061).
 
 import type { MouseButton, MouseInput } from '../../engine/engine-types';
-import { pressToApp } from './right-click';
 import { keyMods } from '../../engine/key-types';
+import { pressToApp } from './right-click';
 
 /** A mouse event to report, at a client (viewport) position. (webtty, ADR 049) */
 export type MouseEventReport = Omit<MouseInput, 'x' | 'y'> & { clientX: number; clientY: number };

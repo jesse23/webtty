@@ -23,7 +23,7 @@ export class ScrollbarPainter {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly settings: PaintSettings,
-    private readonly counter: DrawCounter
+    private readonly counter: DrawCounter,
   ) {}
 
   /**
@@ -52,7 +52,7 @@ export class ScrollbarPainter {
     scrollbackLength: number,
     visibleRows: number,
     opacity: number,
-    row: number
+    row: number,
   ): void {
     this.counter.draws++;
     const { metrics, theme, devicePixelRatio } = this.settings;

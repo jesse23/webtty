@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-// Enforces the per-layer coverage targets of harness/specs/architecture.md over bun's lcov
-// report (entry, ADR 064). Bun's coverageThreshold is one global floor (bunfig.toml), so
-// this script reads coverage/lcov.info, written by `bun test --coverage
-// --coverage-reporter=lcov`, and checks each layer and the listed pure modules.
+// Enforces the coverage targets of harness/specs/architecture.md over bun's lcov report
+// (entry, ADR 064). Bun's coverageThreshold counts test support too (bunfig.toml), so this
+// script reads coverage/lcov.info, written by `bun test --coverage
+// --coverage-reporter=lcov`, and checks the page's own code and the listed pure modules.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,26 +17,8 @@ export interface FileCoverage {
   functionsHit: number;
 }
 
-/** A layer of the tree and the share of its lines and functions the tests must run. */
-export interface LayerTarget {
-  name: string;
-  /** Matches a repo-relative source path of this layer. */
-  pattern: RegExp;
-  lines: number;
-  functions: number;
-}
-
-/** The layers, in report order; a file belongs to the first that matches (ADR 064). */
-export const LAYER_TARGETS: readonly LayerTarget[] = [
-  {
-    name: 'vendor',
-    pattern: /^src\/client\/(terminal|engine|lifecycle)\//,
-    lines: 0.85,
-    functions: 0.8,
-  },
-  // All the rest, so that no file is in no layer
-  { name: 'client', pattern: /^src\//, lines: 0.95, functions: 0.9 },
-];
+/** The share of the page's lines and functions the tests must run (ADR 064). */
+export const TARGET = { lines: 0.95, functions: 0.9 };
 
 /** Pure modules: table-driven tests run every line, and a test must load each one. */
 export const PURE_MODULES: readonly string[] = [
@@ -80,7 +62,7 @@ export const PURE_MODULES: readonly string[] = [
 /**
  * Source files no test loads, so bun writes no lcov record for them: type-only modules
  * (nothing runs) and the thin entry (it only calls the tested root). Any other source
- * file missing from the report fails, so a new untested module cannot hide from its layer.
+ * file missing from the report fails, so a new untested module cannot hide.
  */
 export const NOT_LOADED: readonly string[] = [
   'src/client/app/client-context.ts',
@@ -118,10 +100,9 @@ export function parseLcov(text: string, root: string): FileCoverage[] {
   return out;
 }
 
-/** The coverage target a source file counts toward, or undefined for test code and scripts. */
-export function coverageLayerOf(file: string): LayerTarget | undefined {
-  if (isTestCode(file)) return undefined;
-  return LAYER_TARGETS.find((layer) => layer.pattern.test(file));
+/** Whether a file counts toward the target: the source of the page, not its tests and not scripts. */
+export function isCounted(file: string): boolean {
+  return file.startsWith('src/') && !isTestCode(file);
 }
 
 /** A share of `found` that was hit; nothing to hit counts as all of it. */
@@ -129,36 +110,30 @@ export function ratio(hit: number, found: number): number {
   return found === 0 ? 1 : hit / found;
 }
 
-/** A layer's summed counts, for the report and the check. */
-export interface LayerTotals extends LayerTarget {
-  totals: Omit<FileCoverage, 'file'>;
-}
-
-/** Sums the files of each layer; a layer no test loaded has zero counts. */
-export function totalsByLayer(files: readonly FileCoverage[]): LayerTotals[] {
-  const layers = LAYER_TARGETS.map((target) => ({ ...target, totals: { ...ZERO } }));
+/** The summed counts of the files that count. */
+export function totalsOf(files: readonly FileCoverage[]): Omit<FileCoverage, 'file'> {
+  const totals = { ...ZERO };
   for (const file of files) {
-    const name = coverageLayerOf(file.file)?.name;
-    const layer = layers.find((candidate) => candidate.name === name);
-    if (!layer) continue;
-    layer.totals.linesFound += file.linesFound;
-    layer.totals.linesHit += file.linesHit;
-    layer.totals.functionsFound += file.functionsFound;
-    layer.totals.functionsHit += file.functionsHit;
+    if (!isCounted(file.file)) continue;
+    totals.linesFound += file.linesFound;
+    totals.linesHit += file.linesHit;
+    totals.functionsFound += file.functionsFound;
+    totals.functionsHit += file.functionsHit;
   }
-  return layers;
+  return totals;
 }
 
 const percent = (share: number): string => `${(share * 100).toFixed(2)}%`;
 
-/** One report line per layer: its lines and functions against the targets. */
-export function formatLayer(layer: LayerTotals): string {
-  const { linesHit, linesFound, functionsHit, functionsFound } = layer.totals;
-  return `${layer.name.padEnd(8)} lines ${percent(ratio(linesHit, linesFound)).padStart(7)} (≥ ${percent(layer.lines)})  functions ${percent(ratio(functionsHit, functionsFound)).padStart(7)} (≥ ${percent(layer.functions)})`;
+/** The report line: lines and functions against the target. */
+export function formatTotals(totals: Omit<FileCoverage, 'file'>): string {
+  const lines = percent(ratio(totals.linesHit, totals.linesFound));
+  const functions = percent(ratio(totals.functionsHit, totals.functionsFound));
+  return `lines ${lines} (≥ ${percent(TARGET.lines)}), functions ${functions} (≥ ${percent(TARGET.functions)})`;
 }
 
 /**
- * Every target the report misses: a layer under its shares, a pure module not at 100%,
+ * Every target the report misses: the page under its shares, a pure module not at 100%,
  * or one of `sources` (the tree's source files) with no record and not in NOT_LOADED.
  */
 export function coverageFailures(
@@ -166,18 +141,12 @@ export function coverageFailures(
   sources: readonly string[] = [],
 ): string[] {
   const failures: string[] = [];
-  for (const layer of totalsByLayer(files)) {
-    const { linesHit, linesFound, functionsHit, functionsFound } = layer.totals;
-    if (ratio(linesHit, linesFound) < layer.lines) {
-      failures.push(
-        `${layer.name}: lines ${percent(ratio(linesHit, linesFound))} < ${percent(layer.lines)}`,
-      );
-    }
-    if (ratio(functionsHit, functionsFound) < layer.functions) {
-      failures.push(
-        `${layer.name}: functions ${percent(ratio(functionsHit, functionsFound))} < ${percent(layer.functions)}`,
-      );
-    }
+  const totals = totalsOf(files);
+  const lines = ratio(totals.linesHit, totals.linesFound);
+  const functions = ratio(totals.functionsHit, totals.functionsFound);
+  if (lines < TARGET.lines) failures.push(`lines ${percent(lines)} < ${percent(TARGET.lines)}`);
+  if (functions < TARGET.functions) {
+    failures.push(`functions ${percent(functions)} < ${percent(TARGET.functions)}`);
   }
   const byFile = new Map(files.map((file) => [file.file, file]));
   for (const pure of PURE_MODULES) {
@@ -195,7 +164,7 @@ export function coverageFailures(
   return failures;
 }
 
-/** The source files under `root`/src that count toward a layer, repo-relative and sorted. */
+/** The source files under `root`/src that count, repo-relative and sorted. */
 export function sourceFiles(root: string): string[] {
   const src = path.join(root, 'src');
   if (!fs.existsSync(src)) return [];
@@ -203,11 +172,11 @@ export function sourceFiles(root: string): string[] {
     .readdirSync(src, { recursive: true, encoding: 'utf8' })
     .map((entry) => `src/${entry.split(path.sep).join('/')}`)
     .filter((file) => file.endsWith('.ts') && !file.endsWith('.d.ts'))
-    .filter((file) => coverageLayerOf(file) !== undefined)
+    .filter(isCounted)
     .sort();
 }
 
-/** Reads the lcov report under `root`, prints the layers and failures, returns the exit code. */
+/** Reads the lcov report under `root`, prints the shares and failures, returns the exit code. */
 export function runCoverageCheck(
   root: string,
   print: (line: string) => void = console.log,
@@ -218,7 +187,7 @@ export function runCoverageCheck(
     return 1;
   }
   const files = parseLcov(fs.readFileSync(report, 'utf8'), root);
-  for (const layer of totalsByLayer(files)) print(formatLayer(layer));
+  print(formatTotals(totalsOf(files)));
   const failures = coverageFailures(files, sourceFiles(root));
   for (const failure of failures) print(`coverage: ${failure}`);
   print(

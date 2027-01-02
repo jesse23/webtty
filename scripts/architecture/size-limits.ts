@@ -2,48 +2,45 @@
 // (constants + util, ADR 059).
 
 import {
+  BLOOD_ROOT,
+  ENGINE_ROOT,
   isTestFile,
-  layerOf,
   lineCount,
   type SourceFile,
-  VENDOR_ROOT,
+  TERMINAL_ROOT,
   type Violation,
 } from './source-file';
 
-/** The limit on one file, in lines, and why it is not the default for its layer. */
+/** The limit on one file, in lines, and which limit it is. */
 export interface SizeLimit {
   max: number;
   reason: string;
 }
 
-/** App and script source (aim 200). */
+/** Source (aim 200). */
 export const SOURCE_LIMIT = 300;
-/** Vendored terminal source (aim 400). */
-export const VENDOR_LIMIT = 600;
 /** Test files (aim 600). */
 export const TEST_LIMIT = 800;
 
 /**
  * Files with limits of their own: the browser entry, which only starts the composition
- * root (ADR 060), and the vendored facades (ADR 061).
+ * root (ADR 060), the terminal, which has one method for each thing the page asks of it
+ * (ADR 061), and the interface of the engine, which is types only (ADR 079).
  */
 export const OWN_LIMITS: Record<string, number> = {
   'src/client/index.ts': 20,
-  [`${VENDOR_ROOT}terminal.ts`]: 600,
-  [`${VENDOR_ROOT}render/renderer.ts`]: 500,
-  [`${VENDOR_ROOT}input/input-handler.ts`]: 300,
-  [`${VENDOR_ROOT}selection/selection-manager.ts`]: 300,
+  [`${TERMINAL_ROOT}terminal.ts`]: 600,
+  [`${ENGINE_ROOT}engine-types.ts`]: 400,
+  // Until they are split
+  [`${TERMINAL_ROOT}render/renderer.ts`]: 400,
+  [`${TERMINAL_ROOT}render/cell-painter.ts`]: 310,
+  [`${BLOOD_ROOT}blood-terminal.ts`]: 310,
 };
 
 /** The limit that applies to `file`. */
 export function limitFor(file: string): SizeLimit {
   if (isTestFile(file)) return { max: TEST_LIMIT, reason: 'test file' };
-  if (file in OWN_LIMITS)
-    return {
-      max: OWN_LIMITS[file],
-      reason: 'entry or facade, limit in the SPEC tree',
-    };
-  if (layerOf(file) === 'vendor') return { max: VENDOR_LIMIT, reason: 'vendored source' };
+  if (file in OWN_LIMITS) return { max: OWN_LIMITS[file], reason: 'its own limit, in the SPEC' };
   return { max: SOURCE_LIMIT, reason: 'source' };
 }
 

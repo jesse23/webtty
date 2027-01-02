@@ -6,10 +6,13 @@
 // `2026` in it is decoded whole.
 
 /** A DEC private mode set whose modes include 2026. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control sequences start with ESC
 const SYNC_BEGIN_SEQ = /\x1b\[\?(?:\d*;)*2026(?:;\d*)*h/;
 /** A DEC private mode reset whose modes include 2026, the end of an update. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control sequences start with ESC
 const SYNC_END_SEQ = /\x1b\[\?(?:\d*;)*2026(?:;\d*)*l/g;
 /** The start of a DEC private mode set or reset, still open at the end of a chunk. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control sequences start with ESC
 const MODE_SET_PREFIX = /^\x1b(?:\[(?:\?[\d;]*)?)?$/;
 /** Longest tail kept as carry: a mode list longer than this is not an app's begin. */
 const MAX_CARRY = 32;

@@ -40,7 +40,7 @@ export function wheelTicks(
   acc: WheelAccumulator,
   e: Pick<WheelEvent, 'deltaY' | 'deltaMode'>,
   cellHeight: number,
-  speed: number
+  speed: number,
 ): number {
   // 0 is WheelEvent.DOM_DELTA_PIXEL.
   return accumulate(acc, e.deltaY, e.deltaMode === 0 ? Math.abs(e.deltaY) / cellHeight : speed);
@@ -58,11 +58,12 @@ export function wheelArrows(
   acc: WheelAccumulator,
   e: Pick<WheelEvent, 'deltaY' | 'deltaMode'>,
   cellHeight: number,
-  rows: number
+  rows: number,
 ): number {
   const amount = Math.abs(e.deltaY);
   // 0 is WheelEvent.DOM_DELTA_PIXEL, 1 DOM_DELTA_LINE.
-  const lines = e.deltaMode === 0 ? amount / cellHeight : e.deltaMode === 1 ? amount : amount * rows;
+  const lines =
+    e.deltaMode === 0 ? amount / cellHeight : e.deltaMode === 1 ? amount : amount * rows;
   return accumulate(acc, e.deltaY, lines);
 }
 

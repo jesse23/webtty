@@ -38,7 +38,7 @@ function firstWhere(n: number, past: (i: number) => boolean): number {
 export function matchesInRows(
   matches: Int32Array,
   first: number,
-  last: number
+  last: number,
 ): { from: number; to: number } {
   const n = matches.length >> 2;
   // Start rows fall along the list: the matches starting at or above `last` are a tail
@@ -56,7 +56,7 @@ export function highlightRows(
   highlights: SearchHighlights,
   first: number,
   last: number,
-  cols: number
+  cols: number,
 ): Map<number, HighlightSpan[]> {
   const { matches, selected } = highlights;
   const rows = new Map<number, HighlightSpan[]>();
@@ -107,7 +107,7 @@ export function viewportYToShow(
   match: ScreenRange,
   scrollback: number,
   viewportY: number,
-  rows: number
+  rows: number,
 ): number | null {
   const top = scrollback - Math.floor(viewportY);
   if (match.end.row >= top && match.start.row < top + rows) return null;
@@ -129,10 +129,10 @@ export function keptViewportY(
   viewportY: number,
   anchor: FindAnchor,
   row: number,
-  scrollback: number
+  scrollback: number,
 ): number {
   return Math.max(
     0,
-    Math.min(scrollback, viewportY + (scrollback - anchor.scrollback) + (anchor.row - row))
+    Math.min(scrollback, viewportY + (scrollback - anchor.scrollback) + (anchor.row - row)),
   );
 }

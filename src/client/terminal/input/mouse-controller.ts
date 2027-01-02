@@ -3,11 +3,9 @@
 // link clicks; the mouse reports' encoding (ADR 049); and the one right-click route
 // (ADR 051). Moved out of terminal.ts (ADR 061).
 
-import { type MouseEventReport, mouseReportText } from './mouse-report';
+import { browserClock, type Clock } from '../../lifecycle/clock';
 import { type Disposable, DisposableStore, listen } from '../../lifecycle/disposable-store';
 import { findLink, type Link } from '../links/find-link';
-import { MenuSource, rightClickAction } from './right-click';
-import { browserClock, type Clock } from '../../lifecycle/clock';
 import type { ScrollbarController } from '../scrollbar-controller';
 import type { TerminalContext } from '../terminal-context';
 import {
@@ -17,6 +15,8 @@ import {
   pointerCell,
   viewportRowToBufferRow,
 } from '../terminal-geometry';
+import { type MouseEventReport, mouseReportText } from './mouse-report';
+import { MenuSource, rightClickAction } from './right-click';
 
 /** Link hover checks run at most once per this many milliseconds (about 60 fps). */
 const MOUSE_MOVE_THROTTLE_MS = 16;

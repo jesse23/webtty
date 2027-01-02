@@ -3,12 +3,17 @@
 // decorations, on the context it is given, with the colour precedence in two pure
 // functions. The per-cell hot path: no allocation per cell beyond the colour string (ADR 061).
 
-import { CellFlags, type EngineCell, type EngineRow, KITTY_PLACEHOLDER } from '../../engine/cell-types';
-import { highlightAt } from './search-highlights';
+import {
+  CellFlags,
+  type EngineCell,
+  type EngineRow,
+  KITTY_PLACEHOLDER,
+} from '../../engine/cell-types';
 import { cellInRange } from '../cell-range';
 import { drawCellShape, isCellShape } from './cell-shapes';
 import type { PaintTheme } from './default-theme';
 import type { FrameDecorations, PaintSettings } from './renderable';
+import { highlightAt } from './search-highlights';
 
 // The last colour `rgbToCSS` wrote: neighbouring cells mostly share theirs
 let lastRgb = -1;
@@ -37,7 +42,7 @@ export function cellBackground(
   match: 0 | 1 | 2,
   theme: PaintTheme,
   unfilled = 0,
-  filled = unfilled
+  filled = unfilled,
 ): string | null {
   // Selection background replaces cell background
   if (selected) return theme.selectionBackground;
@@ -64,7 +69,7 @@ export function cellForeground(
   cell: EngineCell,
   selected: boolean,
   match: 0 | 1 | 2,
-  theme: PaintTheme
+  theme: PaintTheme,
 ): string {
   if (selected) return theme.selectionForeground;
   if (match) return match === 2 ? theme.searchSelectedForeground : theme.searchForeground;
@@ -105,7 +110,7 @@ export class CellPainter {
 
   constructor(
     private readonly settings: PaintSettings,
-    private readonly frame: FrameDecorations
+    private readonly frame: FrameDecorations,
   ) {}
 
   /**
@@ -166,7 +171,9 @@ export class CellPainter {
   private followLineBackground(style: CanvasRenderingContext2D['fillStyle']): void {
     if (style === this.lineBackground || typeof style !== 'string') return;
     this.lineBackground = style;
-    this.lineBackgroundRgb = OPAQUE_COLOR.test(style) ? Number.parseInt(style.slice(1), 16) : undefined;
+    this.lineBackgroundRgb = OPAQUE_COLOR.test(style)
+      ? Number.parseInt(style.slice(1), 16)
+      : undefined;
   }
 
   /**
@@ -195,7 +202,7 @@ export class CellPainter {
     cell: EngineCell,
     x: number,
     y: number,
-    colorOverride?: string
+    colorOverride?: string,
   ): void {
     // Skip rendering if invisible
     if (cell.flags & CellFlags.INVISIBLE) return;
@@ -214,7 +221,10 @@ export class CellPainter {
     if (blank && !lines && !linked) return;
 
     // Set text style
-    const font = this.fontsFor()[(cell.flags & CellFlags.ITALIC ? 1 : 0) | (cell.flags & CellFlags.BOLD ? 2 : 0)];
+    const font =
+      this.fontsFor()[
+        (cell.flags & CellFlags.ITALIC ? 1 : 0) | (cell.flags & CellFlags.BOLD ? 2 : 0)
+      ];
     if (font !== this.lineFont) {
       ctx.font = font;
       if (this.lineFont !== null) this.lineFont = font;
@@ -227,7 +237,7 @@ export class CellPainter {
         cell,
         cellInRange(this.frame.selection, x, y),
         highlightAt(this.frame.searchSpans[y], x),
-        theme
+        theme,
       );
     if (fill !== this.lineFill) {
       ctx.fillStyle = fill;
@@ -282,7 +292,7 @@ function drawLine(
   style: CanvasRenderingContext2D['strokeStyle'],
   x0: number,
   x1: number,
-  y: number
+  y: number,
 ): void {
   ctx.strokeStyle = style;
   ctx.lineWidth = 1;

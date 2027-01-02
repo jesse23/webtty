@@ -25,7 +25,7 @@ export function pointerCell(
   clientY: number,
   canvasRect: { left: number; top: number },
   cell: { width: number; height: number },
-  scrollOffset: number
+  scrollOffset: number,
 ): { x: number; y: number } {
   return {
     x: Math.floor((clientX - canvasRect.left) / cell.width),
@@ -41,7 +41,7 @@ export function pointerCell(
 export function viewportRowToBufferRow(
   viewportRow: number,
   scrollbackLength: number,
-  viewportY: number
+  viewportY: number,
 ): number {
   return scrollbackLength - Math.max(0, Math.floor(viewportY)) + viewportRow;
 }
@@ -68,7 +68,7 @@ export function mouseSurface(
     cellHeight: number;
   },
   box: { left: number; top: number; right: number; bottom: number },
-  cellPx: { width: number; height: number }
+  cellPx: { width: number; height: number },
 ): { geometry: MouseGeometry; x: number; y: number } {
   const sx = cellPx.width / grid.cellWidth;
   const sy = cellPx.height / grid.cellHeight;
@@ -112,7 +112,7 @@ export function pageDevicePixelRatio(): number {
 /** A `cell` of CSS pixels in whole device pixels (deviceCellPixels on each side). (webtty, ADR 042) */
 export function cellDevicePixels(
   cell: { width: number; height: number },
-  dpr: number = pageDevicePixelRatio()
+  dpr: number = pageDevicePixelRatio(),
 ): { width: number; height: number } {
   return { width: deviceCellPixels(cell.width, dpr), height: deviceCellPixels(cell.height, dpr) };
 }
@@ -130,7 +130,7 @@ export function cursorCellOffset(
   viewportY: number,
   grid: { cols: number; rows: number },
   cell: { width: number; height: number },
-  canvas: { left: number; top: number }
+  canvas: { left: number; top: number },
 ): { left: number; top: number } {
   const col = Math.min(Math.max(0, cursor.x), Math.max(0, grid.cols - 1));
   const row = Math.min(Math.max(0, cursor.y + Math.floor(viewportY)), Math.max(0, grid.rows - 1));
@@ -147,7 +147,7 @@ export type BoxStyleProp = 'left' | 'top' | 'width' | 'height';
 export function setStylePx(
   el: { readonly style: Record<BoxStyleProp, string> },
   prop: BoxStyleProp,
-  value: number
+  value: number,
 ): void {
   const px = `${value}px`;
   if (el.style[prop] !== px) el.style[prop] = px;

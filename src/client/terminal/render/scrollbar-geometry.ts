@@ -31,7 +31,7 @@ export function scrollbarTrackHeight(height: number): number {
 export function scrollbarThumbHeight(
   visibleRows: number,
   scrollbackLength: number,
-  trackHeight: number
+  trackHeight: number,
 ): number {
   const totalLines = scrollbackLength + visibleRows;
   return Math.max(SCROLLBAR_MIN_THUMB, (visibleRows / totalLines) * trackHeight);
@@ -45,7 +45,7 @@ export function scrollbarThumbY(
   viewportY: number,
   scrollbackLength: number,
   trackHeight: number,
-  thumbHeight: number
+  thumbHeight: number,
 ): number {
   const scrollPosition = viewportY / scrollbackLength; // 0 to 1
   return SCROLLBAR_PADDING + (trackHeight - thumbHeight) * (1 - scrollPosition);

@@ -26,7 +26,7 @@ export function drawCellShape(
   y: number,
   width: number,
   height: number,
-  ratio: number
+  ratio: number,
 ): void {
   if (isPowerline(codepoint)) drawPowerline(ctx, codepoint, x, y, width, height);
   else drawBlock(ctx, codepoint, x, y, width, height, ratio);
@@ -51,7 +51,7 @@ function drawBlock(
   y: number,
   width: number,
   height: number,
-  ratio: number
+  ratio: number,
 ): void {
   // A rectangle between two points in eighths of the cell
   const fill = (left: number, top: number, right: number, bottom: number) => {
@@ -91,7 +91,7 @@ function drawPowerline(
   x: number,
   y: number,
   width: number,
-  height: number
+  height: number,
 ): void {
   const middle = height / 2;
   const line = Math.max(1, Math.round(width / 8));
@@ -107,7 +107,16 @@ function drawPowerline(
   const arc = (inset: number, back: boolean) => {
     const start = back ? Math.PI / 2 : -Math.PI / 2;
     const flat = mirrored ? x + width : x;
-    ctx.ellipse(flat, y + middle, width - inset, middle - inset, 0, start, -start, mirrored !== back);
+    ctx.ellipse(
+      flat,
+      y + middle,
+      width - inset,
+      middle - inset,
+      0,
+      start,
+      -start,
+      mirrored !== back,
+    );
   };
 
   ctx.beginPath();

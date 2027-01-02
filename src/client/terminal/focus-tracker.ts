@@ -4,6 +4,7 @@
 // (ADR 053). Moved out of terminal.ts (ADR 061); every listener and timer it adds is
 // released by dispose() (ADR 065).
 
+import { browserClock, type Clock } from '../lifecycle/clock';
 import {
   type Disposable,
   DisposableStore,
@@ -11,7 +12,6 @@ import {
   listen,
   toDisposable,
 } from '../lifecycle/disposable-store';
-import { browserClock, type Clock } from '../lifecycle/clock';
 import type { TerminalContext } from './terminal-context';
 
 /** DEC private mode 1004: the app hears `CSI I` / `CSI O` on focus changes. */

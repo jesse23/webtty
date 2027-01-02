@@ -5,6 +5,7 @@
 
 import type { EngineRow } from '../../engine/cell-types';
 import type { CellPainter } from './cell-painter';
+import { context2d } from './context-2d';
 import type { DrawCounter, PaintSettings } from './renderable';
 import { ROW_CUT, ROW_INVALID, ROW_JOINED, repaintRunEnd, wantedRowState } from './row-band';
 
@@ -33,7 +34,7 @@ export class RowRepainter {
     private readonly scratch: HTMLCanvasElement,
     private readonly rows: Pick<CellPainter, 'paintRow'>,
     private readonly settings: PaintSettings,
-    private readonly counter: DrawCounter
+    private readonly counter: DrawCounter,
   ) {
     this.freeScratch();
   }
@@ -50,7 +51,7 @@ export class RowRepainter {
     top: number,
     last: number,
     cols: number,
-    rowAt: RowAt
+    rowAt: RowAt,
   ): Uint8Array {
     const repainted = new Uint8Array(state.length);
     this.widenRepaint(state, first, top, last);
@@ -100,7 +101,7 @@ export class RowRepainter {
     last: number,
     cut: boolean,
     cols: number,
-    rowAt: RowAt
+    rowAt: RowAt,
   ): void {
     this.counter.draws++;
     const total = state.length;
@@ -150,7 +151,13 @@ export class RowRepainter {
    * Draws canvas rows `first` to `last`, plus the next line unless `cut`, on the scratch
    * canvas and copies rows `first` to `last` into the canvas. (webtty, ADR 043)
    */
-  private repaintChunk(first: number, last: number, cut: boolean, cols: number, rowAt: RowAt): void {
+  private repaintChunk(
+    first: number,
+    last: number,
+    cut: boolean,
+    cols: number,
+    rowAt: RowAt,
+  ): void {
     const end = cut ? last : last + 1;
     const scratch = this.scratchContext(first, end - first + 1);
     for (let k = first; k <= end; k++) this.rows.paintRow(scratch, k, cols, rowAt(k));
@@ -183,10 +190,7 @@ export class RowRepainter {
     const height = count * rowHeight;
     if (this.scratch.width !== width) this.scratch.width = width;
     if (this.scratch.height < height) this.scratch.height = height;
-    const ctx = this.scratch.getContext('2d', { alpha: true });
-    if (!ctx) {
-      throw new Error('Failed to get 2D rendering context');
-    }
+    const ctx = context2d(this.scratch);
     // Set every time: resizing, or a lost context, resets the context state
     ctx.setTransform(dpr, 0, 0, dpr, 0, -first * rowHeight);
     ctx.textBaseline = 'alphabetic';

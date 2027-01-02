@@ -4,17 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   coverageFailures,
-  coverageLayerOf,
   type FileCoverage,
-  formatLayer,
-  LAYER_TARGETS,
+  formatTotals,
+  isCounted,
   NOT_LOADED,
   PURE_MODULES,
   parseLcov,
   ratio,
   runCoverageCheck,
   sourceFiles,
-  totalsByLayer,
+  TARGET,
+  totalsOf,
 } from './check-coverage';
 
 const REPO_ROOT = path.join(import.meta.dir, '..');
@@ -91,36 +91,30 @@ describe('parseLcov', () => {
   });
 });
 
-describe('coverageLayerOf', () => {
-  const cases: [string, string | undefined][] = [
-    ['src/client/terminal/terminal.ts', 'vendor'],
-    ['src/client/test-support/wasm.ts', undefined],
-    ['src/client/app/start-client.ts', 'client'],
-    ['src/client/test-support/fake-socket.ts', undefined],
-    ['src/client/features/kitty/graphics/test-support/graphics-harness.ts', undefined],
-    ['src/client/app/start-client.test.ts', undefined],
-    ['src/new.ts', 'client'],
-    ['scripts/build.ts', undefined],
+describe('isCounted', () => {
+  const cases: [string, boolean][] = [
+    ['src/client/terminal/terminal.ts', true],
+    ['src/client/app/start-client.ts', true],
+    ['src/new.ts', true],
+    ['src/client/test-support/wasm.ts', false],
+    ['src/client/features/kitty/graphics/test-support/graphics-harness.ts', false],
+    ['src/client/app/start-client.test.ts', false],
+    ['scripts/build.ts', false],
   ];
-  for (const [file, layer] of cases) {
-    test(`${file} → ${layer}`, () => {
-      expect(coverageLayerOf(file)?.name).toBe(layer);
-    });
+  for (const [file, counted] of cases) {
+    test(`${file} → ${counted}`, () => expect(isCounted(file)).toBe(counted));
   }
 });
 
 describe('the targets (architecture SPEC "Testing")', () => {
-  test('vendor 85/80, the rest 95/90', () => {
-    for (const layer of LAYER_TARGETS) {
-      const expected = layer.name === 'vendor' ? [0.85, 0.8] : [0.95, 0.9];
-      expect([layer.lines, layer.functions]).toEqual(expected);
-    }
+  test('95% of the lines, 90% of the functions', () => {
+    expect(TARGET).toEqual({ lines: 0.95, functions: 0.9 });
   });
 
-  test('every pure module exists and belongs to a layer', () => {
+  test('every pure module exists and counts', () => {
     for (const file of PURE_MODULES) {
       expect(fs.existsSync(path.join(REPO_ROOT, file))).toBe(true);
-      expect(coverageLayerOf(file)).toBeDefined();
+      expect(isCounted(file)).toBe(true);
     }
   });
 });
@@ -132,48 +126,30 @@ describe('ratio', () => {
   });
 });
 
-describe('totalsByLayer and formatLayer', () => {
-  test('sums each layer and skips test code', () => {
-    const totals = totalsByLayer([
+describe('totalsOf and formatTotals', () => {
+  test('sums what counts and skips test code', () => {
+    const totals = totalsOf([
       covered('src/client/a.ts', 10, 2),
-      { ...covered('src/client/b.ts', 10, 2), linesHit: 5, functionsHit: 1 },
+      { ...covered('src/client/terminal/b.ts', 10, 2), linesHit: 5, functionsHit: 1 },
       covered('src/client/c.test.ts', 100, 100),
     ]);
-    const client = totals.find((layer) => layer.name === 'client');
-    expect(client?.totals).toEqual({
-      linesFound: 20,
-      linesHit: 15,
-      functionsFound: 4,
-      functionsHit: 3,
-    });
-    expect(totals.map((layer) => layer.name)).toEqual(LAYER_TARGETS.map((layer) => layer.name));
-    expect(client && formatLayer(client)).toBe(
-      'client   lines  75.00% (≥ 95.00%)  functions  75.00% (≥ 90.00%)',
-    );
+    expect(totals).toEqual({ linesFound: 20, linesHit: 15, functionsFound: 4, functionsHit: 3 });
+    expect(formatTotals(totals)).toBe('lines 75.00% (≥ 95.00%), functions 75.00% (≥ 90.00%)');
   });
 });
 
 describe('coverageFailures', () => {
-  test('none when every layer and pure module meets its target', () => {
+  test('none when the page and every pure module meet their target', () => {
     expect(coverageFailures(allPure())).toEqual([]);
   });
 
-  test('a layer under its line or function share', () => {
+  test('the page under its line or function share', () => {
     const low = { ...covered('src/client/x.ts', 10000, 1000), linesHit: 9000, functionsHit: 800 };
-    // The listed pure modules count toward the client too, hence not exactly 90 and 80.
+    // The listed pure modules count too, hence not exactly 90 and 80.
     expect(coverageFailures([...allPure(), low])).toEqual([
-      expect.stringMatching(/^client: lines 90\.\d\d% < 95\.00%$/),
-      expect.stringMatching(/^client: functions 8\d\.\d\d% < 90\.00%$/),
+      expect.stringMatching(/^lines 90\.\d\d% < 95\.00%$/),
+      expect.stringMatching(/^functions 8\d\.\d\d% < 90\.00%$/),
     ]);
-  });
-
-  test('the vendor layer passes at its lower share', () => {
-    const vendor = {
-      ...covered('src/client/terminal/x.ts', 100, 10),
-      linesHit: 90,
-      functionsHit: 9,
-    };
-    expect(coverageFailures([...allPure(), vendor])).toEqual([]);
   });
 
   test('a pure module not at 100% lines, or not loaded at all', () => {
@@ -207,10 +183,10 @@ describe('source files no test loads', () => {
     });
   }
 
-  test('every NOT_LOADED entry exists and counts toward a layer', () => {
+  test('every NOT_LOADED entry exists and counts', () => {
     for (const file of NOT_LOADED) {
       expect(fs.existsSync(path.join(REPO_ROOT, file))).toBe(true);
-      expect(coverageLayerOf(file)).toBeDefined();
+      expect(isCounted(file)).toBe(true);
     }
   });
 
@@ -250,10 +226,10 @@ describe('runCoverageCheck', () => {
     expect(lines[0]).toEndWith('not found; run bun test --coverage --coverage-reporter=lcov first');
   });
 
-  test('prints each layer and passes when the targets are met', () => {
+  test('prints the shares and passes when the targets are met', () => {
     const lines: string[] = [];
     expect(runCoverageCheck(tmpRepo(lcov(...allPure())), (line) => lines.push(line))).toBe(0);
-    expect(lines).toHaveLength(LAYER_TARGETS.length + 1);
+    expect(lines).toHaveLength(2);
     expect(lines.at(-1)).toBe(
       `coverage targets met (${PURE_MODULES.length} pure modules at 100% lines)`,
     );
@@ -263,9 +239,7 @@ describe('runCoverageCheck', () => {
     const lines: string[] = [];
     const report = lcov(...allPure(), { ...covered('src/client/x.ts', 1000), linesHit: 0 });
     expect(runCoverageCheck(tmpRepo(report), (line) => lines.push(line))).toBe(1);
-    expect(lines).toContainEqual(
-      expect.stringMatching(/^coverage: client: lines \d\d\.\d\d% < 95\.00%$/),
-    );
+    expect(lines).toContainEqual(expect.stringMatching(/^coverage: lines \d\d\.\d\d% < 95\.00%$/));
     expect(lines.at(-1)).toStartWith('1 coverage target(s) missed');
   });
 });

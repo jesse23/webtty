@@ -4,9 +4,9 @@
 // are reset, follows a change of the theme, and tells the embedder, which colours the space around the canvas.
 
 import type { ColorOverrides } from '../../engine/engine-types';
+import type { Disposable } from '../../lifecycle/disposable-store';
 import { EventEmitter } from '../../lifecycle/event-emitter';
 import type { ITheme } from '../terminal-options';
-import type { Disposable } from '../../lifecycle/disposable-store';
 import { DEFAULT_THEME, type PaintTheme } from './default-theme';
 import type { PaintSettings } from './renderable';
 
@@ -46,7 +46,7 @@ export class AppColors implements Disposable {
   constructor(
     private readonly settings: PaintSettings,
     private given: ITheme = {},
-    private unfilled?: number
+    private unfilled?: number,
   ) {
     this.theme = settings.theme;
     settings.unfilledBackground = unfilled;

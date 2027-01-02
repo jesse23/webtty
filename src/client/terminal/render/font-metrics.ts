@@ -17,7 +17,7 @@ export interface FontMetrics {
 export function measureFont(
   ctx: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
   fontSize: number,
-  fontFamily: string
+  fontFamily: string,
 ): FontMetrics {
   // Set font (use actual pixel size for accurate measurement)
   ctx.font = `${fontSize}px ${fontFamily}`;

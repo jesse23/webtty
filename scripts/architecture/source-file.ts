@@ -15,8 +15,8 @@ export type RuleId =
   | 'test-import'
   | 'client-node'
   | 'client-outside'
-  | 'vendor-outside'
-  | 'vendor-deep'
+  | 'folder-outside'
+  | 'deep-import'
   | 'feature-feature'
   | 'below-feature'
   | 'facade-import'
@@ -40,8 +40,8 @@ export interface Violation {
   lines?: number;
 }
 
-/** The terminal, which came from ghostty-web, with its own size limits. */
-export const VENDOR_ROOT = 'src/client/terminal/';
+/** The terminal: screen, keys, mouse, selection and search (ADR 061). */
+export const TERMINAL_ROOT = 'src/client/terminal/';
 /** The interface between the terminal and its engine, which imports neither (ADR 079). */
 export const ENGINE_ROOT = 'src/client/engine/';
 /** The engine, which imports nothing of the terminal (ADR 079). */
@@ -49,19 +49,15 @@ export const BLOOD_ROOT = 'src/client/engine/blood/';
 /** What every part uses to clean up, to tell of an event and to read the time; it imports nothing. */
 export const LIFECYCLE_ROOT = 'src/client/lifecycle/';
 /** The public ways into the terminal and the engine, the only paths of them app code may import. */
-export const VENDOR_ENTRIES: readonly string[] = [
-  `${VENDOR_ROOT}index.ts`,
+export const PUBLIC_ENTRIES: readonly string[] = [
+  `${TERMINAL_ROOT}index.ts`,
   `${BLOOD_ROOT}blood.ts`,
 ];
 
 /** The layers the import rules talk about; `other` is what is in none of them. */
-export type Layer = 'vendor' | 'client' | 'scripts' | 'other';
+export type Layer = 'client' | 'scripts' | 'other';
 
 const LAYER_PREFIXES: [string, Layer][] = [
-  [VENDOR_ROOT, 'vendor'],
-  // With the engine itself below it
-  [ENGINE_ROOT, 'vendor'],
-  [LIFECYCLE_ROOT, 'vendor'],
   ['src/client/', 'client'],
   ['scripts/', 'scripts'],
 ];

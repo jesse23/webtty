@@ -7,11 +7,11 @@
 
 import type { ScreenCell, ScreenRange } from '../../engine/engine-types';
 import type { Clock } from '../../lifecycle/clock';
+import { DisposableStore, type ListenerTarget, listen } from '../../lifecycle/disposable-store';
+import type { CellRange } from '../cell-range';
+import { pressToApp } from '../input/right-click';
 import type { TerminalContext } from '../terminal-context';
 import { pointerCell, viewportRowToBufferRow } from '../terminal-geometry';
-import { DisposableStore, type ListenerTarget, listen } from '../../lifecycle/disposable-store';
-import { pressToApp } from '../input/right-click';
-import type { CellRange } from '../cell-range';
 import {
   AUTO_SCROLL_LINES,
   AutoScroll,
@@ -21,12 +21,7 @@ import {
 } from './auto-scroll';
 import { copyText } from './clipboard-copy';
 import { ContextMenuTextarea } from './context-menu-textarea';
-import {
-  outsideRect,
-  pastDragThreshold,
-  rangeBetween,
-  verticalOverflow,
-} from './selection-coords';
+import { outsideRect, pastDragThreshold, rangeBetween, verticalOverflow } from './selection-coords';
 
 /** The browser globals the manager uses, injected by tests; production reads the page's. */
 export interface SelectionDeps {
@@ -231,7 +226,8 @@ export class SelectionManager {
    */
   private documentClick(e: MouseEvent): void {
     if (this.press) return;
-    const inside = (target: EventTarget | null) => this.terminal.canvas.contains(target as Node | null);
+    const inside = (target: EventTarget | null) =>
+      this.terminal.canvas.contains(target as Node | null);
     if (!inside(this.downTarget) && !inside(e.target)) this.clearSelection();
   }
 

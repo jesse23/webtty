@@ -37,7 +37,7 @@ export function nextBand(
   view: number,
   overscan: number,
   above: number,
-  scrollbackLength: number
+  scrollbackLength: number,
 ): number {
   if (bandFits(band, view, overscan, above)) return band;
   const ahead = Math.sign(view - band) * Math.floor(overscan / 2);

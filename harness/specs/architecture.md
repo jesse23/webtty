@@ -131,7 +131,7 @@ scripts/
   architecture/                 the checker's parts, each with its test: source-file.ts (paths, layers), size-limits.ts,
                                 import-scan.ts, import-rules.ts (one table entry per rule), import-cycles.ts,
                                 naming-rules.ts, ratchet.ts, ratchet-allowlist.ts (the data, with each entry's step)
-  check-coverage.ts             entry: per-layer coverage targets and the pure-module list over bun's lcov report
+  check-coverage.ts             entry: the coverage targets and the pure-module list over bun's lcov report
                                 (run by test:coverage) (+ test)
   npm-packages/                 the npm packages of version 3 (ADR 082): packages.ts names and package.json, folders.ts, launcher.sh, pack.ts (entry); checksums.ts; registry.ts, sandbox.ts, try-install.ts (entry) the install tests
   release/                      the release (ADR 083): plan.ts, publish.ts, available.ts, tag.ts, placeholders.ts (entries); version.ts (pure), git.ts, npm-state.ts, packed.ts;
@@ -168,13 +168,13 @@ terminal/
   option-mapping.ts  dom-setup.ts  terminal-geometry.ts  cell-range.ts
   viewport.ts  focus-tracker.ts  find-controller.ts  write-pipeline.ts  render-loop.ts  scrollbar-controller.ts
   sync-hold.ts (painting held during an app's synchronized update)  sync-scan.ts  glide.ts
-  render/               renderer.ts   facade: CanvasRenderer                                (≤ 500)
+  render/               renderer.ts   facade: CanvasRenderer                                (≤ 400 until it is split)
                         renderable.ts  default-theme.ts  device-pixel-ratio.ts  row-band.ts  font-metrics.ts  cell-painter.ts  cell-shapes.ts
                         row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts  decoration-tracker.ts  viewport-clip.ts
                         search-highlights.ts  app-colors.ts (the default colours a program changed, ADR 073)
-  input/                input-handler.ts   facade: InputHandler                             (≤ 300)
+  input/                input-handler.ts   facade: InputHandler
                         key-encoding.ts  text-input.ts (SentText)  mouse-report.ts  mouse-controller.ts  right-click.ts  wheel.ts  wheel-controller.ts
-  selection/            selection-manager.ts   facade: SelectionManager state + API         (≤ 300)
+  selection/            selection-manager.ts   facade: SelectionManager state + API
                         selection-coords.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
   links/                find-link.ts
 ```
@@ -287,8 +287,10 @@ Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines includ
 
 | Files | Aim | Hard limit |
 |---|---|---|
-| App and scripts source | ≤ 200 | 300 |
-| The terminal and its engine (`terminal/`, `engine/`, `lifecycle/`) | ≤ 400 | 600 (facade limits in the tree above) |
+| Source, of the page and of scripts | ≤ 200 | 300 |
+| `terminal/terminal.ts` (one method for each thing the page asks of the terminal) | | 600 |
+| `engine/engine-types.ts` (the interface of an engine, types only) | | 400 |
+| `terminal/render/renderer.ts`, and `cell-painter.ts` beside it and `engine/blood/blood-terminal.ts`, until they are split | | 400, and 310 |
 | Test files | ≤ 600 | 800 |
 | Functions | ≤ 60 lines | not checked; hot paths (`decodeRow`, `render`) say why when longer |
 
@@ -324,7 +326,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 - **Server and CLI:** the rules in Blood, the rest against the running program, in `native/webtty/tests/` (see [The native program](#the-native-program)). Each test starts it on a free port with a temporary `HOME`; none may fall back to the configured port.
 - **The engine:** one cached `loadEngine()` (`test-support/wasm.ts`) so new test files do not each compile the wasm. Tests that hold the engine to Ghostty's answers ask `askBoth()` (`test-support/engine-pair.ts`, ADR 081). New tests do not reach private members through `as unknown as {…}` casts; they test the collaborator that now owns the state.
 - **Listener snapshots.** `terminal/listener-snapshot.test.ts` makes a `Terminal` on recording targets and snapshots every listener it adds (target, type, capture, order) and which of them `dispose()` removes: all of them (ADR 065). A change that only moves code leaves the snapshot as it is. `terminal/dispose.test.ts` checks that `dispose()` also clears every timeout, interval and animation frame, including after a constructor that failed.
-- **Coverage targets** (`bun run test:coverage`): `terminal/`, `engine/` and `lifecycle/` ≥ 85% lines and ≥ 80% functions, the rest of the page ≥ 95% lines and ≥ 90% functions; the pure modules listed in `PURE_MODULES` at 100% lines, each loaded by a test. Bun's `coverageThreshold` is one global setting, so `bunfig.toml` sets the common floor (85% lines, 80% functions) and `scripts/check-coverage.ts`, run by `test:coverage` after `bun test --coverage --coverage-reporter=lcov --coverage-reporter=text`, enforces the per-layer targets from `coverage/lcov.info`. Test code (`*.test.ts`, `test-support/`) and `scripts/` are not counted toward a layer. Bun writes an lcov record only for a file some test loads, so the check also fails on any `src/` source file with no record, except the type-only modules and the thin entry listed in `NOT_LOADED`. A new pure module joins the list with its table-driven test.
+- **Coverage targets** (`bun run test:coverage`): ≥ 95% of the page's lines and ≥ 90% of its functions; the pure modules listed in `PURE_MODULES` at 100% lines, each loaded by a test. Bun's `coverageThreshold` counts test support too, so `bunfig.toml` sets a floor (85% lines, 80% functions) and `scripts/check-coverage.ts`, run by `test:coverage` after `bun test --coverage --coverage-reporter=lcov --coverage-reporter=text`, enforces the targets from `coverage/lcov.info`. Test code (`*.test.ts`, `test-support/`) and `scripts/` are not counted. Bun writes an lcov record only for a file some test loads, so the check also fails on any `src/` source file with no record, except the type-only modules and the thin entry listed in `NOT_LOADED`. A new pure module joins the list with its table-driven test.
 
 ## Features
 
@@ -336,7 +338,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 | Kitty graphics split | `kitty.ts` and `graphics.ts` split into `features/kitty/protocol` and `graphics` | [ADR 060](../adrs/060.client.feature-modules.md) | ✅ |
 | Terminal, renderer, input and selection split | four facades over their parts, in folders by subject; every file with its origin header | [ADR 061](../adrs/061.client.vendor-split.md) | ✅ |
 | Listener teardown | `Terminal.dispose` and `SelectionManager` release every listener | [ADR 065](../adrs/065.client.listener-teardown.md) | ✅ |
-| Test strategy | test-support fakes, injected happy-dom, tests beside their files, listener snapshots, per-layer coverage check (`scripts/check-coverage.ts`) | [ADR 064](../adrs/064.architecture.test-strategy.md) | ✅ |
+| Test strategy | test-support fakes, injected happy-dom, tests beside their files, listener snapshots, coverage check (`scripts/check-coverage.ts`) | [ADR 064](../adrs/064.architecture.test-strategy.md) | ✅ |
 | Engine behind an interface | `TerminalEngine` in `engine/`, `engine/blood/` and `terminal/` on either side of it | [ADR 079](../adrs/079.client.blood-vt-engine.md) | ✅ |
 | One engine, neutral names | Ghostty's wasm, binding and updater removed, the terminal's code in `terminal/`, webtty 2 as the tests' measure | [ADR 081](../adrs/081.client.blood-only-engine.md) | ✅ |
 | Native program | `native/webtty/`: server and CLI as one Blood program, with tests that compare it with webtty 2; the TypeScript ones are removed | [ADR 080](../adrs/080.architecture.native-program.md) | ✅ |
