@@ -15,8 +15,8 @@ import {
   RecordingTarget,
   recordListeners,
 } from './test-support/recording-target';
-import { AT_ONCE } from './vendor/terminal';
-import { terminalOptions } from './vendor/tests/support/plain-options';
+import { AT_ONCE } from './terminal';
+import { terminalOptions } from './test-support/plain-options';
 
 describe('ManualClock', () => {
   test('runs timeouts in due order when time advances, with now() at each due time', () => {

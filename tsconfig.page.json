@@ -5,5 +5,5 @@
     "types": []
   },
   "include": ["src/client"],
-  "exclude": ["**/*.test.ts", "**/test-support", "src/client/vendor/tests"]
+  "exclude": ["**/*.test.ts", "**/test-support"]
 }

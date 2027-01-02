@@ -8,8 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { Blood } from '../../src/client/vendor/blood/blood';
-import { loadGhostty, WEBTTY_2_DIST } from '../../src/client/vendor/tests/support/ghostty';
+import { Blood } from '../../src/client/engine/blood/blood';
+import { loadGhostty, WEBTTY_2_DIST } from '../../src/client/test-support/ghostty';
 import { madeInputs, recordedInputs } from './inputs';
 import { type Contender, compare } from './speed-run';
 
@@ -25,7 +25,7 @@ const inputsAt = rest.indexOf('--inputs');
 const inputsDir = inputsAt < 0 ? null : rest.splice(inputsAt, 2)[1];
 const files: [name: string, file: string][] = [
   ['ghostty', path.join(WEBTTY_2_DIST, 'ghostty-vt-small.wasm')],
-  ['blood', path.join(vendor, 'blood/blood-vt.wasm')],
+  ['blood', path.join(vendor, 'blood-vt/blood-vt.wasm')],
   ...rest.map((arg) => arg.split('=') as [string, string]),
 ];
 

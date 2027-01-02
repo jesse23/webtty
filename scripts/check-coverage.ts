@@ -28,14 +28,19 @@ export interface LayerTarget {
 
 /** The layers, in report order; a file belongs to the first that matches (ADR 064). */
 export const LAYER_TARGETS: readonly LayerTarget[] = [
-  { name: 'vendor', pattern: /^src\/client\/vendor\//, lines: 0.85, functions: 0.8 },
+  {
+    name: 'vendor',
+    pattern: /^src\/client\/(terminal|engine|lifecycle)\//,
+    lines: 0.85,
+    functions: 0.8,
+  },
   // All the rest, so that no file is in no layer
   { name: 'client', pattern: /^src\//, lines: 0.95, functions: 0.9 },
 ];
 
 /** Pure modules: table-driven tests run every line, and a test must load each one. */
 export const PURE_MODULES: readonly string[] = [
-  'src/client/app/terminal-options.ts',
+  'src/client/app/terminal-config.ts',
   'src/client/app/terminal-theme.ts',
   'src/client/connection/close-policy.ts',
   'src/client/connection/status-line.ts',
@@ -61,15 +66,15 @@ export const PURE_MODULES: readonly string[] = [
   'src/client/features/scroll/scroll-split.ts',
   'src/client/layout/edge-rects.ts',
   'src/client/layout/fit-insets.ts',
-  'src/client/vendor/terminal/core/terminal-geometry.ts',
-  'src/client/vendor/engine/key-protocol-reply.ts',
-  'src/client/vendor/engine/text-mime.ts',
-  'src/client/vendor/terminal/input/key-encoding.ts',
-  'src/client/vendor/terminal/render/app-colors.ts',
-  'src/client/vendor/terminal/render/cell-range.ts',
-  'src/client/vendor/terminal/render/row-band.ts',
-  'src/client/vendor/terminal/render/scrollbar-geometry.ts',
-  'src/client/vendor/terminal/selection/selection-coords.ts',
+  'src/client/terminal/terminal-geometry.ts',
+  'src/client/engine/blood/key-protocol-reply.ts',
+  'src/client/engine/blood/text-mime.ts',
+  'src/client/terminal/input/key-encoding.ts',
+  'src/client/terminal/render/app-colors.ts',
+  'src/client/terminal/cell-range.ts',
+  'src/client/terminal/render/row-band.ts',
+  'src/client/terminal/render/scrollbar-geometry.ts',
+  'src/client/terminal/selection/selection-coords.ts',
 ];
 
 /**
@@ -80,10 +85,10 @@ export const PURE_MODULES: readonly string[] = [
 export const NOT_LOADED: readonly string[] = [
   'src/client/app/client-context.ts',
   'src/client/index.ts',
-  'src/client/vendor/terminal/core/terminal-context.ts',
-  'src/client/vendor/engine/engine-types.ts',
-  'src/client/vendor/terminal/interfaces.ts',
-  'src/client/vendor/terminal/render/renderable.ts',
+  'src/client/terminal/terminal-context.ts',
+  'src/client/engine/engine-types.ts',
+  'src/client/terminal/terminal-options.ts',
+  'src/client/terminal/render/renderable.ts',
 ];
 
 const ZERO = { linesFound: 0, linesHit: 0, functionsFound: 0, functionsHit: 0 };

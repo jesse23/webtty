@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { EngineCell } from '../vendor/terminal';
+import type { EngineCell } from '../terminal';
 import { repaintStart } from './repaint-start';
 
 /** The rows of a screen that shows `text`; `_` is an empty cell, `漢` takes two. */

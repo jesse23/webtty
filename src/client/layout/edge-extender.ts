@@ -8,7 +8,7 @@
  * cells have: a dark sidebar stays dark, the main area stays light. Under a last row with
  * Powerline symbols it stays empty, as in Ghostty: a bar ends with its round ends.
  */
-import type { VisibleArea } from '../vendor/terminal';
+import type { VisibleArea } from '../terminal';
 import { computeEdgeRects, type Rect } from './edge-rects';
 import { terminalCanvas } from './terminal-canvas';
 

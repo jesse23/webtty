@@ -40,13 +40,15 @@ export interface Violation {
   lines?: number;
 }
 
-/** The vendored terminal root, with its own size limits. */
-export const VENDOR_ROOT = 'src/client/vendor/terminal/';
+/** The terminal, which came from ghostty-web, with its own size limits. */
+export const VENDOR_ROOT = 'src/client/terminal/';
 /** The interface between the terminal and its engine, which imports neither (ADR 079). */
-export const ENGINE_ROOT = 'src/client/vendor/engine/';
+export const ENGINE_ROOT = 'src/client/engine/';
 /** The engine, which imports nothing of the terminal (ADR 079). */
-export const BLOOD_ROOT = 'src/client/vendor/blood/';
-/** The public ways into the vendored layer, the only vendor paths app code may import. */
+export const BLOOD_ROOT = 'src/client/engine/blood/';
+/** What every part uses to clean up, to tell of an event and to read the time; it imports nothing. */
+export const LIFECYCLE_ROOT = 'src/client/lifecycle/';
+/** The public ways into the terminal and the engine, the only paths of them app code may import. */
 export const VENDOR_ENTRIES: readonly string[] = [
   `${VENDOR_ROOT}index.ts`,
   `${BLOOD_ROOT}blood.ts`,
@@ -57,8 +59,9 @@ export type Layer = 'vendor' | 'client' | 'scripts' | 'other';
 
 const LAYER_PREFIXES: [string, Layer][] = [
   [VENDOR_ROOT, 'vendor'],
+  // With the engine itself below it
   [ENGINE_ROOT, 'vendor'],
-  [BLOOD_ROOT, 'vendor'],
+  [LIFECYCLE_ROOT, 'vendor'],
   ['src/client/', 'client'],
   ['scripts/', 'scripts'],
 ];
@@ -76,17 +79,14 @@ export function isTestFile(file: string): boolean {
   return file.endsWith('.test.ts');
 }
 
-/** A shared test helper: under a `test-support/` folder or the vendor tests' `support/`. */
+/** A shared test helper: under a `test-support/` folder. */
 export function isTestSupport(file: string): boolean {
-  return /(^|\/)test-support\//.test(file) || file.startsWith('src/client/vendor/tests/support/');
+  return /(^|\/)test-support\//.test(file);
 }
 
-/**
- * Test code: tests, their helpers and the vendor test mirror. The import rules skip it
- * (SPEC "Layers and dependency rules").
- */
+/** Test code: tests and their helpers. The import rules skip it (SPEC "Layers and dependency rules"). */
 export function isTestCode(file: string): boolean {
-  return isTestFile(file) || isTestSupport(file) || file.startsWith('src/client/vendor/tests/');
+  return isTestFile(file) || isTestSupport(file);
 }
 
 /** The file name without `.ts` and without a `.test` suffix: `ack.test.ts` → `ack`. */

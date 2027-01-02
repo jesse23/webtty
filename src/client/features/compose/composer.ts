@@ -9,7 +9,7 @@
  */
 
 import { terminalCanvas } from '../../layout/terminal-canvas';
-import { DisposableStore, listen } from '../../vendor/terminal';
+import { DisposableStore, listen } from '../../terminal';
 import { type OverlayBox, overlayBox } from './composer-geometry';
 
 // The terminal's defaults for a theme without foreground/background.

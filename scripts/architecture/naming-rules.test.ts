@@ -26,7 +26,7 @@ describe('checkNaming', () => {
     ['common folder', 'src/client/common/x.ts', ['banned-name src/client/common/x.ts']],
     ['a types file named for its subject', 'src/client/engine-types.ts', []],
     ['client entry', 'src/client/index.ts', []],
-    ['vendor barrel', 'src/client/vendor/terminal/index.ts', []],
+    ['barrel of the terminal', 'src/client/terminal/index.ts', []],
     [
       'index.ts in a domain folder',
       'src/client/layout/index.ts',
@@ -38,20 +38,15 @@ describe('checkNaming', () => {
       'src/client/test-support/fake-socket.test.ts',
       ['test-support-name src/client/test-support/fake-socket.test.ts'],
     ],
-    [
-      'vendor test helper named *.test.ts',
-      'src/client/vendor/tests/support/wasm.test.ts',
-      ['test-support-name src/client/vendor/tests/support/wasm.test.ts'],
-    ],
   ];
   for (const [name, path, expected] of cases) {
     test(name, () => expect(rulesBroken(path)).toEqual(expected));
   }
 
   test('client source basenames are unique', () => {
-    expect(rulesBroken('src/client/fit.ts', 'src/client/vendor/terminal/addons/fit.ts')).toEqual([
+    expect(rulesBroken('src/client/fit.ts', 'src/client/terminal/fit.ts')).toEqual([
       'duplicate-basename src/client/fit.ts',
-      'duplicate-basename src/client/vendor/terminal/addons/fit.ts',
+      'duplicate-basename src/client/terminal/fit.ts',
     ]);
   });
 
@@ -61,7 +56,7 @@ describe('checkNaming', () => {
         'src/client/a/x.test.ts',
         'src/client/b/x.test.ts',
         'src/client/index.ts',
-        'src/client/vendor/terminal/index.ts',
+        'src/client/terminal/index.ts',
         'scripts/session.ts',
         'src/client/session.ts',
       ),

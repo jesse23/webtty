@@ -1,5 +1,5 @@
 // The grid that fits the terminal's container (util, pure, ADR 033), after the fit addon of
-// Coder's ghostty-web (`lib/addons/fit.ts`, MIT, see vendor/terminal/LICENSE).
+// Coder's ghostty-web (`lib/addons/fit.ts`, MIT, see terminal/LICENSE).
 
 /** A grid size in cells. */
 export interface GridSize {

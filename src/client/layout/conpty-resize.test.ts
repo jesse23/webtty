@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../test-support/manual-clock';
-import type { Terminal } from '../vendor/terminal';
-import { screenCells } from '../vendor/tests/support/engine-rows';
-import { loadEngine } from '../vendor/tests/support/wasm';
+import type { Terminal } from '../terminal';
+import { screenCells } from '../test-support/engine-rows';
+import { loadEngine } from '../test-support/wasm';
 import { ConptyResize, MAX_MISSED, MAX_WAITS, REPAINT_WAIT_MS } from './conpty-resize';
 
 /** The resize over a terminal, a link and an output that log into one `log`, after its first fit. */

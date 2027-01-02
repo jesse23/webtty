@@ -1,14 +1,7 @@
 // What a hostile file may send, as scenarios: everything the terminal says and holds after it
 // is compared (util, ADR 079).
 
-import {
-  EVIL,
-  ID_ASKS,
-  IDS,
-  QUESTIONS,
-  TEXT,
-  WRITES,
-} from '../../src/client/vendor/tests/support/hostile';
+import { EVIL, ID_ASKS, IDS, QUESTIONS, TEXT, WRITES } from '../../src/client/test-support/hostile';
 import type { Case } from './differences';
 
 const big = (length: number) => 'A'.repeat(length);

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bothWays, type Case, type Step } from './differences';
 
-const FIXTURES = path.resolve(import.meta.dir, '../../src/client/vendor/tests/fixtures');
+const FIXTURES = path.resolve(import.meta.dir, '../../src/client/test-support/fixtures');
 const RECORDED_AT = [120, 40] as const;
 const PIECES = 20;
 

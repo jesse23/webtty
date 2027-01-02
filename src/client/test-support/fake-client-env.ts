@@ -5,7 +5,7 @@
 
 import type { ClientEnv } from '../app/browser-env';
 import type { ClientConfig } from '../app/client-config';
-import type { ITerminalOptions, TerminalEngine } from '../vendor/terminal';
+import type { ITerminalOptions, TerminalEngine } from '../terminal';
 import { createDomWindow, type DomWindow } from './dom-window';
 import { FAKE_CONFIG } from './fake-context';
 import { type FakeResizeObserverClass, fakeResizeObserver } from './fake-resize-observer';

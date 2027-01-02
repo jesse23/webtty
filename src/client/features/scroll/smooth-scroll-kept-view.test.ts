@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { Terminal } from '../../vendor/terminal';
-import { openTerminal, type TerminalHarness } from '../../vendor/tests/support/terminal-harness';
-import { scrollbackText } from '../../vendor/tests/support/terminal-text';
+import type { Terminal } from '../../terminal';
+import { openTerminal, type TerminalHarness } from '../../test-support/terminal-harness';
+import { scrollbackText } from '../../test-support/terminal-text';
 import { SmoothScroll } from './smooth-scroll';
 import { WheelStream } from './wheel-stream';
 

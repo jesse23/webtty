@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
 import { measure } from '../test-support/layout-box';
 import type { ListenerRecord } from '../test-support/recording-target';
-import type { Disposable } from '../vendor/terminal';
+import type { Disposable } from '../terminal';
 import { DARK_QUERY } from './client-theme';
 import { startClient } from './start-client';
 

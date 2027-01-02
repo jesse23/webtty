@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { WEBTTY_2_DIST } from '../../../src/client/vendor/tests/support/ghostty';
+import { WEBTTY_2_DIST } from '../../../src/client/test-support/ghostty';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 export const NATIVE = process.env.WEBTTY_NATIVE || path.join(root, 'native/webtty/webtty');

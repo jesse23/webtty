@@ -2,7 +2,7 @@
 // (service, ADR 033, ADR 042, ADR 060). Every resize signal goes through schedule(),
 // which coalesces them into one fit per frame; font zoom calls fit() directly.
 
-import { type Disposable, toDisposable } from '../vendor/terminal';
+import { type Disposable, toDisposable } from '../terminal';
 import { fitGrid } from './fit-grid';
 import { computeInsets } from './fit-insets';
 import { terminalCanvas } from './terminal-canvas';
