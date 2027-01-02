@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { DirtyState } from '../../engine/cell-types';
 import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
+import { screenCells, screenText } from '../support/engine-rows';
 import { loadEngine } from '../support/wasm';
 
 const PLACEHOLDER = '\u{10eeee}';
@@ -11,13 +12,10 @@ function allCells(term: EngineTerminal) {
   const history = term.getScrollbackLength();
   const rows: unknown[] = [];
   for (let y = 0; y < history + term.rows; y++) {
-    const line = y < history ? term.getScrollbackLine(y) : term.getLine(y - history);
+    const line = y < history ? term.rowAt(y)?.cells : screenCells(term, y - history);
     rows.push(
       line?.map((cell, x) => {
-        const text =
-          y < history
-            ? term.getScrollbackGraphemeString(y, x)
-            : term.getGraphemeString(y - history, x);
+        const text = y < history ? term.rowAt(y)?.grapheme(x) : screenText(term, y - history, x);
         const { hyperlink_id, ...rest } = cell;
         return { ...rest, linked: hyperlink_id !== 0, text };
       }),
@@ -66,7 +64,7 @@ describe('the Blood screen', () => {
   test('marks only the rows that changed', async () => {
     const term = await terminal();
     expect(term.update()).toBe(DirtyState.FULL);
-    term.markClean();
+    term.clearDirty();
     expect(term.update()).toBe(DirtyState.NONE);
     term.write('\x1b[2;1Hx');
     expect(term.update()).toBe(DirtyState.PARTIAL);
@@ -84,7 +82,7 @@ describe('the Blood screen', () => {
       () => term.resize(12, 4),
     ]) {
       term.update();
-      term.markClean();
+      term.clearDirty();
       change();
       expect(term.update()).toBe(DirtyState.FULL);
     }
@@ -104,9 +102,10 @@ describe('the Blood screen', () => {
     const term = await terminal();
     term.write(Array.from({ length: 5000 }, (_, i) => `n${i}`).join('\r\n'));
     for (const row of [0, 4990, 2500, 0]) {
-      expect(term.getScrollbackGraphemeString(row, 1)).toBe(String(row)[0]);
+      expect(term.rowAt(row)?.grapheme(1)).toBe(String(row)[0]);
     }
-    expect(term.getScrollbackLine(4997)).toBeNull();
-    expect(term.getLine(3)).toBeNull();
+    expect(term.rowAt(-1)).toBeNull();
+    expect(screenCells(term, 2)).not.toBeNull();
+    expect(screenCells(term, 3)).toBeNull();
   });
 });

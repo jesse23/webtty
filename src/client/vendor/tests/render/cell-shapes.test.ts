@@ -1,13 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { drawCellShape, isCellShape } from '../../terminal/render/cell-shapes';
 import { rasterCanvas } from '../support/raster-canvas';
-import {
-  COLS,
-  ROWS,
-  rasterRenderer,
-  scrollbackOf,
-  writtenTerminal,
-} from '../support/renderer-harness';
+import { COLS, ROWS, rasterRenderer, writtenTerminal } from '../support/renderer-harness';
 
 const RATIOS = [1, 2, 3];
 const range = (from: number, to: number) =>
@@ -150,7 +144,7 @@ describe('a bar with a symbol at each end', () => {
 
   /** A screen of bars on its rows, whose font draws the symbols higher than the cell. */
   async function bars(ends: [number, number], style = '') {
-    const { term } = await writtenTerminal();
+    const term = await writtenTerminal();
     const [left, right] = ends.map((end) => String.fromCodePoint(end));
     const ink = `${style}\x1b[38;2;0;95;215m`;
     const bar = `${ink}${left}\x1b[48;2;0;95;215m   \x1b[0m${ink}${right}\x1b[0m`;
@@ -174,7 +168,7 @@ describe('a bar with a symbol at each end', () => {
   )('at ratio %i, %s: the top and bottom edge are the bar’s', async (ratio, _name, ends) => {
     const term = await bars([...ends]);
     const t = rasterRenderer(ratio);
-    t.r.render(term, true, 0, scrollbackOf(term));
+    t.r.render(term, true, 0, 1);
     const pixels = t.shown();
     const width = COLS * 8 * ratio;
     for (const row of [1, ROWS - 1]) {
@@ -199,7 +193,7 @@ describe('a bar with a symbol at each end', () => {
     const term = await bars([0xe0b6, 0xe0b4]);
     const t = rasterRenderer(1);
     const frame = () => {
-      t.r.render(term, false, 0, scrollbackOf(term));
+      t.r.render(term, false, 0, 1);
       return t.r.visibleArea.endsInRow;
     };
     expect(frame()).toBe(true);
@@ -211,10 +205,10 @@ describe('a bar with a symbol at each end', () => {
   test('faint and inverse reach the shapes', async () => {
     const term = await bars([0x2588, 0x2588], '\x1b[2m');
     const t = rasterRenderer(1);
-    t.r.render(term, true, 0, scrollbackOf(term));
+    t.r.render(term, true, 0, 1);
     expect(t.shown()[15 * COLS * 8]).toBe(`${COLOUR}@0.5`);
     term.write('\x1b[2;1H\x1b[7;48;2;0;95;215m█\x1b[0m');
-    t.r.render(term, true, 0, scrollbackOf(term));
+    t.r.render(term, true, 0, 1);
     expect(t.shown()[15 * COLS * 8]).toBe(COLOUR);
     term.free();
   });

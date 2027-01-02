@@ -50,9 +50,7 @@ export async function enginePair(bloodWasm = BLOOD_WASM): Promise<MakePair> {
 export function allText(term: EngineTerminal): string {
   const history = term.getScrollbackLength();
   const row = (y: number) =>
-    Array.from({ length: term.cols }, (_, x) =>
-      y < history ? term.getScrollbackGraphemeString(y, x) : term.getGraphemeString(y - history, x),
-    )
+    Array.from({ length: term.cols }, (_, x) => term.rowAt(y)?.grapheme(x) ?? ' ')
       .join('')
       .trimEnd();
   return Array.from({ length: history + term.rows }, (_, y) => row(y))

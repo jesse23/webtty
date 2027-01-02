@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { screenCells } from '../vendor/tests/support/engine-rows';
 import { loadEngine } from '../vendor/tests/support/wasm';
 import { SizedReplay } from './sized-replay';
 
@@ -136,8 +137,8 @@ describe('SizedReplay', () => {
       replay.holds(before + repaint);
       replay.write(before + repaint, (data) => term.write(data));
       const rows = [];
-      for (let y = 0; y < term.getScrollbackLength(); y++) rows.push(term.getScrollbackLine(y));
-      for (let y = 0; y < 20; y++) rows.push(term.getLine(y));
+      for (let y = 0; y < term.getScrollbackLength(); y++) rows.push(term.rowAt(y)?.cells);
+      for (let y = 0; y < 20; y++) rows.push(screenCells(term, y));
       const text = rows.map((row) =>
         (row ?? [])
           .map((c) => String.fromCodePoint(c.codepoint || 32))

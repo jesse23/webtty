@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
+import { viewportCells } from '../support/engine-rows';
 import { loadEngine } from '../support/wasm';
 
 const b64 = (text: string) => Buffer.from(text).toString('base64');
@@ -10,8 +11,7 @@ const copy = (text: string, end = '\x07') => `\x1b]52;c;${text}${end}`;
 const long = b64('0123456789'.repeat(6000));
 
 function rows(term: EngineTerminal): string[] {
-  return term
-    .getViewport()
+  return viewportCells(term)
     .reduce<string[]>((all, cell, i) => {
       const y = Math.floor(i / term.cols);
       all[y] = (all[y] ?? '') + String.fromCodePoint(cell.codepoint || 32);

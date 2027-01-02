@@ -26,7 +26,6 @@ import {
 import { TerminalControllers } from './core/terminal-controllers';
 import { TerminalEmitters } from './core/terminal-emitters';
 import { cellDevicePixels, cursorCellOffset } from './core/terminal-geometry';
-import type { EngineCell } from '../engine/cell-types';
 import type { DesktopNotification, TerminalEngine, EngineTerminal, SearchState } from '../engine/engine-types';
 import type { Pace } from './glide';
 import { InputHandler } from './input-handler';
@@ -523,19 +522,9 @@ export class Terminal implements ITerminalCore {
     anchorTextarea(parts.textarea, spot, parts.renderer.getMetrics().height);
   }
 
-  /** A scrollback line's cells, `offset` lines from its top (IScrollbackProvider). */
-  public getScrollbackLine(offset: number): EngineCell[] | null {
-    return this.wasmTerm?.getScrollbackLine(offset) ?? null;
-  }
-
-  /** The number of scrollback lines, 0 before open() (IScrollbackProvider). */
+  /** The number of scrollback lines, 0 before open(). */
   public getScrollbackLength(): number {
     return this.wasmTerm?.getScrollbackLength() ?? 0;
-  }
-
-  /** A scrollback cell's whole grapheme (IScrollbackProvider). */
-  public getScrollbackGraphemeString(offset: number, col: number): string {
-    return this.wasmTerm?.getScrollbackGraphemeString(offset, col) ?? ' ';
   }
 
   /**
@@ -565,7 +554,7 @@ export class Terminal implements ITerminalCore {
    */
   private renderFrame(force: boolean, opacity = this.core.scrollbar.opacity): void {
     const parts = this.parts;
-    if (parts) parts.renderer.render(parts.engine, force, this.viewportY, this, opacity);
+    if (parts) parts.renderer.render(parts.engine, force, this.viewportY, opacity);
   }
 
   /** Fires onTitleChange when the title differs from the current one. */

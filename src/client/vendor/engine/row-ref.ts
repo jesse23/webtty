@@ -1,18 +1,24 @@
 // webtty (ADR 042, ADR 061), not from upstream.
-// A decoded row and the pure helpers on it (util): the shape the render state and the
-// scrollback pages hand out, blank cells, and the copies and grapheme strings read from it.
+// A decoded row (object) and the pure helpers on its cells (util): the shape the render
+// state and the scrollback rows are kept in.
 
-import type { EngineCell, PlaceholderCell } from './cell-types';
+import type { EngineCell, EngineRow, PlaceholderCell } from './cell-types';
 
 /** A decoded row: JS-owned cells and the strings of its multi-codepoint graphemes. */
-export interface RowRef {
-  cells: EngineCell[];
-  /** Index of the row's first cell in `cells`. */
-  base: number;
+export class RowRef implements EngineRow {
+  readonly cells: EngineCell[];
   /** Column → grapheme string, for cells holding more than one codepoint. */
-  graphemes: Map<number, string> | null;
+  graphemes: Map<number, string> | null = null;
   /** The row's kitty placeholder cells, left to right; null for none. (ADR 075) */
-  placeholders: PlaceholderCell[] | null;
+  placeholders: PlaceholderCell[] | null = null;
+
+  constructor(cols: number) {
+    this.cells = Array.from({ length: cols }, blankCell);
+  }
+
+  grapheme(col: number): string {
+    return this.graphemes?.get(col) ?? String.fromCodePoint(this.cells[col]?.codepoint || 32);
+  }
 }
 
 /** A fresh empty cell, the value every decoded cell starts from. */
@@ -32,13 +38,6 @@ export function blankCell(): EngineCell {
   };
 }
 
-/** A row of `cols` fresh empty cells. */
-export function blankCells(cols: number): EngineCell[] {
-  const cells: EngineCell[] = [];
-  for (let x = 0; x < cols; x++) cells.push(blankCell());
-  return cells;
-}
-
 /** Writes 0xRRGGBB foreground and background colours into a cell's channels. */
 export function setRgb(cell: EngineCell, fg: number, bg: number): void {
   cell.fg_r = (fg >>> 16) & 0xff;
@@ -47,19 +46,4 @@ export function setRgb(cell: EngineCell, fg: number, bg: number): void {
   cell.bg_r = (bg >>> 16) & 0xff;
   cell.bg_g = (bg >>> 8) & 0xff;
   cell.bg_b = bg & 0xff;
-}
-
-/** A copy of the row's first `cols` cells, so a caller cannot change the decoded copy. */
-export function copyRow(ref: RowRef, cols: number): EngineCell[] {
-  const out: EngineCell[] = new Array(cols);
-  for (let x = 0; x < cols; x++) out[x] = { ...ref.cells[ref.base + x] };
-  return out;
-}
-
-/** The text of one cell: its grapheme string, its codepoint, or a space when empty. */
-export function graphemeOf(ref: RowRef, col: number): string {
-  const g = ref.graphemes?.get(col);
-  if (g !== undefined) return g;
-  const cp = ref.cells[ref.base + col].codepoint;
-  return cp ? String.fromCodePoint(cp) : ' ';
 }

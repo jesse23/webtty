@@ -4,13 +4,13 @@
 // a frame repaints the old cell and never blends a translucent cursor over itself (ADR 061).
 
 import type { Disposable } from '../lifecycle/disposable-store';
-import { type RowSource, screenGraphemes } from './frame-lines';
 import type {
   CellTextPainter,
   CursorStyle,
   DrawCounter,
   IntervalTimers,
   PaintSettings,
+  RowContent,
 } from './renderable';
 import { invalidateRow } from './row-band';
 
@@ -124,15 +124,14 @@ export class CursorPainter {
   }
 
   /**
-   * Render cursor at canvas row `y`, which shows screen row `screenRow`; the block cursor
-   * draws the cell's character again in the accent colour. (webtty: the screen row)
+   * Render cursor at canvas row `y`, which shows `content`; the block cursor draws the
+   * cell's character again in the accent colour. (webtty: the content)
    */
   paint(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
-    screenRow: number,
-    rows: RowSource
+    content: RowContent
   ): void {
     this.counter.draws++;
     const { metrics, theme } = this.settings;
@@ -142,14 +141,12 @@ export class CursorPainter {
     switch (this.style) {
       case 'block': {
         ctx.fillRect(cursorX, cursorY, metrics.width, metrics.height);
-        const line = rows.getLine(screenRow);
-        if (line?.[x]) {
+        const { line, grapheme } = content;
+        if (line?.[x] && grapheme) {
           ctx.save();
           ctx.beginPath();
           ctx.rect(cursorX, cursorY, metrics.width, metrics.height);
           ctx.clip();
-          // The grapheme of the screen row, not of the canvas row (webtty, ADR 043)
-          const grapheme = screenGraphemes(rows.buffer, screenRow);
           this.cells.paintCellText(ctx, line[x], x, y, theme.cursorAccent, grapheme);
           ctx.restore();
         }

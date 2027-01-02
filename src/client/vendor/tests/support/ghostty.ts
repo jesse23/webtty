@@ -6,7 +6,12 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { TerminalEngine } from '../../engine/engine-types';
+import type { EngineCell } from '../../engine/cell-types';
+import type {
+  EngineTerminal,
+  EngineTerminalConfig,
+  TerminalEngine,
+} from '../../engine/engine-types';
 import type { KeyEventFields } from '../../engine/key-types';
 import { GHOSTTY_KEYS, type GhosttyKeyEncoder } from './ghostty-keys';
 
@@ -22,11 +27,40 @@ const SHA256 = {
 const START = /await [\w$]+\([\w$]+\(\)\);\s*$/;
 const CLASS = /static async load\(e\)\{return new ([\w$]+)\(await /;
 
+/** Its terminal reads the rows of the screen and of the scrollback with members of their own. */
+interface GhosttyTerminal extends Omit<EngineTerminal, 'rowAt' | 'linkAt'> {
+  getLine(y: number): EngineCell[] | null;
+  getGraphemeString(y: number, col: number): string;
+  getHyperlinkUri(y: number, col: number): string | null;
+  getScrollbackLine(row: number): EngineCell[] | null;
+  getScrollbackGraphemeString(row: number, col: number): string;
+  getScrollbackHyperlinkUri(row: number, col: number): string | null;
+}
+
 /** What webtty 2 calls `Ghostty`. */
 interface GhosttyClass {
-  load(
-    wasmUrl: string,
-  ): Promise<Pick<TerminalEngine, 'createTerminal'> & { createKeyEncoder(): GhosttyKeyEncoder }>;
+  load(wasmUrl: string): Promise<{
+    createTerminal(cols?: number, rows?: number, config?: EngineTerminalConfig): GhosttyTerminal;
+    createKeyEncoder(): GhosttyKeyEncoder;
+  }>;
+}
+
+/** Its terminal with the two members that take a row of either. */
+function withRows(term: GhosttyTerminal): EngineTerminal {
+  const onScreen = (row: number) => row - term.getScrollbackLength();
+  return Object.assign(term, {
+    rowAt: (row: number) => {
+      const y = onScreen(row);
+      const cells = y < 0 ? term.getScrollbackLine(row) : term.getLine(y);
+      const grapheme = (col: number) =>
+        y < 0 ? term.getScrollbackGraphemeString(row, col) : term.getGraphemeString(y, col);
+      return cells && { cells, grapheme };
+    },
+    linkAt: (row: number, col: number) => {
+      const y = onScreen(row);
+      return y < 0 ? term.getScrollbackHyperlinkUri(row, col) : term.getHyperlinkUri(y, col);
+    },
+  });
 }
 
 /** A key press through its encoder, with the text webtty 2 gave it: the lowercase base character. */
@@ -68,7 +102,7 @@ export async function loadGhostty(dist = WEBTTY_2_DIST): Promise<TerminalEngine>
   const ghostty = await Ghostty.load(`data:application/wasm;base64,${wasm}`);
   const encoder = ghostty.createKeyEncoder();
   return {
-    createTerminal: (cols, rows, config) => ghostty.createTerminal(cols, rows, config),
+    createTerminal: (cols, rows, config) => withRows(ghostty.createTerminal(cols, rows, config)),
     encodeKey: (event, cursorKeys) => encodeKey(encoder, event, cursorKeys),
   };
 }

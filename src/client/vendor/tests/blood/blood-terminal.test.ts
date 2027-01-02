@@ -15,13 +15,11 @@ describe('the Blood terminal', () => {
     const term = (await loadEngine()).createTerminal(20, 5, { scrollbackLines: 300 });
     term.write(`${'wide text that wraps over\r\n'.repeat(20)}HERE\r\n${lines(10)}`);
     const row = term.getScrollbackLength() - 7 + 1;
-    const start = [...Array(row + 5).keys()].find(
-      (y) => term.getScrollbackGraphemeString(y, 0) === 'H',
-    );
+    const start = [...Array(row + 5).keys()].find((y) => term.rowAt(y)?.grapheme(0) === 'H');
     const ref = term.trackRow(start ?? -1);
     term.resize(60, 5);
     const now = term.untrackRow(ref) ?? -1;
-    expect(term.getScrollbackGraphemeString(now, 0)).toBe('H');
+    expect(term.rowAt(now)?.grapheme(0)).toBe('H');
     const gone = term.trackRow(0);
     term.write(lines(2000));
     expect(term.untrackRow(gone)).toBeNull();

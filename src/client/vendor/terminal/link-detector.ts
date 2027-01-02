@@ -7,14 +7,7 @@ import type { EngineTerminal } from '../engine/engine-types';
 import type { ILink } from './link-types';
 
 /** The engine calls the links are read with. */
-export type LinkEngine = Pick<
-  EngineTerminal,
-  | 'getLine'
-  | 'getHyperlinkUri'
-  | 'getScrollbackLength'
-  | 'getScrollbackLine'
-  | 'getScrollbackHyperlinkUri'
->;
+export type LinkEngine = Pick<EngineTerminal, 'rowAt' | 'linkAt'>;
 
 /** A known scheme and the characters of a URL after it; no file paths (./, ../ or a bare /). */
 const URLS =
@@ -87,13 +80,9 @@ export class LinkDetector {
 
   private linksOn(row: number): ILink[] {
     const engine = this.engine();
-    if (!engine) return [];
-    const y = row - engine.getScrollbackLength();
-    const cells = y < 0 ? engine.getScrollbackLine(row) : engine.getLine(y);
-    if (!cells) return [];
-    const uriAt = (col: number) =>
-      y < 0 ? engine.getScrollbackHyperlinkUri(row, col) : engine.getHyperlinkUri(y, col);
-    return [...hyperlinks(cells, row, uriAt), ...textUrls(cells, row)];
+    const cells = engine?.rowAt(row)?.cells;
+    if (!engine || !cells) return [];
+    return [...hyperlinks(cells, row, (col) => engine.linkAt(row, col)), ...textUrls(cells, row)];
   }
 
   /** The content changed. */

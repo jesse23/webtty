@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Blood } from '../blood/blood';
 import * as barrel from '../terminal';
+import { screenCells } from './support/engine-rows';
 import { WASM_URL } from './support/wasm';
 
 // The vendored layer's public barrel is the only path app code imports it through
@@ -37,7 +38,9 @@ describe('the terminal barrel', () => {
     const term = engine.createTerminal(10, 2);
     term.write('hi\r\nthere');
     const text = (y: number) =>
-      (term.getLine(y) ?? []).map((cell) => String.fromCodePoint(cell.codepoint || 32)).join('');
+      (screenCells(term, y) ?? [])
+        .map((cell) => String.fromCodePoint(cell.codepoint || 32))
+        .join('');
     expect(text(0).trimEnd()).toBe('hi');
     expect(text(1).trimEnd()).toBe('there');
     term.free();

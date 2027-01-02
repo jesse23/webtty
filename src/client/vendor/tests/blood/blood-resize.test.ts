@@ -3,10 +3,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
+import { viewportCells } from '../support/engine-rows';
 
 /** The screen's rows as text. */
 function screenText(term: EngineTerminal): string[] {
-  const cells = term.getViewport();
+  const cells = viewportCells(term);
   return Array.from({ length: term.rows }, (_, y) =>
     cells
       .slice(y * term.cols, (y + 1) * term.cols)
@@ -18,7 +19,7 @@ function screenText(term: EngineTerminal): string[] {
 
 /** The background of each row's cells, each colour with the column it ends at. */
 function backgrounds(term: EngineTerminal): string[] {
-  const cells = term.getViewport().map(({ bg_r, bg_g, bg_b }) => `${bg_r},${bg_g},${bg_b}`);
+  const cells = viewportCells(term).map(({ bg_r, bg_g, bg_b }) => `${bg_r},${bg_g},${bg_b}`);
   return Array.from({ length: term.rows }, (_, y) => {
     const row = cells.slice(y * term.cols, (y + 1) * term.cols);
     return [...new Set(row)].map((bg) => `${bg} x${row.lastIndexOf(bg) + 1}`).join(' ');

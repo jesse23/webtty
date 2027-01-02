@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { EngineTerminal } from '../../engine/engine-types';
 import { askBoth } from '../support/engine-pair';
+import { screenCells, screenText } from '../support/engine-rows';
 import { loadEngine } from '../support/wasm';
 
 /** Words that take the same room in both engines. */
@@ -36,9 +37,9 @@ const SIZE = { cols: 40, rows: 3 };
 
 /** The cells of a row with their texts, and where the cursor stands. */
 function rowOf(term: EngineTerminal, y = 0) {
-  const line = term.getLine(y) ?? [];
+  const line = screenCells(term, y) ?? [];
   return {
-    cells: line.map((cell, x) => ({ ...cell, text: term.getGraphemeString(y, x) })),
+    cells: line.map((cell, x) => ({ ...cell, text: screenText(term, y, x) })),
     cursor: term.getCursor(),
   };
 }
@@ -71,7 +72,7 @@ describe('signs are joined to their letter as in Ghostty', () => {
     const { blood, ghostty } = await askBoth((term) => {
       return signs.map((sign) => {
         term.write(`\x1b[H\x1b[2Ka${sign}x`);
-        return [sign.codePointAt(0)?.toString(16), term.getGraphemeString(0, 0)];
+        return [sign.codePointAt(0)?.toString(16), screenText(term, 0, 0)];
       });
     }, SIZE);
     expect(signs.length).toBeGreaterThan(1000);
@@ -116,7 +117,7 @@ describe('a joined letter', () => {
 
   test('marks only its own row when the sign comes later', async () => {
     const term = await bloodWith('one\r\nक');
-    term.markClean();
+    term.clearDirty();
     term.write('ी');
     expect([0, 1, 2].map((y) => term.isRowDirty(y))).toEqual([false, true, false]);
     expect(rowOf(term, 1).cells[0]).toMatchObject({ text: 'की', width: 2 });
@@ -124,11 +125,11 @@ describe('a joined letter', () => {
 
   test('reads the same from the scrollback', async () => {
     const term = await bloodWith(`हिन्दी கொ${'\r\n'.repeat(SIZE.rows)}`);
-    expect(term.getScrollbackGraphemeString(0, 0)).toBe('हि');
+    expect(term.rowAt(0)?.grapheme(0)).toBe('हि');
     expect(
       term
-        .getScrollbackLine(0)
-        ?.slice(0, 6)
+        .rowAt(0)
+        ?.cells?.slice(0, 6)
         .map((cell) => cell.width),
     ).toEqual([2, 0, 3, 0, 0, 1]);
   });

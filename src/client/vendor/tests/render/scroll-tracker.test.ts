@@ -6,9 +6,7 @@ import { ScrollTracker } from '../../terminal/render/scroll-tracker';
 function source(dirty: number[], scrollbackLength = 10): RowSource {
   return {
     buffer: { isRowDirty: (y: number) => dirty.includes(y) } as unknown as RowSource['buffer'],
-    getLine: () => null,
     rows: 4,
-    scrollback: undefined,
     scrollbackLength,
   };
 }

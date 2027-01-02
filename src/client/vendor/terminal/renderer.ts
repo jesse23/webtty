@@ -11,12 +11,11 @@ import { CursorBlink, CursorPainter } from './render/cursor-painter';
 import { DEFAULT_THEME } from './render/default-theme';
 import { watchDevicePixelRatio, wholeDevicePixelRatio } from './render/device-pixel-ratio';
 import { type FontMetrics, measureFont } from './render/font-metrics';
-import { frameLines, type RowSource, rowContent } from './render/frame-lines';
+import { type RowSource, rowContent } from './render/frame-lines';
 import type {
   CursorStyle,
   DrawCounter,
   IRenderable,
-  IScrollbackProvider,
   PaintSettings,
   RendererDeps,
   RendererOptions,
@@ -39,11 +38,9 @@ import type { SearchHighlights } from './search';
 export { DEFAULT_THEME } from './render/default-theme';
 export { watchDevicePixelRatio, wholeDevicePixelRatio } from './render/device-pixel-ratio';
 export type { FontMetrics } from './render/font-metrics';
-export { frameLines } from './render/frame-lines';
 export type {
   GraphemeLookup,
   IRenderable,
-  IScrollbackProvider,
   RendererDeps,
   RendererOptions,
 } from './render/renderable';
@@ -207,10 +204,9 @@ export class CanvasRenderer {
     buffer: IRenderable,
     forceAll: boolean = false,
     viewportY: number = 0,
-    scrollbackProvider?: IScrollbackProvider,
-    scrollbarOpacity: number = 1
+    scrollbarOpacity: number = 0
   ): void {
-    const { cursor, cols, source } = this.readFrame(buffer, viewportY, scrollbackProvider);
+    const { cursor, cols, source } = this.readFrame(buffer);
     const rows = source.rows;
     const total = rows + 2 * this.overscan;
     const view = Math.max(0, Math.floor(viewportY));
@@ -237,7 +233,7 @@ export class CanvasRenderer {
     const sameCursor = this.cursor.invalidateDrawn(state, drawsCursor, cursorRow, cursor.x);
     // The scrollbar is painted over the right edge of the rows in view. Rows it no longer
     // covers are repainted, so none keeps the old thumb.
-    const paintsScrollbar = !!scrollbackProvider && scrollbarOpacity > 0;
+    const paintsScrollbar = scrollbarOpacity > 0;
     this.scrollbar.moveTo(state, paintsScrollbar ? top : null, rows);
 
     const band = this.bandY;
@@ -250,7 +246,7 @@ export class CanvasRenderer {
     // row that was not repainted is still on the canvas: drawing it again would blend a
     // translucent cursor colour over itself until it is opaque.
     if (drawsCursor && !(sameCursor && !repainted[cursorRow])) {
-      this.cursor.paint(this.ctx, cursor.x, cursorRow, cursor.y, source);
+      this.cursor.paint(this.ctx, cursor.x, cursorRow, rowAt(cursorRow));
     }
     this.cursor.drawnAt(drawsCursor ? cursorRow : null, cursor.x);
     // Render scrollbar if scrolled or scrollback exists (with opacity for fade effect)
@@ -261,24 +257,16 @@ export class CanvasRenderer {
     this.clip.show(top, offset, rows, total, this.settings.metrics.height);
     this.clip.readLastRow(last, this.counter.draws, rowAt);
 
-    // Without scrollback rows a scrolled frame left its top rows unpainted
-    if (viewportY > 0 && !scrollbackProvider) this.canvasStale = true;
     // Always, also after forceAll: flags that persisted could hide the next frame's changes.
     buffer.clearDirty();
   }
 
   /**
-   * Reads what a frame starts from: records the view's offset before any read
-   * (webtty, ADR 042), then the cursor, whose engine shape and blink are drawn (a change
-   * repaints the cursor row; webtty, ADR 049), the app's colours (a change repaints every
-   * row; ADR 073), the size, and where the rows come from.
+   * Reads what a frame starts from: the cursor, whose engine shape and blink are drawn (a
+   * change repaints the cursor row; webtty, ADR 049), the app's colours (a change repaints
+   * every row; ADR 073), the size, and where the rows come from.
    */
-  private readFrame(
-    buffer: IRenderable,
-    viewportY: number,
-    scrollback: IScrollbackProvider | undefined
-  ) {
-    buffer.setViewportOffset?.(viewportY);
+  private readFrame(buffer: IRenderable) {
     // getCursor() refreshes the engine's state; dirty state persists until clearDirty()
     const cursor = buffer.getCursor();
     if (cursor.style !== undefined) this.setCursorStyle(cursor.style);
@@ -287,10 +275,8 @@ export class CanvasRenderer {
     const { cols, rows } = buffer.getDimensions();
     const source: RowSource = {
       buffer,
-      getLine: frameLines(buffer, cols, rows),
       rows,
-      scrollback,
-      scrollbackLength: scrollback ? scrollback.getScrollbackLength() : 0,
+      scrollbackLength: buffer.getScrollbackLength(),
     };
     return { cursor, cols, source };
   }

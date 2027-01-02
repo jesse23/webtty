@@ -4,7 +4,7 @@
 // counter and the frame's decorations. The render parts import these instead of each
 // other or the facade (ADR 061).
 
-import type { EngineCell } from '../../engine/cell-types';
+import type { EngineCell, EngineRow } from '../../engine/cell-types';
 import type { ColorOverrides } from '../../engine/engine-types';
 import type { ITheme } from '../interfaces';
 import type { HighlightSpan } from '../search';
@@ -16,18 +16,9 @@ export type CursorStyle = 'block' | 'underline' | 'bar';
 
 /** The screen buffer the renderer draws: the engine's terminal, or a test double. */
 export interface IRenderable {
-  getLine(y: number): EngineCell[] | null;
-  /**
-   * All viewport cells, row-major, read in one call. The array may be reused by
-   * the next call, so rows taken from it are only valid until then.
-   */
-  getViewport?(): EngineCell[];
-  /**
-   * The view's `viewportY` (lines scrolled up from the bottom). `render` calls it
-   * first, so every render path syncs the terminal's view offset in one place.
-   * Optional for buffers that cannot scroll. (webtty, ADR 042)
-   */
-  setViewportOffset?(linesFromBottom: number): void;
+  /** A row, counted from the oldest of the scrollback; null outside it and the screen. */
+  rowAt(row: number): EngineRow | null;
+  getScrollbackLength(): number;
   /**
    * The cursor. `style` and `blinking`, when given, are the shape and blink the engine
    * reports (DECSCUSR over the configured default) and are drawn instead of the
@@ -50,20 +41,6 @@ export interface IRenderable {
   /** Returns true if a full redraw is needed (e.g., screen change) */
   needsFullRedraw?(): boolean;
   clearDirty(): void;
-  /**
-   * Get the full grapheme string for a cell at (row, col).
-   * For cells with grapheme_len > 0, this returns all codepoints combined.
-   * For simple cells, returns the single character.
-   */
-  getGraphemeString?(row: number, col: number): string;
-}
-
-/** The scrollback rows above the screen, counted from the oldest; the terminal provides them. */
-export interface IScrollbackProvider {
-  getScrollbackLine(offset: number): EngineCell[] | null;
-  getScrollbackLength(): number;
-  /** Full grapheme string for a scrollback cell, as getGraphemeString for screen rows. */
-  getScrollbackGraphemeString?(offset: number, col: number): string;
 }
 
 /** Looks up the full grapheme string for a column of the line being drawn. */

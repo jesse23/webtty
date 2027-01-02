@@ -51,7 +51,7 @@ describe('what the output can make the terminal keep', () => {
     const term = vt.createTerminal(20, 5, {});
     term.write(`\x1b]2;${text}\x07\x1b]9;${text}\x07\x1b]8;;${text}\x07x`);
     const { title, notifications } = term.readEffects();
-    const kept = [title, notifications[0]?.body, term.getHyperlinkUri(0, 0)];
+    const kept = [title, notifications[0]?.body, term.linkAt(term.getScrollbackLength() + 0, 0)];
     for (const one of kept) expect(one ?? '').toBe(length <= 1024 ? text : '');
     term.free();
   });

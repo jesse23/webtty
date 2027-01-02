@@ -182,7 +182,7 @@ const screen: Case[] = [
   {
     name: 'links',
     input: '\x1b]8;;http://x.y\x07ab\x1b]8;;\x07c',
-    ask: (t) => [0, 1, 2].map((col) => t.getHyperlinkUri(0, col)),
+    ask: (t) => [0, 1, 2].map((col) => t.linkAt(t.getScrollbackLength() + 0, col)),
   },
   { name: 'scrollback erased', input: `${LINES}\x1b[3J`, ask: allText },
   { name: 'screen cleared', input: `${LINES}\x1b[2J`, ask: allText },

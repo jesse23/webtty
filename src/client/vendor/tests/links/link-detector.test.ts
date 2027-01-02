@@ -152,14 +152,11 @@ describe('LinkDetector', () => {
     const { term, detector } = screen('');
     const read: number[] = [];
     const counted = new LinkDetector(() => ({
-      getScrollbackLength: () => 0,
-      getLine: (y) => {
-        read.push(y);
-        return term.getLine(y);
+      rowAt: (row) => {
+        read.push(row);
+        return term.rowAt(row);
       },
-      getHyperlinkUri: () => null,
-      getScrollbackLine: () => null,
-      getScrollbackHyperlinkUri: () => null,
+      linkAt: () => null,
     }));
     await counted.getLinkAt(0, 0);
     await counted.getLinkAt(1, 0);

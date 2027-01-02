@@ -2,7 +2,7 @@
 // canvases with an injected document, a terminal with overflowing glyphs, colours and
 // links, and the independent "previous renderer" every partial frame is compared with.
 
-import type { IntervalTimers, IScrollbackProvider } from '../../terminal/render/renderable';
+import type { IntervalTimers } from '../../terminal/render/renderable';
 import { CanvasRenderer, type RendererOptions } from '../../terminal/renderer';
 import { type DrawLog, type RasterCanvas, rasterCanvas } from './raster-canvas';
 import { loadEngine } from './wasm';
@@ -79,30 +79,15 @@ export function splitPosition(position: number, cellHeight: number, dpr: number)
   return offset >= cellHeight ? { line: line + 1, offset: 0 } : { line, offset };
 }
 
-/** A scrollback provider over `term`'s scrollback, read live. */
-export function scrollbackOf(term: TestTerminal): Required<IScrollbackProvider> {
-  return {
-    getScrollbackLine: (o: number) => term.getScrollbackLine(o),
-    getScrollbackLength: () => term.getScrollbackLength(),
-    getScrollbackGraphemeString: (o: number, c: number) => term.getScrollbackGraphemeString(o, c),
-  };
-}
-
 /** A terminal of the engine. */
 export type TestTerminal = ReturnType<Awaited<ReturnType<typeof loadEngine>>['createTerminal']>;
-
-/** The test terminal and a provider over the scrollback length it had when written. */
-export interface Written {
-  term: TestTerminal;
-  provider: Required<IScrollbackProvider>;
-}
 
 /**
  * A COLS × ROWS terminal with 40 lines of colours, backgrounds, a wide character, shapes,
  * combining marks and descenders that overflow into the rows above and below, OSC 8 links,
  * and the cursor mid-screen, so a scroll moves it onto another row in view.
  */
-export async function writtenTerminal(): Promise<Written> {
+export async function writtenTerminal(): Promise<TestTerminal> {
   const engine = await loadEngine();
   const term = engine.createTerminal(COLS, ROWS, { scrollbackLines: 10000 });
   for (let i = 0; i < 40; i++) {
@@ -118,9 +103,7 @@ export async function writtenTerminal(): Promise<Written> {
       term.write(`\x1b]8;;https://x/${i % 2}\x1b\\link ${i}\r\nmore g\x1b]8;;\x1b\\\r\n`);
   }
   term.write('$ prompt\x1b[5;3H');
-  const sb = term.getScrollbackLength();
-  const provider = { ...scrollbackOf(term), getScrollbackLength: () => sb };
-  return { term, provider };
+  return term;
 }
 
 /**
@@ -129,29 +112,18 @@ export async function writtenTerminal(): Promise<Written> {
  * bottom of the line above drawn on its own (ADR 040's strip). No scrollbar.
  */
 export function previousFrame(
-  { term, provider }: Written,
+  term: TestTerminal,
   view: number,
   offset: number,
   dpr: number,
 ): string[] {
-  const sb = provider.getScrollbackLength();
-  const source = (r: number) =>
-    r < view
-      ? {
-          line: provider.getScrollbackLine(sb - view + r),
-          grapheme: (c: number) => provider.getScrollbackGraphemeString(sb - view + r, c),
-        }
-      : {
-          line: term.getLine(r - view),
-          grapheme: (c: number) => term.getGraphemeString(r - view, c),
-        };
+  const top = term.getScrollbackLength() - view;
   const screen = (from: number, count: number, cursor: boolean) => {
-    const lines = Array.from({ length: count }, (_, i) => source(from + i));
     const t = rasterRenderer(dpr, {}, count);
     t.r.render(
       {
-        getLine: (y) => lines[y]?.line ?? null,
-        getGraphemeString: (y, c) => lines[y].grapheme(c),
+        rowAt: (y) => (y >= 0 && y < count ? term.rowAt(top + from + y) : null),
+        getScrollbackLength: () => 0,
         getCursor: () => (cursor ? term.getCursor() : { x: 0, y: 0, visible: false }),
         getDimensions: () => ({ cols: COLS, rows: count }),
         isRowDirty: () => false,

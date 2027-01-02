@@ -3,7 +3,6 @@
 // Ghostty's rules, and the text between two cells.
 
 import type { ScreenCell, ScreenRange } from '../engine/engine-types';
-import { graphemeOf } from '../engine/row-ref';
 import type { BloodContext } from './blood-context';
 import type { BloodMarks } from './blood-marks';
 import type { BloodScreen } from './blood-screen';
@@ -100,11 +99,10 @@ export class BloodSelection {
   private rowText(row: number): string[] {
     const ref = this.screen.rowAt(row);
     const text: string[] = [];
-    for (let x = 0; x < this.ctx.cols; x++) {
-      const cell = ref.cells[ref.base + x];
+    ref?.cells.forEach((cell, x) => {
       if (cell.width === 0) text.push(text.at(-1) ?? '');
-      else text.push(cell.codepoint === 0 ? '' : graphemeOf(ref, x));
-    }
+      else text.push(cell.codepoint === 0 ? '' : ref.grapheme(x));
+    });
     return text;
   }
 

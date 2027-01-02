@@ -1,23 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  blankCell,
-  blankCells,
-  copyRow,
-  graphemeOf,
-  type RowRef,
-  setRgb,
-} from '../../engine/row-ref';
+import { blankCell, RowRef, setRgb } from '../../engine/row-ref';
 
-// The decoded row helpers (ADR 061): blank cells, colour writes, row copies and the text
-// of one cell.
-
-function row(codepoints: number[], base = 0, graphemes: RowRef['graphemes'] = null): RowRef {
-  const cells = blankCells(base + codepoints.length);
-  codepoints.forEach((cp, i) => {
-    cells[base + i].codepoint = cp;
-  });
-  return { cells, base, graphemes, placeholders: null };
-}
+// The decoded row (ADR 061): blank cells, colour writes and the text of one cell.
 
 describe('row-ref', () => {
   test('a blank cell is an empty, narrow, unstyled cell; each call is a new object', () => {
@@ -35,10 +19,9 @@ describe('row-ref', () => {
       grapheme_len: 0,
     });
     expect(blankCell()).not.toBe(blankCell());
-    const cells = blankCells(3);
-    expect(cells.length).toBe(3);
+    const { cells } = new RowRef(3);
+    expect(cells).toEqual([blankCell(), blankCell(), blankCell()]);
     expect(cells[0]).not.toBe(cells[1]);
-    expect(blankCells(0)).toEqual([]);
   });
 
   test('setRgb splits 0xRRGGBB colours into the channels', () => {
@@ -48,25 +31,18 @@ describe('row-ref', () => {
     expect([cell.bg_r, cell.bg_g, cell.bg_b]).toEqual([0xab, 0xcd, 0xef]);
   });
 
-  test('copyRow copies the cols cells from the base, each a new object', () => {
-    const ref = row([0x61, 0x62, 0x63], 2);
-    const copy = copyRow(ref, 2);
-    expect(copy.map((c) => c.codepoint)).toEqual([0x61, 0x62]);
-    expect(copy[0]).not.toBe(ref.cells[2]);
-    copy[0].codepoint = 0x7a;
-    expect(ref.cells[2].codepoint).toBe(0x61);
-  });
-
   test.each([
     ['a grapheme string', 0, 'é'],
-    ['the codepoint', 1, 'x'],
+    ['the codepoint', 1, '😀'],
     ['a space for an empty cell', 2, ' '],
-  ])('graphemeOf reads %s', (_what, col, expected) => {
-    const ref = row([0x65, 0x78, 0], 1, new Map([[0, 'é']]));
-    expect(graphemeOf(ref, col)).toBe(expected);
-  });
-
-  test('graphemeOf reads the codepoint when the row has no graphemes', () => {
-    expect(graphemeOf(row([0x1f600]), 0)).toBe('😀');
+    ['a space outside the row', 3, ' '],
+  ])('grapheme reads %s', (_what, col, expected) => {
+    const row = new RowRef(3);
+    row.cells[0].codepoint = 0x65;
+    row.cells[1].codepoint = 0x1f600;
+    row.graphemes = new Map([[0, 'é']]);
+    expect(row.grapheme(col)).toBe(expected);
+    row.graphemes = null;
+    expect(row.grapheme(0)).toBe('e');
   });
 });

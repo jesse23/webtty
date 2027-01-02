@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { ITerminalAddon } from '../../terminal/interfaces';
 import { Terminal } from '../../terminal/terminal';
+import { screenCells } from '../support/engine-rows';
 import {
   engineOf,
   openTerminal,
@@ -183,8 +184,6 @@ describe('Terminal lifecycle', () => {
   test('before open() the read-only API answers empty', () => {
     const term = new Terminal({ engine: {} as never });
     expect(term.getScrollbackLength()).toBe(0);
-    expect(term.getScrollbackLine(0)).toBeNull();
-    expect(term.getScrollbackGraphemeString(0, 0)).toBe(' ');
     expect(term.getCursorCellOffset()).toBeUndefined();
     expect(term.getSelection()).toBe('');
     expect(term.copySelection()).toBe(false);
@@ -398,7 +397,7 @@ describe('Terminal clearScreen', () => {
     term.write('1mred\r\nnext');
     expect(screenText(term)).toEqual(['build red', 'next', '', '', '']);
     expect(scrollbackLines(term)).toEqual([]);
-    const red = engineOf(term).getLine(0)?.[6];
+    const red = screenCells(engineOf(term), 0)?.[6];
     expect(red && red.fg_r > red.fg_g).toBe(true);
   });
 
@@ -704,7 +703,7 @@ describe('Terminal scrolling', () => {
     const renderer = rendererOf(term);
     const render = renderer.render.bind(renderer);
     renderer.render = (...args) => {
-      opacities.push(args[4] ?? 1);
+      opacities.push(args[3] ?? 0);
       render(...args);
     };
     term.scrollLines(-1);
@@ -746,12 +745,5 @@ describe('Terminal scrolling', () => {
     term.attachBeforeRender((now) => frames.push(now));
     clock.frame(10);
     expect(frames.length).toBe(1);
-  });
-
-  test('the scrollback provider reads the engine', async () => {
-    const { term } = await open();
-    term.write('x\r\n'.repeat(10));
-    expect(term.getScrollbackLine(0)?.[0].codepoint).toBe('x'.codePointAt(0));
-    expect(term.getScrollbackGraphemeString(0, 0)).toBe('x');
   });
 });

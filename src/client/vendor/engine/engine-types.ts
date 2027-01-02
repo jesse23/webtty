@@ -3,7 +3,7 @@
 // `EngineTerminal` and `TerminalEngine` contracts the rest of the vendored layer uses, and the
 // values they take and return. Split parts import these instead of the engine's classes (ADR 061).
 
-import type { DirtyState, EngineCell, PlaceholderCell, RenderStateCursor } from './cell-types';
+import type { DirtyState, EngineRow, PlaceholderCell, RenderStateCursor } from './cell-types';
 import type { KeyEventFields } from './key-types';
 
 /**
@@ -159,9 +159,8 @@ export interface TerminalEffects {
 
 /**
  * The terminal surface the renderer, selection, buffer, input handler and
- * terminal.ts use. `getLine(n)`, `getViewport`, `getCursor` and `isRowDirty(n)`
- * use active-screen rows, and `getScrollbackLine(i)` counts from the oldest
- * scrollback row.
+ * terminal.ts use. `getCursor` and `isRowDirty(n)` use active-screen rows; everything else
+ * counts from the oldest scrollback row, so row `getScrollbackLength()` is the screen's first.
  */
 export interface EngineTerminal {
   readonly cols: number;
@@ -191,20 +190,12 @@ export interface EngineTerminal {
    * asked for it (mode 2031), as a response to read. Set the colours first. (ADR 078)
    */
   setColorScheme(scheme: EngineTerminalConfig['colorScheme']): void;
-  /**
-   * The view's `viewportY` (lines scrolled up from the bottom). The renderer calls
-   * it first in every render.
-   */
-  setViewportOffset(linesFromBottom: number): void;
   free(): void;
 
   // Render state
   update(): DirtyState;
   getCursor(): RenderStateCursor;
   isRowDirty(y: number): boolean;
-  markClean(): void;
-  getViewport(): EngineCell[];
-  getLine(y: number): EngineCell[] | null;
   needsFullRedraw(): boolean;
   clearDirty(): void;
   getDimensions(): { cols: number; rows: number };
@@ -245,14 +236,13 @@ export interface EngineTerminal {
   /** Where the text of the tracked row is now, null if it is gone. Frees the reference. (ADR 077) */
   untrackRow(ref: number): number | null;
 
-  // Scrollback, graphemes, hyperlinks
+  // Rows and hyperlinks
   getScrollbackLength(): number;
-  getScrollbackLine(offset: number): EngineCell[] | null;
+  /** A row of the scrollback or the screen, null outside them. */
+  rowAt(row: number): EngineRow | null;
   isRowWrapped(row: number): boolean;
-  getHyperlinkUri(row: number, col: number): string | null;
-  getScrollbackHyperlinkUri(offset: number, col: number): string | null;
-  getGraphemeString(row: number, col: number): string;
-  getScrollbackGraphemeString(offset: number, col: number): string;
+  /** The OSC 8 hyperlink of a cell. */
+  linkAt(row: number, col: number): string | null;
 
   // Kitty graphics placeholders (ADR 075)
   /** Changes whenever the content may have: a write, a resize or a new cell size. */

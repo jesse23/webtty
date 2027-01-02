@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
+import { screenCells } from '../support/engine-rows';
 import { THEME } from '../support/terminal-text';
 import { loadEngine } from '../support/wasm';
 
@@ -77,7 +78,7 @@ describe('engine: search (ADR 055)', () => {
     t.searchSelect('previous');
     expect(t.searchSelectedMatch()?.start.row).toBe(0);
     // SCROLL_NONE: the top row of Ghostty's viewport is still the active screen's
-    expect(t.getLine(0)?.[0].codepoint).toBe('x'.codePointAt(0));
+    expect(screenCells(t, 0)?.[0].codepoint).toBe('x'.codePointAt(0));
     t.free();
   });
 

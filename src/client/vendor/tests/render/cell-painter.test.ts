@@ -10,6 +10,7 @@ import {
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
 import type { FrameDecorations, PaintSettings } from '../../terminal/render/renderable';
 import { CanvasRenderer } from '../../terminal/renderer';
+import { screenCells } from '../support/engine-rows';
 import { recordingCanvas } from '../support/raster-canvas';
 import { recordingContext } from '../support/recording-context';
 import {
@@ -271,14 +272,9 @@ describe('cells drawn through the renderer', () => {
     for (let i = 0; i < 20; i++) term.write(`${'x'.repeat(i % 7)}é ${i}\r\n`);
     term.write('$ abcdefghijklmnop');
     const sb = term.getScrollbackLength();
-    const provider = {
-      getScrollbackLine: (o: number) => term.getScrollbackLine(o),
-      getScrollbackLength: () => sb,
-      getScrollbackGraphemeString: (o: number, c: number) => term.getScrollbackGraphemeString(o, c),
-    };
     const renderer = new CanvasRenderer(canvas, { devicePixelRatio: 1, overscan: 1 }, { document });
     renderer.resize(30, 6);
-    renderer.render(term, true, 3, provider);
+    renderer.render(term, true, 3, 1);
     // Below the overscan row, canvas rows 1-3 show the last three scrollback lines
     // (line i is the i-th written); rows 4-6 the top of the screen.
     // Blank cells draw no text, so a row's text is its glyphs run together.
@@ -296,12 +292,12 @@ describe('cells drawn through the renderer', () => {
     // Two links, on rows 1 and 4: the engine gives every link cell the same hyperlink_id
     term.write('a\r\n\x1b]8;;https://a/\x1b\\first\x1b]8;;\x1b\\\r\nb\r\nc\r\n');
     term.write('\x1b]8;;https://b/\x1b\\second\x1b]8;;\x1b\\');
-    expect(term.getLine(1)?.[0].hyperlink_id).toBe(term.getLine(4)?.[0].hyperlink_id);
+    expect(screenCells(term, 1)?.[0].hyperlink_id).toBe(screenCells(term, 4)?.[0].hyperlink_id);
     const live = rasterRenderer(1, { overscan: 2 });
-    live.r.render(term, true, 0, undefined, 0);
+    live.r.render(term, true, 0, 0);
     live.drawn.length = 0;
     live.r.setHoveredLinkRange({ startX: 0, startY: 4, endX: 5, endY: 4 });
-    live.r.render(term, false, 0, undefined, 0);
+    live.r.render(term, false, 0, 0);
     // The hovered row, the row above it, which may hold its overflow, and the row below,
     // which overflows into it (overscan rows first)
     expect([...new Set(live.drawn)].sort()).toEqual([3, 4, 5].map((y) => y + 2));
@@ -316,8 +312,8 @@ describe('cells drawn through the renderer', () => {
   });
 
   test(`selection, link underline and cursor follow a scroll`, async () => {
-    const { term, provider } = await writtenTerminal();
-    const sb = provider.getScrollbackLength();
+    const term = await writtenTerminal();
+    const sb = term.getScrollbackLength();
     let view = 0;
     // A selection anchored to buffer lines, as SelectionManager keeps it, reaching past
     // the viewport.
@@ -335,7 +331,7 @@ describe('cells drawn through the renderer', () => {
       const live = rasterRenderer(2, options);
       live.r.setSelectionManager(manager);
       live.r.setHoveredLinkRange(range);
-      live.r.render(term, true, 0, provider, 1);
+      live.r.render(term, true, 0, 1);
       selection = first;
       for (const [y, offset, changed] of [
         [1, 0],
@@ -360,12 +356,12 @@ describe('cells drawn through the renderer', () => {
         if (changed) selection = changed;
         view = y;
         live.r.setScrollOffset(offset);
-        live.r.render(term, false, view, provider, 1);
+        live.r.render(term, false, view, 1);
         const full = rasterRenderer(2, options);
         full.r.setSelectionManager(manager);
         full.r.setHoveredLinkRange(range);
         full.r.setScrollOffset(offset);
-        full.r.render(term, true, view, provider, 1);
+        full.r.render(term, true, view, 1);
         expect(live.shown()).toEqual(full.shown());
       }
     }
@@ -373,10 +369,7 @@ describe('cells drawn through the renderer', () => {
   });
 
   test(`search highlights follow scrolls, output and selection changes (ADR 055)`, async () => {
-    const { term, provider } = await writtenTerminal();
-    const live = {
-      provider: { ...provider, getScrollbackLength: () => term.getScrollbackLength() },
-    };
+    const term = await writtenTerminal();
     term.setSearch('g');
     while (term.searchStep(50)) {}
     const read = () => ({ matches: term.searchMatches(), selected: term.searchSelectedMatch() });
@@ -385,7 +378,7 @@ describe('cells drawn through the renderer', () => {
     for (const overscan of [1, 4]) {
       const r = rasterRenderer(2, { overscan });
       r.r.setSearchHighlights(highlights);
-      r.r.render(term, true, 0, live.provider, 0);
+      r.r.render(term, true, 0, 0);
       const steps: [number, number, (() => void)?][] = [
         [0, 0],
         [3, 0, () => term.searchSelect('next')],
@@ -406,11 +399,11 @@ describe('cells drawn through the renderer', () => {
           r.r.setSearchHighlights(highlights.matches.length ? highlights : null);
         }
         r.r.setScrollOffset(offset);
-        r.r.render(term, false, view, live.provider, 0);
+        r.r.render(term, false, view, 0);
         const full = rasterRenderer(2, { overscan });
         full.r.setSearchHighlights(highlights.matches.length ? highlights : null);
         full.r.setScrollOffset(offset);
-        full.r.render(term, true, view, live.provider, 0);
+        full.r.render(term, true, view, 0);
         expect(r.shown()).toEqual(full.shown());
       }
       term.setSearch('g');
@@ -423,7 +416,7 @@ describe('cells drawn through the renderer', () => {
     });
     term.searchSelect('next');
     r.r.setSearchHighlights(read());
-    r.r.render(term, true, 0, live.provider, 0);
+    r.r.render(term, true, 0, 0);
     const glyphs = (color: string) => r.shown().filter((v) => v.startsWith(`${color} `));
     expect(glyphs('#111111').length).toBeGreaterThan(0);
     expect(glyphs('#222222').length).toBeGreaterThan(0);

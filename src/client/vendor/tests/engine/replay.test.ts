@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { EngineCell } from '../../engine/cell-types';
 import type { EngineTerminal, TerminalEngine } from '../../engine/engine-types';
+import { screenCells, screenText, viewportCells } from '../support/engine-rows';
 import { randomSteps } from '../support/random-output';
 import { FIXTURES_DIR, loadEngine } from '../support/wasm';
 
@@ -39,7 +41,7 @@ interface Cell {
 
 type Row = Cell[];
 
-function toRow(line: ReturnType<EngineTerminal['getLine']>, grapheme: (x: number) => string): Row {
+function toRow(line: EngineCell[] | null | undefined, grapheme: (x: number) => string): Row {
   return (line ?? []).map((c, x) => ({
     text: c.grapheme_len > 0 ? grapheme(x) : c.codepoint ? String.fromCodePoint(c.codepoint) : '',
     fg: (c.fg_r << 16) | (c.fg_g << 8) | c.fg_b,
@@ -49,28 +51,27 @@ function toRow(line: ReturnType<EngineTerminal['getLine']>, grapheme: (x: number
   }));
 }
 
-/** The active screen as the renderer reads it: one getViewport per frame. */
+/** The active screen as the renderer reads it. */
 function screen(t: EngineTerminal): { grid: Row[]; cursor: { x: number; y: number } } {
   t.update();
   const { cols, rows } = t.getDimensions();
-  const cells = t.getViewport();
+  const cells = viewportCells(t);
   const grid: Row[] = [];
   for (let y = 0; y < rows; y++) {
-    grid.push(toRow(cells.slice(y * cols, (y + 1) * cols), (x) => t.getGraphemeString(y, x)));
+    grid.push(toRow(cells.slice(y * cols, (y + 1) * cols), (x) => screenText(t, y, x)));
   }
   const { x, y } = t.getCursor();
-  t.markClean();
+  t.clearDirty();
   return { grid, cursor: { x, y } };
 }
 
 const activeRow = (t: EngineTerminal, y: number) =>
-  toRow(t.getLine(y), (x) => t.getGraphemeString(y, x));
+  toRow(screenCells(t, y), (x) => screenText(t, y, x));
 const scrollbackRow = (t: EngineTerminal, i: number) =>
-  toRow(t.getScrollbackLine(i), (x) => t.getScrollbackGraphemeString(i, x));
+  toRow(t.rowAt(i)?.cells, (x) => t.rowAt(i)?.grapheme(x) ?? ' ');
 
 /** The rows a renderer shows at viewportY = k, the way renderer.ts picks them. */
 function shownRows(t: EngineTerminal, k: number): Row[] {
-  t.setViewportOffset(k);
   const sb = t.getScrollbackLength();
   const rows: Row[] = [];
   for (let y = 0; y < t.rows; y++) {
@@ -247,7 +248,6 @@ describe('scrolled views against a fresh terminal', () => {
     const sb = t.getScrollbackLength();
     expect(sb).toBe(301 - 24);
     expect(tall.getScrollbackLength()).toBe(0);
-    t.setViewportOffset(40);
     for (let i = 0; i < sb; i++) {
       expect(diffRows([activeRow(tall, i)], [scrollbackRow(t, i)])).toEqual([]);
     }
@@ -258,7 +258,7 @@ describe('scrolled views against a fresh terminal', () => {
     tall.free();
   });
 
-  test('getLine, getScrollbackLine and the shown rows match at several offsets', () => {
+  test('screen rows, scrollback rows and the shown rows match at several offsets', () => {
     const tw = new Twin(80, 24, config);
     tw.write(lines(1, 300));
     const sb = tw.t.getScrollbackLength();
@@ -268,7 +268,6 @@ describe('scrolled views against a fresh terminal', () => {
         expect(diffRows([tw.fresh((ref) => activeRow(ref, y))], [activeRow(tw.t, y)])).toEqual([]);
       }
     }
-    tw.t.setViewportOffset(40);
     const expected = tw.fresh((ref) => Array.from({ length: sb }, (_, i) => scrollbackRow(ref, i)));
     for (let i = 0; i < sb; i += 7) {
       expect(diffRows([expected[i]], [scrollbackRow(tw.t, i)])).toEqual([]);
@@ -336,14 +335,13 @@ describe('scrolled views against a fresh terminal', () => {
     const walk = (ks: number[]) => {
       for (const k of ks) {
         expect(tw.shownDiff(k)).toEqual([]);
-        // The renderer's active rows come from one getViewport per frame.
+
         expect(tw.screenDiff()).toEqual([]);
       }
     };
     const steps = [0, 1, 2, 12, 22, 23, 24, 25, 47, 48, 49, 100, sb, 30, 23, 1, 0];
     walk(steps);
     // An in-place write below the view, then the same walk: no page from before it.
-    tw.t.setViewportOffset(10);
     tw.write('\x1b[24;1HAFTER\x1b[1;1HTOP');
     walk(steps);
     tw.free();

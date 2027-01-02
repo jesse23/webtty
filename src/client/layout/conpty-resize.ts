@@ -198,9 +198,14 @@ export class ConptyResize implements FitterHost {
   ): boolean {
     const engine = this.term.wasmTerm;
     if (!engine || engine.isAlternateScreen()) return false;
-    const screen = Array.from({ length: engine.rows }, (_, y) => engine.getLine(y));
-    const start = repaintStart(screen, repaint, size.rows, (row, col) =>
-      engine.getGraphemeString(row, col),
+    const top = engine.getScrollbackLength();
+    const screen = Array.from({ length: engine.rows }, (_, y) => engine.rowAt(top + y));
+    const cells = screen.map((row) => row?.cells ?? null);
+    const start = repaintStart(
+      cells,
+      repaint,
+      size.rows,
+      (y, col) => screen[y]?.grapheme(col) ?? ' ',
     );
     if (!start) return false;
     // Saves the colours for the repaint, which goes on with them, and erases without any
@@ -237,7 +242,7 @@ export class ConptyResize implements FitterHost {
     const engine = this.term.wasmTerm;
     if (!first || !engine || engine.isAlternateScreen()) return 0;
     for (let y = 0; y < rows; y++) {
-      const row = (engine.getLine(y) ?? [])
+      const row = (engine.rowAt(engine.getScrollbackLength() + y)?.cells ?? [])
         .map((cell) => (cell.width ? String.fromCodePoint(cell.codepoint || 32) : ''))
         .join('')
         .trimEnd();

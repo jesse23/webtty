@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../test-support/manual-clock';
 import type { Terminal } from '../vendor/terminal';
+import { screenCells } from '../vendor/tests/support/engine-rows';
 import { loadEngine } from '../vendor/tests/support/wasm';
 import { ConptyResize, MAX_MISSED, MAX_WAITS, REPAINT_WAIT_MS } from './conpty-resize';
 
@@ -23,8 +24,10 @@ function setup() {
       rows: 0,
       isAlternateScreen: () => screen.alternate,
       getCursor: () => ({ y: screen.cursor, visible: screen.visible }),
-      getLine: (y: number) =>
-        [...(screen.rows[y] ?? '')].map((c) => ({ codepoint: c.codePointAt(0), width: 1 })),
+      getScrollbackLength: () => 0,
+      rowAt: (y: number) => ({
+        cells: [...(screen.rows[y] ?? '')].map((c) => ({ codepoint: c.codePointAt(0), width: 1 })),
+      }),
     } as unknown as Terminal['wasmTerm'],
   };
   const resize: ConptyResize = new ConptyResize(
@@ -296,14 +299,14 @@ describe('ConptyResize', () => {
       (d) => engine.write(d),
     );
     const rows = [];
-    for (let y = 0; y < engine.getScrollbackLength(); y++) rows.push(engine.getScrollbackLine(y));
-    for (let y = 0; y < 4; y++) rows.push(engine.getLine(y));
+    for (let y = 0; y < engine.getScrollbackLength(); y++) rows.push(engine.rowAt(y)?.cells);
+    for (let y = 0; y < 4; y++) rows.push(screenCells(engine, y));
     const text = rows.map((row) =>
       (row ?? []).map((c) => (c.codepoint ? String.fromCodePoint(c.codepoint) : '')).join(''),
     );
     expect(text).toEqual(['first', long.slice(0, 20), long.slice(20), 'second', 'third', 'fourth']);
     // The repaint goes on with the colour the output had
-    const [red, repainted] = [engine.getScrollbackLine(0)?.[0], engine.getLine(3)?.[0]];
+    const [red, repainted] = [engine.rowAt(0)?.cells[0], screenCells(engine, 3)?.[0]];
     expect(repainted?.fg_r).toBe(red?.fg_r);
     engine.free();
   });

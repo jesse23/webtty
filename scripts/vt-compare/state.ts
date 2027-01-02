@@ -16,24 +16,28 @@ const ANSI_MODES = [2, 4, 20];
 /** A terminal's parts by name; each is a list of lines. */
 export type State = Record<string, string[]>;
 
-type Cells = NonNullable<ReturnType<EngineTerminal['getLine']>>;
-
 /** One row as `style"text"` runs: colours and flags of each run, its link and its text. */
-function rowText(cells: Cells, text: (x: number) => string, link: (x: number) => string | null) {
+function rowText(term: EngineTerminal, row: number): string {
+  const ref = term.rowAt(row);
+  const cells = ref?.cells ?? [];
   let out = '';
   let style = '';
   for (let x = 0; x < cells.length; x++) {
     const c = cells[x];
     const fg = (c.fg_r << 16) | (c.fg_g << 8) | c.fg_b;
     const bg = (c.bg_r << 16) | (c.bg_g << 8) | c.bg_b;
-    const uri = c.hyperlink_id ? ` ${link(x)}` : '';
+    const uri = c.hyperlink_id ? ` ${term.linkAt(row, x)}` : '';
     const now = `${fg.toString(16)}/${bg.toString(16)}/${c.flags}${uri}`;
     if (now !== style) {
       out += `‹${now}›`;
       style = now;
     }
     // A cell the program wrote a space to and one it never wrote look the same
-    const own = c.grapheme_len ? text(x) : c.codepoint ? String.fromCodePoint(c.codepoint) : ' ';
+    const own = c.grapheme_len
+      ? ref?.grapheme(x)
+      : c.codepoint
+        ? String.fromCodePoint(c.codepoint)
+        : ' ';
     // The second half of a wide character has no text; one left over from an erase is a blank
     const half = c.width === 0 && cells[x - 1]?.width === 2;
     if (!half) out += c.width === 2 ? `[${own}]` : own;
@@ -47,11 +51,7 @@ export function screenState(term: EngineTerminal): State {
   const { x, y, visible, style } = term.getCursor();
   return {
     screen: Array.from({ length: term.rows }, (_, row) =>
-      rowText(
-        term.getLine(row) ?? [],
-        (col) => term.getGraphemeString(row, col),
-        (col) => term.getHyperlinkUri(row, col),
-      ),
+      rowText(term, term.getScrollbackLength() + row),
     ),
     cursor: [`${x},${y} ${style}${visible ? '' : ' hidden'}`],
   };
@@ -76,8 +76,9 @@ function jumps(term: EngineTerminal, length: number): string[] {
   return [-1, -2, -3, -10].map((delta) => {
     const row = term.promptJumpRow(length, delta);
     if (row === null) return 'none';
-    const cells = row < length ? term.getScrollbackLine(row) : term.getLine(row - length);
-    return (cells ?? []).map(({ codepoint }) => String.fromCodePoint(codepoint || 32)).join('');
+    return (term.rowAt(row)?.cells ?? [])
+      .map(({ codepoint }) => String.fromCodePoint(codepoint || 32))
+      .join('');
   });
 }
 
@@ -89,13 +90,7 @@ export function fullState(term: EngineTerminal): State {
     modes.filter((mode) => term.getMode(mode, ansi)).join(' ');
   return {
     ...state,
-    scrollback: Array.from({ length }, (_, row) =>
-      rowText(
-        term.getScrollbackLine(row) ?? [],
-        (col) => term.getScrollbackGraphemeString(row, col),
-        (col) => term.getScrollbackHyperlinkUri(row, col),
-      ),
-    ),
+    scrollback: Array.from({ length }, (_, row) => rowText(term, row)),
     wrapped: [
       // The first row has none before it, and a full-screen program draws its rows anew, so
       // what an engine says of those means nothing
