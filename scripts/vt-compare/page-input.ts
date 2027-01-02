@@ -232,7 +232,7 @@ export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise
       const metrics = {
         width,
         height,
-        deviceScaleFactor: process.env.TRY_DSF0 ? 0 : scale,
+        deviceScaleFactor: scale,
         mobile: false,
       };
       await cdp.send('Emulation.setDeviceMetricsOverride', metrics);

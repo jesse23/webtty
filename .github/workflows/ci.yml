@@ -208,20 +208,7 @@ jobs:
           name: native-linux-x86_64
       - run: tar -C native/webtty -xf native.tar && mv native/webtty/webtty-linux-x64 native/webtty/webtty
       - run: bun install --frozen-lockfile
-      - env:
-          RUN: ${{ matrix.run }}
-        run: |
-          strings /opt/google/chrome/chrome | grep -oE '(font-render-hinting|disable-font-subpixel-positioning|disable-accelerated-2d-canvas)' | sort | uniq -c || true
-          google-chrome --version
-          hint=--font-render-hinting=none sub=--disable-font-subpixel-positioning canvas=--disable-accelerated-2d-canvas
-          case $RUN in
-            1|2) export TRY_FLAGS="$hint" ;;
-            3|4) export TRY_FLAGS="$sub" ;;
-            5|6) export TRY_FLAGS="$canvas" ;;
-            7|8) export TRY_DSF0=1 ;;
-            *) export TRY_DSF0=1 TRY_FLAGS="$hint $sub $canvas" ;;
-          esac
-          echo "TRY $TRY_FLAGS $TRY_DSF0"
+      - run: |
           failed=0
           for i in 1 2 3; do bun run test:page --base HEAD^1 --out page-pictures/$i || failed=1; done
           exit $failed

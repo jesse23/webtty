@@ -25,10 +25,11 @@ export async function openChrome(profile: string, show: boolean, scale = 1): Pro
   const command = process.env.CHROME_PATH ?? CHROME[process.platform] ?? 'chrome';
   const flags = ['--no-first-run', '--no-default-browser-check', '--window-size=1250,900'];
   if (!show) flags.push('--headless=new');
-  // The same colours and letters on every screen, with a window or without. On Linux the scale
-  // decides how letters are drawn, and one that is only emulated comes too late for some of them
+  // The same colours on every screen, with a window or without
   flags.push('--force-color-profile=srgb', `--force-device-scale-factor=${scale}`);
-  flags.push(...(process.env.TRY_FLAGS ?? '').split(' ').filter(Boolean));
+  // On Linux, at two device pixels, Chrome sometimes draws letters between the pixels and
+  // sometimes not, and their height changes with it. So never
+  flags.push('--disable-font-subpixel-positioning');
   // Without these, loading a page waits for the user's keychain
   flags.push('--use-mock-keychain', '--password-store=basic');
   // A window that another one covers draws and answers all the same
