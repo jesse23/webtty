@@ -62,8 +62,6 @@ function mouse(options: Options = {}) {
   });
   const canvas = { style: { cursor: '' }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   const renderer: Partial<RendererView> = {
-    charWidth: 8,
-    charHeight: 16,
     scrollOffset: 0,
     getMetrics: () => ({ width: 8, height: 16 }),
     setHoveredLinkRange: (range) => void log.push(`underline ${JSON.stringify(range)}`),

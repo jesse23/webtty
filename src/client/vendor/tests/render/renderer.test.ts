@@ -223,7 +223,6 @@ describe('CanvasRenderer', () => {
     const element = { style: {} } as HTMLCanvasElement;
     const r = new CanvasRenderer(element, { overscan: 3 }, { document, window: windowAt(2) });
     r.resize(COLS, ROWS);
-    expect([r.charWidth, r.charHeight]).toEqual([8, 15]);
     expect(r.getMetrics()).toEqual({ width: 8, height: 15, baseline: 11 });
     expect(element.style.width).toBe(`${COLS * 8}px`);
     expect(element.style.height).toBe(`${ROWS * 15}px`);

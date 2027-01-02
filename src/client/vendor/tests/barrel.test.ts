@@ -12,16 +12,10 @@ describe('the terminal barrel', () => {
   test('exports the same runtime names', () => {
     expect(Object.keys(barrel).sort()).toEqual([
       'AT_ONCE',
-      'CanvasRenderer',
-      'CellFlags',
-      'DirtyState',
       'DisposableStore',
       'EventEmitter',
       'FRAME_MS',
       'Glide',
-      'InputHandler',
-      'Mods',
-      'SelectionManager',
       'Terminal',
       'easeOutCubic',
       'linear',

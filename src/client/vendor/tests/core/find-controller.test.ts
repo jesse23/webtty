@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SearchState } from '../../engine/engine-types';
-import { FindController } from '../../terminal/core/find-controller';
-import { FIND_READ_BACKOFF } from '../../terminal/core/terminal-constants';
+import { FIND_READ_BACKOFF, FindController } from '../../terminal/core/find-controller';
 import type { SearchHighlights } from '../../terminal/search';
 import { terminalContext } from '../support/fake-terminal-context';
 import { loadEngine } from '../support/wasm';

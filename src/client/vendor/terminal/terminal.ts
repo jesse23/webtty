@@ -11,7 +11,6 @@ import {
   createTerminalCanvas,
   focusTextareaOnPress,
   prepareContainer,
-  sizeCanvasElement,
 } from './core/dom-setup';
 import { FindController } from './core/find-controller';
 import { FocusTracker } from './core/focus-tracker';
@@ -38,15 +37,6 @@ import type { ITerminalOptions, ITheme } from './interfaces';
 import { DisposableStore, toDisposable } from './lifecycle/disposable-store';
 import { CanvasRenderer } from './renderer';
 import { SelectionManager } from './selection-manager';
-
-// The facade's former contents, re-exported so deep imports keep working (ADR 061)
-export {
-  cursorCellOffset,
-  deviceCellPixels,
-  mouseCursorFor,
-  mouseSurface,
-} from './core/terminal-geometry';
-export { mouseReportText } from './input/mouse-report';
 
 /** The xterm.js-compatible terminal: webtty's one terminal per page. */
 export class Terminal implements TerminalContext {
@@ -281,7 +271,6 @@ export class Terminal implements TerminalContext {
     this.renderer.setFontSize(fontSize);
     this.clearSelection();
     this.renderer.resize(this.cols, this.rows);
-    sizeCanvasElement(this.canvas, this.renderer.getMetrics(), this.cols, this.rows);
     // The scrollbar at its current opacity: a frame that drops it repaints every row
     // (webtty, ADR 043)
     this.renderFrame(true);
@@ -377,7 +366,6 @@ export class Terminal implements TerminalContext {
       const px = this.cellPixelSize();
       this.engine.resize(cols, rows, px.width, px.height);
       this.renderer.resize(cols, rows);
-      sizeCanvasElement(this.canvas, this.renderer.getMetrics(), cols, rows);
       this.resized.fire({ cols, rows });
       // A mode 2048 size report from the resize, sent after the PTY resize message
       // (webtty, ADR 042)

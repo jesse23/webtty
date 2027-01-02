@@ -101,11 +101,7 @@ export function selectionFixture(
     rows: engine.rows,
     options: { copyOnSelect: options.copyOnSelect ?? false },
     engine,
-    renderer: {
-      charWidth: CELL.width,
-      charHeight: CELL.height,
-      scrollOffset: options.scrollOffset ?? 0,
-    },
+    renderer: { getMetrics: () => CELL, scrollOffset: options.scrollOffset ?? 0 },
     canvas,
     textarea,
     get viewportY() {

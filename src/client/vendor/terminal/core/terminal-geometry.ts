@@ -24,11 +24,12 @@ export function pointerCell(
   clientX: number,
   clientY: number,
   canvasRect: { left: number; top: number },
-  cell: { charWidth: number; charHeight: number; scrollOffset: number }
+  cell: { width: number; height: number },
+  scrollOffset: number
 ): { x: number; y: number } {
   return {
-    x: Math.floor((clientX - canvasRect.left) / cell.charWidth),
-    y: Math.floor((clientY - canvasRect.top - cell.scrollOffset) / cell.charHeight),
+    x: Math.floor((clientX - canvasRect.left) / cell.width),
+    y: Math.floor((clientY - canvasRect.top - scrollOffset) / cell.height),
   };
 }
 

@@ -12,8 +12,10 @@ import {
   toDisposable,
 } from '../lifecycle/disposable-store';
 import { browserClock, type Clock } from './clock';
-import { FOCUS_EVENT_MODE } from './terminal-constants';
 import type { TerminalContext } from './terminal-context';
+
+/** DEC private mode 1004: the app hears `CSI I` / `CSI O` on focus changes. */
+const FOCUS_EVENT_MODE = 1004;
 
 /** The window and document the tracker listens on and reads, injected so tests pass fakes. */
 export interface FocusEnv {

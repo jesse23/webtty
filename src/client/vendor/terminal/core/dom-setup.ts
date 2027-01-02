@@ -105,17 +105,6 @@ export function focusTextareaOnPress(
   return listeners;
 }
 
-/** Sizes the canvas element to `cols` × `rows` cells of the renderer's metrics. */
-export function sizeCanvasElement(
-  canvas: HTMLCanvasElement,
-  metrics: { width: number; height: number },
-  cols: number,
-  rows: number,
-): void {
-  canvas.style.width = `${metrics.width * cols}px`;
-  canvas.style.height = `${metrics.height * rows}px`;
-}
-
 /**
  * Moves the textarea onto the cursor cell, one cell high, writing only styles that
  * changed. macOS places the dictation microphone and IME candidate window by its caret, so

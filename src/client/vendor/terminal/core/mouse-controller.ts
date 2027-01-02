@@ -9,7 +9,6 @@ import { findLink, type Link } from '../link-detector';
 import { MenuSource, rightClickAction } from '../mouse-route';
 import { browserClock, type Clock } from './clock';
 import type { ScrollbarController } from './scrollbar-controller';
-import { MOUSE_MOVE_THROTTLE_MS } from './terminal-constants';
 import type { TerminalContext } from './terminal-context';
 import {
   cellDevicePixels,
@@ -18,6 +17,9 @@ import {
   pointerCell,
   viewportRowToBufferRow,
 } from './terminal-geometry';
+
+/** Link hover checks run at most once per this many milliseconds (about 60 fps). */
+const MOUSE_MOVE_THROTTLE_MS = 16;
 
 /** The selection calls a right-click makes (SelectionManager, ADR 051). */
 export interface MenuSelection {
@@ -132,7 +134,8 @@ export class MouseController implements Disposable {
   private linkAt(e: MouseEvent): { link: Link | undefined; row: number } {
     const { canvas, renderer, engine, viewportY } = this.terminal;
     const rect = canvas.getBoundingClientRect();
-    const { x, y } = pointerCell(e.clientX, e.clientY, rect, renderer);
+    const cell = renderer.getMetrics();
+    const { x, y } = pointerCell(e.clientX, e.clientY, rect, cell, renderer.scrollOffset);
     const bufferRow = viewportRowToBufferRow(y, engine.getScrollbackLength(), viewportY);
     return { link: findLink(engine, x, bufferRow), row: y };
   }

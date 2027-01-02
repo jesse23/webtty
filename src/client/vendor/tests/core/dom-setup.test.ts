@@ -7,7 +7,6 @@ import {
   createTerminalCanvas,
   focusTextareaOnPress,
   prepareContainer,
-  sizeCanvasElement,
 } from '../../terminal/core/dom-setup';
 
 // The DOM a Terminal builds, on a happy-dom document.
@@ -128,13 +127,6 @@ describe('the canvas and textarea', () => {
     listeners.dispose();
     expect(recorded.active).toEqual([]);
     expect(recorded.removed).toHaveLength(2);
-  });
-
-  test('sizeCanvasElement sizes the element to the grid', () => {
-    const { document } = setup();
-    const canvas = createTerminalCanvas(document);
-    sizeCanvasElement(canvas, { width: 8, height: 16 }, 80, 24);
-    expect([canvas.style.width, canvas.style.height]).toEqual(['640px', '384px']);
   });
 });
 

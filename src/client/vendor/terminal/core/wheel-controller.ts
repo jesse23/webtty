@@ -8,8 +8,10 @@ import { AT_ONCE, type Pace } from '../glide';
 import { type Disposable, listen } from '../lifecycle/disposable-store';
 import { TickPacer, type WheelAccumulator, wheelArrowKey, wheelArrows, wheelTicks } from '../wheel';
 import type { MouseController } from './mouse-controller';
-import { APP_CURSOR_KEYS_MODE } from './terminal-constants';
 import type { TerminalContext } from './terminal-context';
+
+/** DEC private mode 1: application cursor keys, which the arrow keys follow. */
+const APP_CURSOR_KEYS_MODE = 1;
 
 /**
  * The container's capture wheel listener and where each event goes. The normal screen's

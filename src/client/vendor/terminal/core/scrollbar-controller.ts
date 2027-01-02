@@ -13,8 +13,13 @@ import {
   scrollbarTrackHeight,
 } from '../render/scrollbar-geometry';
 import { browserClock, type Clock } from './clock';
-import { SCROLLBAR_FADE_DURATION_MS, SCROLLBAR_HIDE_DELAY_MS } from './terminal-constants';
 import type { TerminalContext } from './terminal-context';
+
+/** The scrollbar hides this long after the last scroll. */
+export const SCROLLBAR_HIDE_DELAY_MS = 1500;
+
+/** The scrollbar's fade in and fade out. */
+export const SCROLLBAR_FADE_DURATION_MS = 200;
 
 /**
  * The scrollbar's press, drag and visibility. The press listener is added in the capture

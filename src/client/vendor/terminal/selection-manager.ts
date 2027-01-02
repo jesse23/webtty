@@ -191,7 +191,8 @@ export class SelectionManager {
   private dragging(x: number, y: number): boolean {
     const { press } = this;
     if (!press) return false;
-    press.isDrag ||= pastDragThreshold(x - press.x, y - press.y, this.terminal.renderer.charWidth);
+    const cellWidth = this.terminal.renderer.getMetrics().width;
+    press.isDrag ||= pastDragThreshold(x - press.x, y - press.y, cellWidth);
     return press.isDrag;
   }
 
@@ -273,7 +274,9 @@ export class SelectionManager {
 
   /** The cell under a canvas-relative pixel position, the nearest one for a position outside. */
   private pointAt(x: number, y: number): ScreenCell {
-    const cell = pointerCell(x, y, { left: 0, top: 0 }, this.terminal.renderer);
+    const { renderer } = this.terminal;
+    const corner = { left: 0, top: 0 };
+    const cell = pointerCell(x, y, corner, renderer.getMetrics(), renderer.scrollOffset);
     const clamp = (at: number, count: number) => Math.max(0, Math.min(at, count - 1));
     return {
       col: clamp(cell.x, this.terminal.cols),

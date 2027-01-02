@@ -7,7 +7,15 @@ import type { SearchState } from '../../engine/engine-types';
 import { type FindAnchor, keptViewportY, viewportYToShow } from '../search';
 import { browserClock, type Clock } from './clock';
 import type { TerminalContext } from './terminal-context';
-import { FIND_READ_BACKOFF, FIND_STEP_MS } from './terminal-constants';
+
+/** The time the search may take in a frame, in milliseconds. */
+const FIND_STEP_MS = 4;
+
+/**
+ * While output keeps changing the matches, they are read again at most every this many
+ * times the last read took.
+ */
+export const FIND_READ_BACKOFF = 10;
 
 /**
  * Ghostty's `search`, `navigate_search` and `end_search` on one terminal. The search runs

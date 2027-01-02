@@ -11,8 +11,6 @@ import type { SearchHighlights } from '../search';
 /** What the parts reach of the CanvasRenderer. */
 export interface RendererView {
   /** The cell size in CSS pixels. */
-  readonly charWidth: number;
-  readonly charHeight: number;
   getMetrics(): { width: number; height: number };
   /** How far viewport row 0 sits below the canvas top while smooth scrolling (ADR 043). */
   readonly scrollOffset: number;

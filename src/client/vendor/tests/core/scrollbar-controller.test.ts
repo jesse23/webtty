@@ -2,11 +2,11 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { recordListeners } from '../../../test-support/recording-target';
-import { ScrollbarController } from '../../terminal/core/scrollbar-controller';
 import {
   SCROLLBAR_FADE_DURATION_MS,
   SCROLLBAR_HIDE_DELAY_MS,
-} from '../../terminal/core/terminal-constants';
+  ScrollbarController,
+} from '../../terminal/core/scrollbar-controller';
 import {
   scrollbarThumbHeight,
   scrollbarThumbY,

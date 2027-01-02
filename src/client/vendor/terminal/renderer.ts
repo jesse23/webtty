@@ -370,16 +370,6 @@ export class CanvasRenderer {
     this.decorations.link = range;
   }
 
-  /** Character cell width (for coordinate conversion). */
-  public get charWidth(): number {
-    return this.settings.metrics.width;
-  }
-
-  /** Character cell height (for coordinate conversion). */
-  public get charHeight(): number {
-    return this.settings.metrics.height;
-  }
-
   /** Clears the entire canvas; the next frame repaints every row. */
   public clear(): void {
     this.counter.draws++;
