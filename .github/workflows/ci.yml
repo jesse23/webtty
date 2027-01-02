@@ -186,6 +186,10 @@ jobs:
   page:
     name: page in Chrome
     needs: native-build
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -206,12 +210,15 @@ jobs:
           name: native-linux-x86_64
       - run: tar -C native/webtty -xf native.tar
       - run: bun install --frozen-lockfile
-      - run: bun run test:page --base HEAD^1 --out page-pictures
+      - run: |
+          failed=0
+          for i in 1 2 3; do bun run test:page --base HEAD^1 --out page-pictures/$i || failed=1; done
+          exit $failed
       # Both pages after each step that differs, also if the change says so
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: page-pictures
+          name: page-pictures-${{ matrix.run }}
           path: page-pictures
           if-no-files-found: ignore
           retention-days: 7
