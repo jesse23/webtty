@@ -181,6 +181,39 @@ jobs:
       - run: bun run build
       - run: bun test native/webtty/tests scripts/scroll-bench/session-api.test.ts
 
+  # The page of this change beside the page of the commit before it: the same steps, in the Chrome
+  # of the runner (ADR 084). In a pull request, the commit before is the branch it goes into.
+  page:
+    name: page in Chrome
+    needs: native-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+          no-cache: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x86_64
+      - run: tar -C native/webtty -xf native.tar && mv native/webtty/webtty-linux-x64 native/webtty/webtty
+      - run: bun install --frozen-lockfile
+      - run: bun run test:page --base HEAD^1 --out page-pictures
+      # Both pages after each step that differs, also if the change says so
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: page-pictures
+          path: page-pictures
+          if-no-files-found: ignore
+          retention-days: 7
+
   native-mac:
     name: native (${{ matrix.system }})
     needs: native-build-mac
@@ -328,7 +361,19 @@ jobs:
   # Green only after a full run in which every job succeeded; skipped in a draft.
   all-systems:
     name: all systems
-    needs: [lint, build, test, native, native-mac, native-alpine, packages, install, install-alpine]
+    needs:
+      [
+        lint,
+        build,
+        test,
+        page,
+        native,
+        native-mac,
+        native-alpine,
+        packages,
+        install,
+        install-alpine,
+      ]
     runs-on: ubuntu-latest
     permissions: {}
     outputs:

@@ -24,7 +24,7 @@ export interface TerminalHarness {
   clock: ManualClock;
   /** Everything onData fired, in order. */
   sent: string[];
-  /** The terminal's canvas element, made by open(). */
+  /** The terminal's canvas element: it has the size and takes the mouse, the renderer draws on another (ADR 043). */
   canvas: FakeElement;
   /** Disposes the terminal (if the test did not) and restores the globals. */
   close(): void;
@@ -94,8 +94,6 @@ export async function openTerminal(
     globals.restore();
     throw error;
   }
-  const canvas = container.children.find((child) => child.tagName === 'canvas');
-  if (!canvas) throw new Error('open() made no canvas');
   return {
     term,
     container,
@@ -103,7 +101,7 @@ export async function openTerminal(
     win: globals.win,
     clock: globals.clock,
     sent,
-    canvas,
+    canvas: rendererOf(term).getCanvas() as unknown as FakeElement,
     close() {
       term.dispose();
       globals.restore();

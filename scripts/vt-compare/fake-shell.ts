@@ -8,9 +8,16 @@ import path from 'node:path';
 const PROGRAM = path.join(import.meta.dir, 'fake-shell-program.ts');
 const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
+/** A question every terminal answers at once (DSR 5), and the answer: "no malfunction". */
+const READY_QUESTION = '\x1b[5n';
+const READY_ANSWER = '\x1b[0n';
+/** How long a page may take to take in some output. */
+const OUTPUT_MS = 20_000;
+
 /** One terminal that runs the fake shell. */
 export class FakeShell {
-  private log: string[] = [];
+  private typed = '';
+  private size?: string;
   private rest = '';
 
   constructor(private readonly socket: net.Socket) {
@@ -19,13 +26,30 @@ export class FakeShell {
     socket.on('data', (text: string) => {
       const lines = (this.rest + text).split('\n');
       this.rest = lines.pop() ?? '';
-      this.log.push(...lines);
+      for (const line of lines) {
+        if (line.startsWith('write ')) this.typed += JSON.parse(line.slice('write '.length));
+        else this.size = line;
+      }
     });
   }
 
-  /** Prints `text`. */
-  output(text: string): void {
-    this.socket.write(text);
+  /**
+   * Prints `text` and waits until the page has taken it in: a question goes after it, and its
+   * answer is not kept.
+   */
+  async output(text: string): Promise<void> {
+    this.socket.write(text + READY_QUESTION);
+    const end = performance.now() + OUTPUT_MS;
+    while (!this.typed.includes(READY_ANSWER)) {
+      if (performance.now() > end) throw new Error('the page did not take in the output');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    this.typed = this.typed.replace(READY_ANSWER, '');
+  }
+
+  /** How much came in since the last `take()`. */
+  get received(): number {
+    return this.typed.length + (this.size ? 1 : 0);
   }
 
   /**
@@ -33,12 +57,9 @@ export class FakeShell {
    * join or split it, then the size if it changed.
    */
   take(): string[] {
-    const typed = this.log
-      .filter((line) => line.startsWith('write '))
-      .map((line) => JSON.parse(line.slice('write '.length)) as string)
-      .join('');
-    const size = this.log.filter((line) => line.startsWith('resize ')).pop();
-    this.log = [];
+    const { typed, size } = this;
+    this.typed = '';
+    this.size = undefined;
     return [...(typed ? [JSON.stringify(typed)] : []), ...(size ? [size] : [])];
   }
 }

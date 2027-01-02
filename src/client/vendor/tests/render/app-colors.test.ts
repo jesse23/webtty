@@ -3,7 +3,7 @@ import type { TerminalEngine } from '../../engine/engine-types';
 import { AppColors } from '../../terminal/render/app-colors';
 import { DEFAULT_THEME } from '../../terminal/render/default-theme';
 import type { IRenderable, PaintSettings } from '../../terminal/render/renderable';
-import type { RendererOptions } from '../../terminal/renderer';
+import type { CanvasRenderer, RendererOptions } from '../../terminal/renderer';
 import { COLS, ROWS, rasterRenderer, scrollbackOf } from '../support/renderer-harness';
 import { loadEngine } from '../support/wasm';
 
@@ -112,6 +112,12 @@ describe('the canvas follows the app colours', () => {
     return { ...t, term, frame, fresh };
   }
 
+  /** A selection of the first five cells. */
+  const SELECTED = {
+    hasSelection: () => true,
+    getSelectionRange: () => ({ startCol: 0, startRow: 0, endCol: 4, endRow: 0 }),
+  } as unknown as Parameters<CanvasRenderer['setSelectionManager']>[0];
+
   /** The distinct pixels, with `rgb(r, g, b)` cell fills written as the theme's hex. */
   const hex = (pixels: string[]) =>
     pixels.map((p) =>
@@ -216,6 +222,14 @@ describe('the canvas follows the app colours', () => {
     expect(padding).toEqual(['#112233', '#112233']);
   });
 
+  test('a theme that changes only the selection colour repaints the selection (ADR 078)', () => {
+    const t = live();
+    t.r.setSelectionManager(SELECTED);
+    t.frame();
+    t.r.appColors.setTheme({ ...THEME, selectionBackground: '#123456' });
+    expect(t.frame()[4 * 8]).toBe('#123456');
+  });
+
   test('a black cell is black on a theme whose background is left unfilled instead (ADR 078)', () => {
     const t = live({ theme: THEME, unfilledBackground: 0x1f2021 });
     t.term.write('\x1b[H\x1b[48;2;0;0;0m \x1b[0m\x1b[5;1H');
@@ -227,10 +241,7 @@ describe('the canvas follows the app colours', () => {
   test('selection and find colours stay the theme colours', () => {
     const t = live();
     t.frame();
-    t.r.setSelectionManager({
-      hasSelection: () => true,
-      getSelectionRange: () => ({ startCol: 0, startRow: 0, endCol: 4, endRow: 0 }),
-    } as unknown as Parameters<typeof t.r.setSelectionManager>[0]);
+    t.r.setSelectionManager(SELECTED);
     t.term.write('\x1b]10;#010203\x07\x1b]11;#112233\x07');
     const pixels = t.frame();
     expect(pixels[0].startsWith(DEFAULT_THEME.selectionForeground)).toBe(true);

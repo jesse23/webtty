@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ManualClock } from '../../../test-support/manual-clock';
 import { CanvasRenderer } from '../../terminal/renderer';
+import { FAKE_GLYPH, fakeContext2d } from '../support/fake-canvas';
 import { rasterCanvas } from '../support/raster-canvas';
 import {
   COLS,
@@ -176,6 +177,33 @@ describe('CanvasRenderer', () => {
       expect(live.shown()).not.toEqual(full.shown());
     }
     term.free();
+  });
+
+  test('draws the scrollbar along the right edge while it shows', async () => {
+    const t = await writtenTerminal();
+    const live = rasterRenderer(1);
+    live.r.render(t.term, true, 0, t.provider, 0);
+    const without = live.shown();
+    live.r.render(t.term, true, 0, t.provider, 1);
+    const width = COLS * 8;
+    const painted = live.shown().flatMap((pixel, i) => (pixel === without[i] ? [] : [i]));
+    // It leaves 4 px free above and below
+    expect(new Set(painted.map((i) => Math.floor(i / width))).size).toBe(ROWS * 15 - 8);
+    expect(Math.min(...painted.map((i) => i % width))).toBeGreaterThan(width - 16);
+    t.term.free();
+  });
+
+  test('a new font size gives a new cell', () => {
+    const context = fakeContext2d();
+    const glyph = () => ({ ...FAKE_GLYPH, width: Number.parseFloat(context.font) / 2 });
+    Object.assign(context, { measureText: glyph });
+    const canvas = Object.assign(rasterCanvas().canvas, { getContext: () => context });
+    const document = { createElement: () => canvas } as unknown as Document;
+    const element = { style: {} } as HTMLCanvasElement;
+    const r = new CanvasRenderer(element, { devicePixelRatio: 1, fontSize: 10 }, { document });
+    expect(r.getMetrics().width).toBe(5);
+    r.setFontSize(20);
+    expect(r.getMetrics().width).toBe(10);
   });
 
   test('sizes the element and the drawing canvas with its overscan rows', () => {

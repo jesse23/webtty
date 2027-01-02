@@ -167,12 +167,20 @@ describe('Viewport.pin', () => {
     expect(view.y).toBe(3);
   });
 
-  test('keeps a fraction, and stays within the scrollback when it was cleared', () => {
+  test('keeps a fraction of a line', () => {
+    const { view, calls } = viewport(100);
+    view.y = 4.5;
+    const engine = pinEngine(calls, (row) => row - 3);
+    view.pin(engine);
+    view.unpin(engine);
+    expect([calls, view.y]).toEqual([['pin 96'], 7.5]);
+  });
+
+  test('stays within the scrollback when it was cleared', () => {
     const { view, host, calls } = viewport(100);
     view.y = 4.5;
     const engine = pinEngine(calls, () => 0);
     view.pin(engine);
-    expect(calls).toEqual(['pin 96']);
     host.length = 0;
     view.unpin(engine);
     expect(view.y).toBe(0);
