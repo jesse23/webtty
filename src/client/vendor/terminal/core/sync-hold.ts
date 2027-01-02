@@ -11,6 +11,7 @@
 // painted at its end, before the next one begins: an app that sends updates back to back
 // would otherwise be caught inside one on every frame.
 
+import { browserClock, type Clock } from './clock';
 import type { SyncHoldHost } from './host-types';
 import { lastSyncEnd, scanSyncBegin, scanSyncBeginBytes } from './sync-scan';
 
@@ -29,10 +30,10 @@ export class SyncHold {
   /** A frame was held since the last paint: the next update to end paints at its end. */
   private waiting = false;
 
-  /** `now` is the clock a write is timed on; a frame passes its own timestamp. */
+  /** `clock` is what a write is timed on; a frame passes its own timestamp. */
   constructor(
     private readonly host: SyncHoldHost,
-    private readonly now: () => number = () => performance.now(),
+    private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
   /**
@@ -44,7 +45,7 @@ export class SyncHold {
     const scan =
       typeof data === 'string' ? scanSyncBegin(data, carry) : scanSyncBeginBytes(data, carry);
     this.carry = scan.carry;
-    if (scan.begun) this.since = this.now();
+    if (scan.begun) this.since = this.clock.now();
     else if (!this.host.active()) this.since = null;
   }
 
@@ -70,7 +71,7 @@ export class SyncHold {
    * ago, or one the render loop has not timed yet. A read: an update past its time is
    * ended by the loop's `expire`.
    */
-  held(now: number = this.now()): boolean {
+  held(now: number = this.clock.now()): boolean {
     return this.host.active() && (this.since === null || now - this.since < SYNC_HOLD_MAX_MS);
   }
 

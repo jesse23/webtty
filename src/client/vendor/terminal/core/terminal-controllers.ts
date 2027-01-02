@@ -7,12 +7,12 @@
 import type { EngineTerminal } from '../../engine/engine-types';
 import type { ListenerTarget } from '../lifecycle/disposable-store';
 import type { RightClickBehavior } from '../mouse-route';
+import { browserClock, type Clock } from './clock';
 import { FindController } from './find-controller';
 import { FocusTracker } from './focus-tracker';
 import type {
   FindHost,
   FocusHost,
-  FrameScheduler,
   LinksPart,
   MouseHost,
   RenderLoopHost,
@@ -20,7 +20,6 @@ import type {
   ScrollbarHost,
   SelectionPart,
   SyncHoldHost,
-  TimeoutScheduler,
   WheelHost,
   WriteHost,
 } from './host-types';
@@ -69,14 +68,6 @@ export interface ControllersInternalsHost {
   cellPixelSize(): { width: number; height: number };
 }
 
-/**
- * One clock for every controller's frames, timeouts and time, injected so tests run them
- * by hand; without it each controller uses the browser's.
- */
-export interface ControllersClock extends FrameScheduler, TimeoutScheduler {
-  now(): number;
-}
-
 /** Terminal's controllers, built in the constructor, attached in open(), disposed together. */
 export class TerminalControllers {
   /** Focus kept off the container and reported to the app under mode 1004 (ADR 053). */
@@ -101,13 +92,13 @@ export class TerminalControllers {
   constructor(
     private readonly term: ControllersHost,
     private readonly inner: ControllersInternalsHost,
-    clock?: ControllersClock,
+    clock: Clock = browserClock,
   ) {
-    this.sync = new SyncHold(syncHoldHost(term), clock?.now);
+    this.sync = new SyncHold(syncHoldHost(term), clock);
     this.focus = new FocusTracker(focusHost(term, inner), clock);
-    this.finder = new FindController(findHost(term, inner), clock?.now);
+    this.finder = new FindController(findHost(term, inner), clock);
     this.writes = new WritePipeline(writeHost(term, inner, this), clock);
-    this.renderLoop = new RenderLoop(renderLoopHost(term, inner, this), clock, clock?.now);
+    this.renderLoop = new RenderLoop(renderLoopHost(term, inner, this), clock);
     this.viewport = new Viewport({
       getScrollbackLength: () => term.getScrollbackLength(),
       partRowShown: () => term.renderer.requestedOffset > 0,

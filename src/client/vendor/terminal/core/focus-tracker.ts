@@ -11,8 +11,8 @@ import {
   listen,
   toDisposable,
 } from '../lifecycle/disposable-store';
-import type { FocusHost, TimeoutScheduler } from './host-types';
-import { browserTimeouts } from './mouse-controller';
+import { browserClock, type Clock } from './clock';
+import type { FocusHost } from './host-types';
 import { FOCUS_EVENT_MODE } from './terminal-constants';
 
 /** The window and document the tracker listens on and reads, injected so tests pass fakes. */
@@ -37,10 +37,10 @@ export class FocusTracker implements Disposable {
   private env?: FocusEnv;
   private listeners?: DisposableStore;
 
-  /** `timeouts` runs focusContainer()'s second try. */
+  /** `clock` runs focusContainer()'s second try. */
   constructor(
     private readonly host: FocusHost,
-    private readonly timeouts: TimeoutScheduler = browserTimeouts,
+    private readonly clock: Clock = browserClock,
   ) {}
 
   /**
@@ -85,11 +85,11 @@ export class FocusTracker implements Disposable {
     this.host.element().focus();
     // The second try is cancelled by dispose(), and forgets itself once it has run
     let pending: Disposable | undefined;
-    const id = this.timeouts.setTimeout(() => {
+    const id = this.clock.setTimeout(() => {
       if (pending) listeners.delete(pending);
       this.host.element().focus();
     }, 0);
-    pending = listeners.add(toDisposable(() => this.timeouts.clearTimeout(id)));
+    pending = listeners.add(toDisposable(() => this.clock.clearTimeout(id)));
   }
 
   /** After a write: Ghostty reports the focus when the app turns mode 1004 on. */

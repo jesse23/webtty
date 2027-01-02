@@ -4,6 +4,7 @@
 // the text input or the mouse reporter in input/ (ADR 047, ADR 049, ADR 061);
 // dispose() removes every listener (ADR 065).
 import type { TerminalEngine } from '../engine/engine-types';
+import { browserClock, type Clock } from './core/clock';
 import { isPrintableKey, plainKeySequence } from './input/key-encoding';
 import { type MouseTrackingConfig, MouseReporter } from './input/mouse-report';
 import { beforeInputText, removeCompositionText, SentText } from './input/text-input';
@@ -28,8 +29,8 @@ export interface InputHandlerOptions {
   inputElement: HTMLElement;
   /** How mouse tracking is read and reports encoded. */
   mouseConfig: MouseTrackingConfig;
-  /** The clock the echoes are told by, in ms; `performance.now()` by default. */
-  now?: () => number;
+  /** The clock the echoes are told by; the page's by default. */
+  clock?: Pick<Clock, 'now'>;
 }
 
 /**
@@ -47,7 +48,7 @@ export class InputHandler {
   private isComposing = false;
 
   constructor(private readonly options: InputHandlerOptions) {
-    const now = options.now ?? (() => performance.now());
+    const { now } = options.clock ?? browserClock;
     this.engine = options.engine;
     this.keyText = new SentText(now);
     this.composedText = new SentText(now);

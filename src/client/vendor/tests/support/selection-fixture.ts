@@ -115,7 +115,7 @@ export function selectionFixture(
   };
   const m = new SelectionManager(terminalContext(terminal), {
     document: doc as unknown as Document,
-    timers: clock,
+    clock,
     clipboard:
       options.clipboard === 'none'
         ? undefined

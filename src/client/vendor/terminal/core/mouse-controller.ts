@@ -11,7 +11,8 @@ import {
 } from '../lifecycle/disposable-store';
 import type { ILink } from '../link-types';
 import { MenuSource, rightClickAction } from '../mouse-route';
-import type { MouseHost, TimeoutScheduler } from './host-types';
+import { browserClock, type Clock } from './clock';
+import type { MouseHost } from './host-types';
 import { MOUSE_MOVE_THROTTLE_MS } from './terminal-constants';
 import {
   linkViewportRange,
@@ -20,12 +21,6 @@ import {
   pointerCell,
   viewportRowToBufferRow,
 } from './terminal-geometry';
-
-/** The page's timeouts, read when called; a timeout is cleared on the window that set it. */
-export const browserTimeouts: TimeoutScheduler = {
-  setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-  clearTimeout: (id) => window.clearTimeout(id),
-};
 
 /**
  * Link hover and click, the mouse report encoder and the context menu, on the listeners
@@ -42,7 +37,7 @@ export class MouseController implements Disposable {
 
   constructor(
     private readonly host: MouseHost,
-    private readonly timeouts: TimeoutScheduler = browserTimeouts,
+    private readonly clock: Clock = browserClock,
   ) {}
 
   /** Adds the container's listeners, in the order Terminal.open() always added them. */
@@ -61,7 +56,7 @@ export class MouseController implements Disposable {
   /** Removes the listeners and drops a throttled move. Calling it again does nothing. */
   dispose(): void {
     if (this.throttle) {
-      this.timeouts.clearTimeout(this.throttle);
+      this.clock.clearTimeout(this.throttle);
       this.throttle = undefined;
     }
     this.pendingMove = undefined;
@@ -111,7 +106,7 @@ export class MouseController implements Disposable {
       return;
     }
     this.hover(e);
-    this.throttle = this.timeouts.setTimeout(() => {
+    this.throttle = this.clock.setTimeout(() => {
       this.throttle = undefined;
       if (this.pendingMove) {
         const pending = this.pendingMove;

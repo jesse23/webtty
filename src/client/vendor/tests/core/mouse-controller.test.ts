@@ -8,7 +8,7 @@ import type {
   MouseHost,
   MouseRenderer,
 } from '../../terminal/core/host-types';
-import { browserTimeouts, MouseController } from '../../terminal/core/mouse-controller';
+import { MouseController } from '../../terminal/core/mouse-controller';
 import { LinkDetector } from '../../terminal/link-detector';
 import type { ILink } from '../../terminal/link-types';
 import type { RightClickBehavior } from '../../terminal/mouse-route';
@@ -350,26 +350,5 @@ describe('MouseController right-click', () => {
     expect(n.calls).toEqual([]);
     expect(n.pastes()).toBe(0);
     n.free();
-  });
-});
-
-describe('browserTimeouts', () => {
-  test("reads the page's window.setTimeout and window.clearTimeout when called", () => {
-    const g = globalThis as Record<string, unknown>;
-    const saved = g.window;
-    const scheduled: number[] = [];
-    const cleared: unknown[] = [];
-    g.window = {
-      setTimeout: (_run: () => void, ms: number) => scheduled.push(ms),
-      clearTimeout: (id: unknown) => void cleared.push(id),
-    };
-    try {
-      expect(browserTimeouts.setTimeout(() => {}, 16)).toBe(1);
-      expect(scheduled).toEqual([16]);
-      browserTimeouts.clearTimeout(1);
-      expect(cleared).toEqual([1]);
-    } finally {
-      g.window = saved;
-    }
   });
 });

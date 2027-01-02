@@ -363,7 +363,7 @@ describe('InputHandler beforeinput', () => {
 
   test('the echo window is 100 ms on the injected clock', () => {
     const clock = new ManualClock();
-    handler({ now: clock.now });
+    handler({ clock });
     keydown('KeyA', 'a');
     clock.advance(99);
     beforeinput('insertText', 'a');

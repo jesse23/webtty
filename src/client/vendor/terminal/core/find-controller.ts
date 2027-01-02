@@ -5,11 +5,9 @@
 
 import type { SearchState } from '../../engine/engine-types';
 import { type FindAnchor, keptViewportY, viewportYToShow } from '../search';
+import { browserClock, type Clock } from './clock';
 import type { FindHost } from './host-types';
 import { FIND_READ_BACKOFF, FIND_STEP_MS } from './terminal-constants';
-
-/** The browser's monotonic clock, read when called. */
-const performanceNow = (): number => performance.now();
 
 /**
  * Ghostty's `search`, `navigate_search` and `end_search` on one terminal. The search runs
@@ -26,10 +24,10 @@ export class FindController {
   // The count last reported
   private state: SearchState = { total: 0, selected: null };
 
-  /** `now` times a read of the matches, for its backoff; `performance.now()` by default. */
+  /** `clock` times a read of the matches, for its backoff. */
   constructor(
     private readonly host: FindHost,
-    private readonly now: () => number = performanceNow,
+    private readonly clock: Pick<Clock, 'now'> = browserClock,
   ) {}
 
   /** Whether a search is open. */
@@ -100,11 +98,11 @@ export class FindController {
       this.report();
     }
     if (!this.stale || now < this.readAt) return;
-    const started = this.now();
+    const started = this.clock.now();
     const selected = engine.searchSelectedMatch();
     this.host.highlight({ matches: engine.searchMatches(), selected });
     this.stale = false;
-    this.readAt = now + (this.now() - started) * FIND_READ_BACKOFF;
+    this.readAt = now + (this.clock.now() - started) * FIND_READ_BACKOFF;
     const scrollback = this.host.getScrollbackLength();
     const viewportY = this.host.viewportY();
     if (selected && this.anchor && viewportY > 0) {

@@ -32,15 +32,6 @@ export interface ViewportHost {
 }
 
 /**
- * The frame clock the render loop and the write callbacks run on, injected so tests step
- * frames by hand; production passes the browser's (`browserFrames` in render-loop.ts).
- */
-export interface FrameScheduler {
-  requestAnimationFrame(callback: (now: number) => void): number;
-  cancelAnimationFrame(id: number): void;
-}
-
-/**
  * What the FocusTracker reads of the terminal, each call made when an event arrives: the
  * container and textarea, the engine that reads mode 1004 and encodes the report, and where a report goes (ADR 053).
  */
@@ -165,15 +156,6 @@ export interface RenderLoopHost {
   anchorTextarea(): void;
 }
 
-/**
- * The timeouts the mouse-move throttle runs on, injected so tests run them by hand;
- * production passes the browser's (`browserTimeouts` in mouse-controller.ts).
- */
-export interface TimeoutScheduler {
-  setTimeout(callback: () => void, ms: number): number;
-  clearTimeout(id: number | undefined): void;
-}
-
 /** The engine calls the mouse makes: the row mapping, mouse tracking and the encoder (ADR 049). */
 export type MouseEngine = Pick<
   EngineTerminal,
@@ -249,17 +231,6 @@ export interface WheelHost {
   /** A mouse report at a client position, or '' (MouseController.encode). */
   encodeMouse(event: MouseEventReport): string;
   send(data: string): void;
-}
-
-/**
- * The clock the scrollbar's auto-hide and fade run on, injected so tests run them by hand;
- * production passes the browser's (`browserScrollbarClock` in scrollbar-controller.ts).
- */
-export interface ScrollbarClock extends TimeoutScheduler {
-  /** Wall-clock milliseconds, as `Date.now()`. */
-  now(): number;
-  requestAnimationFrame(callback: () => void): number;
-  cancelAnimationFrame(id: number): void;
 }
 
 /**

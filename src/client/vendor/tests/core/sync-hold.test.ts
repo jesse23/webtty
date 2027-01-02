@@ -17,7 +17,7 @@ function standIn() {
         mode.ends++;
       },
     },
-    () => now,
+    { now: () => now },
   );
   /** Writes `data` at `at` ms, the mode following its last 2026 set or reset. */
   const write = (at: number, data: string) => {

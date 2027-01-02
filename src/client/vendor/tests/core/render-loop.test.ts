@@ -21,14 +21,14 @@ function loop(start = 100) {
     anchorTextarea: () => calls.push('anchorTextarea'),
   };
   const callbacks = new Set<unknown>();
-  const frames = {
+  const counted = {
+    ...clock,
     requestAnimationFrame: (callback: FrameRequestCallback) => {
       callbacks.add(callback);
       return clock.requestAnimationFrame(callback);
     },
-    cancelAnimationFrame: clock.cancelAnimationFrame,
   };
-  return { clock, calls, state, callbacks, renderLoop: new RenderLoop(host, frames, clock.now) };
+  return { clock, calls, state, callbacks, renderLoop: new RenderLoop(host, counted) };
 }
 
 describe('RenderLoop', () => {

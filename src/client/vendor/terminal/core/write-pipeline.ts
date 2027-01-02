@@ -6,8 +6,8 @@
 // ADR 053, ADR 054, ADR 055, ADR 061, ADR 066, ADR 067); dispose() cancels the write
 // callbacks still waiting (ADR 065).
 
-import type { FrameScheduler, WriteHost } from './host-types';
-import { browserFrames } from './render-loop';
+import { browserClock, type Clock } from './clock';
+import type { WriteHost } from './host-types';
 
 /**
  * Feeds output to the engine. Selection is not cleared on a write: most terminals keep it
@@ -23,10 +23,10 @@ export class WritePipeline {
   // The frames of the write callbacks not run yet
   private readonly callbackFrames = new Set<number>();
 
-  /** `frames` runs a write's callback on the next frame. */
+  /** `clock` runs a write's callback on the next frame. */
   constructor(
     private readonly host: WriteHost,
-    private readonly frames: FrameScheduler = browserFrames,
+    private readonly clock: Clock = browserClock,
   ) {}
 
   /** Writes output to the engine and runs every step after it, in order. */
@@ -139,7 +139,7 @@ export class WritePipeline {
 
   /** Cancels the write callbacks still waiting for their frame (ADR 065). Calling it again does nothing. */
   dispose(): void {
-    for (const id of this.callbackFrames) this.frames.cancelAnimationFrame(id);
+    for (const id of this.callbackFrames) this.clock.cancelAnimationFrame(id);
     this.callbackFrames.clear();
   }
 
@@ -183,7 +183,7 @@ export class WritePipeline {
 
   /** Runs a write's callback on the next frame, remembered until then so dispose() can cancel it. */
   private runNextFrame(callback: () => void): void {
-    const id = this.frames.requestAnimationFrame(() => {
+    const id = this.clock.requestAnimationFrame(() => {
       this.callbackFrames.delete(id);
       callback();
     });

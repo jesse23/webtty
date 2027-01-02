@@ -3,10 +3,7 @@ import { createDomWindow, type DomWindow } from '../../../test-support/dom-windo
 import { ManualClock } from '../../../test-support/manual-clock';
 import { recordListeners } from '../../../test-support/recording-target';
 import type { ScrollbarHost } from '../../terminal/core/host-types';
-import {
-  browserScrollbarClock,
-  ScrollbarController,
-} from '../../terminal/core/scrollbar-controller';
+import { ScrollbarController } from '../../terminal/core/scrollbar-controller';
 import {
   SCROLLBAR_FADE_DURATION_MS,
   SCROLLBAR_HIDE_DELAY_MS,
@@ -250,21 +247,3 @@ function idleHost(): ScrollbarHost {
     render: () => {},
   };
 }
-
-test('the browser clock cancels a frame on the global cancelAnimationFrame', () => {
-  const g = globalThis as Record<string, unknown>;
-  const saved = g.cancelAnimationFrame;
-  const cancelled: number[] = [];
-  g.cancelAnimationFrame = (id: number) => void cancelled.push(id);
-  try {
-    browserScrollbarClock.cancelAnimationFrame(7);
-  } finally {
-    g.cancelAnimationFrame = saved;
-  }
-  expect(cancelled).toEqual([7]);
-});
-
-test('the browser clock reads the wall clock', () => {
-  const before = Date.now();
-  expect(browserScrollbarClock.now()).toBeGreaterThanOrEqual(before);
-});

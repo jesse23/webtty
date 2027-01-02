@@ -6,6 +6,7 @@
 // (ADR 043, ADR 051, ADR 057, ADR 061); dispose() releases all of it (ADR 065).
 
 import type { ScreenCell, ScreenRange } from '../engine/engine-types';
+import type { Clock } from './core/clock';
 import type { TerminalContext } from './core/terminal-context';
 import { pointerCell, viewportRowToBufferRow } from './core/terminal-geometry';
 import { DisposableStore, type ListenerTarget, listen } from './lifecycle/disposable-store';
@@ -14,13 +15,12 @@ import type { CellRange } from './render/cell-range';
 import {
   AUTO_SCROLL_LINES,
   AutoScroll,
-  type AutoScrollTimers,
   edgeDirection,
   extendedEnd,
   type ScrollDirection,
 } from './selection/auto-scroll';
 import { copyText } from './selection/clipboard-copy';
-import { ContextMenuTextarea, type MenuTimers } from './selection/context-menu-textarea';
+import { ContextMenuTextarea } from './selection/context-menu-textarea';
 import {
   outsideRect,
   pastDragThreshold,
@@ -31,7 +31,7 @@ import {
 /** The browser globals the manager uses, injected by tests; production reads the page's. */
 export interface SelectionDeps {
   document?: Document;
-  timers?: AutoScrollTimers & MenuTimers;
+  clock?: Clock;
   /** The clipboard a copy goes to; by default the page's, read at each copy. */
   clipboard?: Pick<Clipboard, 'writeText'>;
 }
@@ -57,8 +57,8 @@ export class SelectionManager {
     private readonly deps: SelectionDeps = {},
   ) {
     const doc = deps.document ?? document;
-    this.contextMenu = new ContextMenuTextarea(terminal.textarea, doc, deps.timers);
-    this.autoScroll = new AutoScroll((direction) => this.autoScrollStep(direction), deps.timers);
+    this.contextMenu = new ContextMenuTextarea(terminal.textarea, doc, deps.clock);
+    this.autoScroll = new AutoScroll((direction) => this.autoScrollStep(direction), deps.clock);
     this.attach(doc);
   }
 

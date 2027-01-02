@@ -88,6 +88,7 @@ Not from upstream; each starts with `// webtty (ADR NNN), not from upstream.` (`
 - `lifecycle/disposable-store.ts` (ADR 060, ADR 065): `DisposableStore`, `listen` and `toDisposable`, the one teardown primitive of the app and, from ADR 065, of this layer.
 - `core/host-types.ts` (ADR 061): the narrow interfaces `Terminal`'s parts and `SelectionManager` see of their host, where upstream reached into `Terminal` through `any`.
 - `core/terminal-context.ts` (ADR 061): the one context `Terminal`'s parts see of it.
+- `core/clock.ts` (ADR 064): time, timers and animation frames for `Terminal`'s parts, injected so tests run them by hand.
 - `core/focus-tracker.ts` (ADR 053), `core/find-controller.ts` (ADR 055): `Terminal`'s focus reports and find, which webtty added, moved out of `terminal.ts` (ADR 061).
 - `render/app-colors.ts` (ADR 073): the default colours a program changed as the renderer paints them.
 - `core/sync-hold.ts`, `core/sync-scan.ts` (ADR 067): the hold on painting while the app sends a synchronized update (DEC mode 2026), which upstream's render loop did not honour, and the scanner that finds where an update begins and where the last one in a write ends.

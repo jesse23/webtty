@@ -30,9 +30,11 @@ async function finder() {
     },
     changed: (state) => states.push(state),
   };
-  const find = new FindController(host, () => {
-    clock += readMs;
-    return clock;
+  const find = new FindController(host, {
+    now: () => {
+      clock += readMs;
+      return clock;
+    },
   });
   let now = 0;
   /** Render-loop frames, a second apart. */

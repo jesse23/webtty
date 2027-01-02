@@ -12,17 +12,9 @@ import {
   scrollbarThumbY,
   scrollbarTrackHeight,
 } from '../render/scrollbar-geometry';
-import type { ScrollbarClock, ScrollbarHost } from './host-types';
+import { browserClock, type Clock } from './clock';
+import type { ScrollbarHost } from './host-types';
 import { SCROLLBAR_FADE_DURATION_MS, SCROLLBAR_HIDE_DELAY_MS } from './terminal-constants';
-
-/** The browser's clock, timeouts and frames, read when called. */
-export const browserScrollbarClock: ScrollbarClock = {
-  now: () => Date.now(),
-  setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-  clearTimeout: (id) => window.clearTimeout(id),
-  requestAnimationFrame: (callback) => requestAnimationFrame(callback),
-  cancelAnimationFrame: (id) => cancelAnimationFrame(id),
-};
 
 /**
  * The scrollbar's press, drag and visibility. The press listener is added in the capture
@@ -41,7 +33,7 @@ export class ScrollbarController {
 
   constructor(
     private readonly host: ScrollbarHost,
-    private readonly clock: ScrollbarClock = browserScrollbarClock,
+    private readonly clock: Clock = browserClock,
   ) {}
 
   /** The opacity every render paints the scrollbar at: 0 hidden, 1 shown. */
