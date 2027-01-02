@@ -31,12 +31,16 @@ export interface OpenPage {
 const PATIENCE_MS = 5000;
 const SIZE = { width: 900, height: 600 };
 
-/** Opens a new session of the server at `base`, at `scale` device pixels to a CSS pixel. */
+/**
+ * Opens a new session of the server at `base`, at `scale` device pixels to a CSS pixel. `host` is
+ * the name that the address of the page has instead of 127.0.0.1.
+ */
 export async function openPage(
   cdp: Cdp,
   base: string,
   shells: FakeShells,
   scale = 1,
+  host = '127.0.0.1',
 ): Promise<OpenPage> {
   const before = shells.started.length;
   const session = await createSession(base, 'compared');
@@ -45,7 +49,7 @@ export async function openPage(
     deviceScaleFactor: scale,
     mobile: false,
   });
-  await cdp.navigate(session.url);
+  await cdp.navigate(session.url.replace('127.0.0.1', host));
   for (let i = 0; i < 200 && shells.started.length === before; i++) await sleep(50);
   const shell = shells.started[before];
   if (!shell) throw new Error(`the page of ${base} started no shell`);

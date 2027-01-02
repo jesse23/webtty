@@ -131,6 +131,19 @@ describe('SelectionManager copy on select', () => {
     expect(f.m.copySelection()).toBe(false);
   });
 
+  test('on a page without the clipboard API, as over plain http, a selection is copied too', () => {
+    // As in the browser there: no clipboard is injected, and `navigator` has none
+    expect('clipboard' in navigator).toBe(false);
+    const copies: string[] = [];
+    const f = selectionFixture(wasmTerm, { copyOnSelect: true, clipboard: 'none' });
+    Object.assign(f.textarea.ownerDocument, {
+      activeElement: null,
+      execCommand: (command: string) => copies.push(`${command} ${f.textarea.value}`) > 0,
+    });
+    fire(f.canvas, 'click', { detail: 2, offsetX: 8 * 7, offsetY: 4 });
+    expect(copies).toEqual(['copy world']);
+  });
+
   test('a right-click menu holds the selected text, or none', () => {
     const f = manager(false);
     f.m.prepareContextMenu({ clientX: 5, clientY: 6 } as MouseEvent);

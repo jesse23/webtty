@@ -39,6 +39,8 @@ export interface Page {
   /** Text that comes without keys: from an input method, or the keyboard of a phone. */
   insert(text: string): Promise<void>;
   paste(text: string): Promise<void>;
+  /** Copies what is selected, with the keyboard, and pastes the clipboard: both by the browser. */
+  copyAndPaste(): Promise<void>;
   wheel(deltaY: number): Promise<void>;
   /** Moves the mouse to each place in turn, no button pressed. */
   move(...places: Point[]): Promise<void>;
@@ -129,6 +131,19 @@ const KEYS: Record<string, Key> = {
 const keyOf = (name: string): Key =>
   KEYS[name] ?? { keyCode: name.toUpperCase().charCodeAt(0), code: `Key${name.toUpperCase()}` };
 
+/**
+ * Sets `copied` once the clipboard has what the page copied. Without the clipboard API the page
+ * copies at once.
+ */
+const WATCH_COPIES = `(() => {
+  const clipboard = navigator.clipboard;
+  window.copied = !clipboard;
+  for (const name of clipboard ? ['write', 'writeText'] : []) {
+    const copy = clipboard[name].bind(clipboard);
+    clipboard[name] = (...args) => copy(...args).finally(() => (window.copied = true));
+  }
+})()`;
+
 /** The page that `cdp` shows at `scale`, with the shell it is connected to. */
 export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise<Page> {
   const mac = await cdp.eval<boolean>(`navigator.platform.startsWith('Mac')`);
@@ -138,7 +153,7 @@ export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise
     const [x, y] = at;
     await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...rest });
   };
-  const key = async (name: string, { keyCode, code, text }: Key, modifiers = 0) => {
+  const key = async (name: string, { keyCode, code, text }: Key, modifiers = 0, rest = {}) => {
     const event = {
       key: name,
       code: code ?? (name.length > 1 ? name : undefined),
@@ -149,19 +164,21 @@ export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise
       type: text ? 'keyDown' : 'rawKeyDown',
       text,
       ...event,
+      ...rest,
     });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  };
+  const until = async (expression: string) => {
+    for (let i = 0; i < 250; i++) {
+      if (await cdp.eval(`Boolean(${expression})`)) return;
+      await sleep(20);
+    }
+    throw new Error(`it never comes to ${expression}`);
   };
   return {
     mac,
     eval: (expression) => cdp.eval(expression),
-    async until(expression) {
-      for (let i = 0; i < 250; i++) {
-        if (await cdp.eval(`Boolean(${expression})`)) return;
-        await sleep(20);
-      }
-      throw new Error(`it never comes to ${expression}`);
-    },
+    until,
     output: (text) => shell.output(text),
     async after(text, then) {
       await shell.output(text);
@@ -187,6 +204,12 @@ export async function pageOn(cdp: Cdp, shell: FakeShell, scale: number): Promise
         const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
         document.activeElement.dispatchEvent(event);
       })()`);
+    },
+    async copyAndPaste() {
+      await cdp.eval(WATCH_COPIES);
+      await key('c', keyOf('c'), mac ? META : CTRL | SHIFT);
+      await until('window.copied');
+      await key('v', keyOf('v'), mac ? META : CTRL, { commands: ['paste'] });
     },
     async wheel(deltaY) {
       await own([300, 300]);

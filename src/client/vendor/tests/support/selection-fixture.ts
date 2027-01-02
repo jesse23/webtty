@@ -68,6 +68,8 @@ export class FakeTextarea extends RecordingTarget {
 
 export interface SelectionFixtureOptions {
   copyOnSelect?: boolean;
+  /** Without one the manager reads the page's. */
+  clipboard?: 'none';
   /** Lines scrolled into history; 0 by default. */
   viewportY?: () => number;
   /** Where the canvas is on the page; its top-left corner by default. */
@@ -113,7 +115,10 @@ export function selectionFixture(
     {
       document: doc as unknown as Document,
       timers: clock,
-      clipboard: { writeText: async (text: string) => void writes.push(text) },
+      clipboard:
+        options.clipboard === 'none'
+          ? undefined
+          : { writeText: async (text: string) => void writes.push(text) },
     },
   );
   return { m, canvas, doc, textarea, clock, writes, scrolls };

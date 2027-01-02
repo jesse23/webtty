@@ -64,6 +64,14 @@ export const MORE_STEPS: readonly Step[] = [
       await p.eval(`document.title = 'copies ' + document.activeElement.value`);
     },
   ],
+  [
+    'a second right click, and what the menu would copy',
+    async (p) => {
+      await p.click(210, 260, 1, { button: 'right' });
+      await p.eval(`document.title = 'then ' + document.activeElement.value`);
+    },
+  ],
+  ['a title after it', (p) => p.output('\x1b]2;rows\x07')],
   ['the scrollbar dragged', (p) => p.drag([SCROLLBAR_X, 300], [SCROLLBAR_X, 150])],
   [
     'output while scrolled back',
@@ -155,4 +163,24 @@ export const MORE_STEPS: readonly Step[] = [
   ['the font back', (p) => p.chord('0', p.mac ? META : CTRL)],
   ['a URL after emoji', (p) => p.output(`\x1b[H\x1b[2J${URL_AFTER_EMOJI}`)],
   ['the mouse on the start of it', (p) => p.move([30, 200], ON_URL_AFTER_EMOJI)],
+  [
+    'a URL copied and pasted',
+    async (p) => {
+      await p.drag([400, 7], [500, 7]);
+      await p.copyAndPaste();
+    },
+  ],
+];
+
+/** On an address where the browser has no clipboard API. */
+export const PLAIN_HTTP_STEPS: readonly Step[] = [
+  ['text over plain http', (p) => p.output('copied without the clipboard API')],
+  [
+    'it copied and pasted',
+    async (p) => {
+      await p.drag([3, 7], [200, 7]);
+      await p.copyAndPaste();
+      await p.eval(`document.title = 'the clipboard API is ' + typeof navigator.clipboard`);
+    },
+  ],
 ];
