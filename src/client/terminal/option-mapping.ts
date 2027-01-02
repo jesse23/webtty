@@ -77,7 +77,7 @@ export function toEngineConfig(options: ITerminalOptions): EngineTerminalConfig 
  * a black cell is black there; else unset, which is black. (webtty, ADR 073, ADR 078)
  */
 export function unfilledBackground(
-  options: Pick<ITerminalOptions, 'theme' | 'colorScheme'>
+  options: Pick<ITerminalOptions, 'theme' | 'colorScheme'>,
 ): number | undefined {
   return options.colorScheme === 'light' ? parseThemeColor(options.theme.background) : undefined;
 }

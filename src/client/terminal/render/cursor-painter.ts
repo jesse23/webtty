@@ -39,7 +39,7 @@ export class CursorPainter {
   constructor(
     private readonly cells: Pick<CellPainter, 'paintCellText'>,
     private readonly settings: PaintSettings,
-    private readonly counter: DrawCounter
+    private readonly counter: DrawCounter,
   ) {}
 
   /**
@@ -64,7 +64,7 @@ export class CursorPainter {
     ctx: CanvasRenderingContext2D,
     cursor: RenderStateCursor,
     y: number,
-    row: EngineRow | null
+    row: EngineRow | null,
   ): void {
     this.counter.draws++;
     const { x, style } = cursor;

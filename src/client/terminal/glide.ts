@@ -47,7 +47,7 @@ export function springStep(
   v: number,
   target: number,
   omega: number,
-  dt: number
+  dt: number,
 ): [number, number] {
   const e = x - target;
   const k = Math.exp(-omega * dt);
@@ -134,7 +134,10 @@ export class Glide {
    */
   private takeOver(target: number, step: number, gap: number, omega: number, now: number): void {
     const rate = gap > 0 ? step / (gap / 1000) : 0;
-    if (Math.sign(rate) === Math.sign(target - this.value) && Math.abs(rate) > Math.abs(this.velocity)) {
+    if (
+      Math.sign(rate) === Math.sign(target - this.value) &&
+      Math.abs(rate) > Math.abs(this.velocity)
+    ) {
       this.velocity = rate;
     }
     // A critically damped spring following a steady ramp trails it by 2 / omega.

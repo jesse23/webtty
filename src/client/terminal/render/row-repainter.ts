@@ -33,7 +33,7 @@ export class RowRepainter {
     private readonly scratch: HTMLCanvasElement,
     private readonly rows: Pick<CellPainter, 'paintRow'>,
     private readonly settings: PaintSettings,
-    private readonly counter: DrawCounter
+    private readonly counter: DrawCounter,
   ) {
     this.freeScratch();
   }
@@ -50,7 +50,7 @@ export class RowRepainter {
     top: number,
     last: number,
     cols: number,
-    rowAt: RowAt
+    rowAt: RowAt,
   ): Uint8Array {
     const repainted = new Uint8Array(state.length);
     this.widenRepaint(state, first, top, last);
@@ -100,7 +100,7 @@ export class RowRepainter {
     last: number,
     cut: boolean,
     cols: number,
-    rowAt: RowAt
+    rowAt: RowAt,
   ): void {
     this.counter.draws++;
     const total = state.length;
@@ -150,7 +150,13 @@ export class RowRepainter {
    * Draws canvas rows `first` to `last`, plus the next line unless `cut`, on the scratch
    * canvas and copies rows `first` to `last` into the canvas. (webtty, ADR 043)
    */
-  private repaintChunk(first: number, last: number, cut: boolean, cols: number, rowAt: RowAt): void {
+  private repaintChunk(
+    first: number,
+    last: number,
+    cut: boolean,
+    cols: number,
+    rowAt: RowAt,
+  ): void {
     const end = cut ? last : last + 1;
     const scratch = this.scratchContext(first, end - first + 1);
     for (let k = first; k <= end; k++) this.rows.paintRow(scratch, k, cols, rowAt(k));

@@ -36,9 +36,7 @@ export function pastDragThreshold(dx: number, dy: number, cellWidth: number): bo
 
 /** Whether a client position is outside the rectangle (its edges count as inside). */
 export function outsideRect(rect: ClientRect, clientX: number, clientY: number): boolean {
-  return (
-    clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom
-  );
+  return clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom;
 }
 
 /** Which way a pointer is past the rectangle vertically: -1 above, 1 below, 0 level with it. */

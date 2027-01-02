@@ -5,7 +5,12 @@
 // for the menu to close (ADR 065).
 
 import { browserClock, type Clock } from '../../lifecycle/clock';
-import { type Disposable, DisposableStore, listen, toDisposable } from '../../lifecycle/disposable-store';
+import {
+  type Disposable,
+  DisposableStore,
+  listen,
+  toDisposable,
+} from '../../lifecycle/disposable-store';
 
 /** How long after showing the menu, in ms, the textarea starts listening for the menu to close. */
 export const CONTEXT_MENU_RESET_DELAY_MS = 10;

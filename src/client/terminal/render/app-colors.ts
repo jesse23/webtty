@@ -46,7 +46,7 @@ export class AppColors implements Disposable {
   constructor(
     private readonly settings: PaintSettings,
     private given: ITheme = {},
-    private unfilled?: number
+    private unfilled?: number,
   ) {
     this.theme = settings.theme;
     settings.unfilledBackground = unfilled;

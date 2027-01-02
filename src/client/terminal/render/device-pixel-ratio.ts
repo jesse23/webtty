@@ -22,7 +22,7 @@ export function wholeDevicePixelRatio(ratio: number | undefined): number {
  */
 export function watchDevicePixelRatio(
   win: Pick<Window, 'devicePixelRatio' | 'matchMedia'>,
-  onChange: (ratio: number) => void
+  onChange: (ratio: number) => void,
 ): () => void {
   let stop = () => {};
   const arm = () => {

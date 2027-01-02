@@ -55,7 +55,9 @@ function hyperlinks(cells: EngineCell[], uriAt: (col: number) => string | null):
 /** URLs in the text of one row, without the punctuation after them. */
 function textUrls(cells: EngineCell[]): Link[] {
   // One UTF-16 unit per cell, so that an index in the text is a column: an emoji has two
-  const text = cells.map(({ codepoint: c }) => (c > 0xffff ? ' ' : String.fromCodePoint(c))).join('');
+  const text = cells
+    .map(({ codepoint: c }) => (c > 0xffff ? ' ' : String.fromCodePoint(c)))
+    .join('');
   const links: Link[] = [];
   for (const match of text.matchAll(URLS)) {
     const url = match[0].replace(TRAILING_PUNCTUATION, '');

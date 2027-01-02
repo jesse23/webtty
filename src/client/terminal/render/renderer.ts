@@ -88,7 +88,7 @@ export class CanvasRenderer {
     this.disposables.add(
       listen(this.canvas, 'contextrestored', () => {
         this.contextRestored = true;
-      })
+      }),
     );
     const scratch = this.document.createElement('canvas');
 
@@ -183,7 +183,7 @@ export class CanvasRenderer {
     engine: IRenderable,
     forceAll: boolean = false,
     view: number = 0,
-    scrollbarOpacity: number = 1
+    scrollbarOpacity: number = 1,
   ): void {
     // getCursor() refreshes the engine's state; dirty state persists until clearDirty()
     const cursor = engine.getCursor();
@@ -292,12 +292,7 @@ export class CanvasRenderer {
    * copies the rows still in view (see nextBand). With `forceAll`, or when none is, every
    * row is invalid after it.
    */
-  private moveBand(
-    view: number,
-    above: number,
-    scrollbackLength: number,
-    forceAll: boolean
-  ): void {
+  private moveBand(view: number, above: number, scrollbackLength: number, forceAll: boolean): void {
     const last = this.bandY;
     this.bandY = forceAll ? view : nextBand(last, view, this.overscan, above, scrollbackLength);
     const shift = this.bandY - last;

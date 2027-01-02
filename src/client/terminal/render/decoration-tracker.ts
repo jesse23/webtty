@@ -48,7 +48,7 @@ export class DecorationTracker {
     origin: number,
     view: number,
     cols: number,
-    scrollbackLength: number
+    scrollbackLength: number,
   ): void {
     const { frame } = this;
     const top = origin - view;
@@ -76,11 +76,7 @@ export class DecorationTracker {
   }
 
   /** The search spans of `total` canvas rows, the first showing engine row `first`. (ADR 055) */
-  private searchSpans(
-    first: number,
-    total: number,
-    cols: number
-  ): (HighlightSpan[] | undefined)[] {
+  private searchSpans(first: number, total: number, cols: number): (HighlightSpan[] | undefined)[] {
     const spans = new Array<HighlightSpan[] | undefined>(total);
     if (!this.search) return spans;
     for (const [row, s] of highlightRows(this.search, first, first + total - 1, cols)) {
