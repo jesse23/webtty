@@ -12,15 +12,12 @@ describe('the terminal barrel', () => {
   test('exports the same runtime names', () => {
     expect(Object.keys(barrel).sort()).toEqual([
       'AT_ONCE',
-      'DisposableStore',
-      'EventEmitter',
       'FRAME_MS',
       'Glide',
       'Terminal',
+      'deviceCellPixels',
       'easeOutCubic',
       'linear',
-      'listen',
-      'toDisposable',
       'watchDevicePixelRatio',
     ]);
   });

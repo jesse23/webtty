@@ -1,6 +1,6 @@
 // webtty (ADR 055), not from upstream.
-// Find highlights and view arithmetic (util): which cells of which rows the renderer
-// paints in the search colours, and where the view goes for the selected match.
+// Find highlights (util): which cells of which rows the renderer paints in the search
+// colours.
 //
 // Matches come from the engine newest to oldest (`EngineTerminal.searchMatches`), so
 // their rows never increase along the list, and the matches over a range of rows are a
@@ -96,43 +96,4 @@ export function highlightAt(spans: HighlightSpan[] | undefined, col: number): 0 
     if (col >= s.start && col <= s.end) return s.selected ? 2 : 1;
   }
   return 0;
-}
-
-/**
- * The `viewportY` that shows `match` as Ghostty's search does: none (null) when any of
- * its rows is in view, otherwise the one with its first row at the top, clamped to the
- * scrollback.
- */
-export function viewportYToShow(
-  match: ScreenRange,
-  scrollback: number,
-  viewportY: number,
-  rows: number,
-): number | null {
-  const top = scrollback - Math.floor(viewportY);
-  if (match.end.row >= top && match.start.row < top + rows) return null;
-  return Math.max(0, Math.min(scrollback, scrollback - match.start.row));
-}
-
-/** Where the selected match was when the view last followed it. */
-export interface FindAnchor {
-  row: number;
-  scrollback: number;
-}
-
-/**
- * The `viewportY` that keeps a scrolled view on its rows after output: it moves by the
- * lines that scrolled into the scrollback, what it grew by plus what was pruned from its
- * top (the rows the anchor's row moved up by).
- */
-export function keptViewportY(
-  viewportY: number,
-  anchor: FindAnchor,
-  row: number,
-  scrollback: number,
-): number {
-  return Math.max(
-    0,
-    Math.min(scrollback, viewportY + (scrollback - anchor.scrollback) + (anchor.row - row)),
-  );
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createDomWindow, type DomWindow } from '../../../test-support/dom-window';
+import { measure } from '../../../test-support/layout-box';
 import { ManualClock } from '../../../test-support/manual-clock';
 import type { KittyTerminal } from './kitty-terminal';
 import { OverlayCanvas } from './overlay-canvas';
@@ -15,25 +16,17 @@ afterEach(() => dom.close());
  * An overlay in a happy-dom container beside an 800x600 terminal canvas, over 10x20 px
  * cells, with its frames stepped by a manual clock and its drawing recorded.
  */
-function setup(withTerminalCanvas = true) {
+function setup() {
   dom = createDomWindow();
   const { document } = dom;
   const container = document.createElement('div');
   document.body.append(container);
-  if (withTerminalCanvas) {
-    const canvas = document.createElement('canvas');
-    for (const [key, value] of Object.entries({
-      offsetLeft: 3,
-      offsetTop: 4,
-      offsetWidth: 800,
-      offsetHeight: 600,
-    })) {
-      Object.defineProperty(canvas, key, { value });
-    }
-    container.append(canvas);
-  }
+  const termCanvas = document.createElement('canvas');
+  measure(termCanvas, { offsetLeft: 3, offsetTop: 4, offsetWidth: 800, offsetHeight: 600 });
+  container.append(termCanvas);
   const sync = { held: false, at: [] as number[], painted: new Set<() => void>() };
   const term = {
+    canvas: termCanvas,
     write: () => {},
     viewportY: 0,
     renderer: { getMetrics: () => ({ width: 10, height: 20 }), scrollOffset: 0 },
@@ -212,12 +205,7 @@ describe('OverlayCanvas', () => {
     expect([s.canvas.width, s.canvas.height]).toEqual([0, 0]);
   });
 
-  test('waits for the terminal canvas and for a 2D context', () => {
-    const none = setup(false);
-    none.place(1);
-    none.clock.frame();
-    expect(none.canvas.width).toBe(0);
-    dom.close();
+  test('draws nothing without a 2D context', () => {
     const s = setup();
     s.noContext();
     s.place(1);

@@ -6,7 +6,7 @@
 
 import type { KeyboardBinding } from '../../app/client-config';
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore, listen } from '../../terminal';
+import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import { findBinding } from './key-bindings';
 import { createShortcutCommands, type FindBarHost, type KeyControl } from './shortcut-commands';
 import { shortcutFor } from './shortcut-map';

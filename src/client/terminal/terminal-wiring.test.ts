@@ -271,6 +271,16 @@ describe('Terminal draws its frames', () => {
     expect(drawn[0]?.[3]).toBe(1);
   });
 
+  test('every one on repaint(), at the current view and without the scrollbar', async () => {
+    const harness = await open();
+    const { term } = harness;
+    term.write('x\r\n'.repeat(20));
+    term.scrollLines(-3);
+    const drawn = frames(harness);
+    term.repaint();
+    expect(drawn).toEqual([[term.engine, true, 3, 0]]);
+  });
+
   test('on and on after a resize', async () => {
     const { term, clock } = await open();
     term.resize(30, 8);

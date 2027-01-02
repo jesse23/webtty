@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { EngineTerminal } from '../../engine/engine-types';
-import { terminalContext } from '../../test-support/fake-terminal-context';
+import type { EngineTerminal, MouseInput } from '../../engine/engine-types';
+import { mouseTracking, terminalContext } from '../../test-support/fake-terminal-context';
 import { RecordingTarget } from '../../test-support/recording-target';
 import { loadEngine } from '../../test-support/wasm';
 import { AT_ONCE, type Pace } from '../glide';
-import { MouseController, type MouseTargets } from './mouse-controller';
-import type { MouseEventReport } from './mouse-report';
 import { WheelController } from './wheel-controller';
 
 // Wheel routing: the zoom cancel, the embedder's handler, scroll ticks to an app that
@@ -23,22 +21,25 @@ interface Options {
 function wheelOn(options: Options = {}) {
   const pushed: [string, number, number, Pace][] = [];
   const log: string[] = [];
-  const container = new RecordingTarget('container');
+  const container = Object.assign(new RecordingTarget('container'), {
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }),
+  });
+  const mouse = mouseTracking([], ({ button }: MouseInput) => options.encoded ?? `<${button}>`);
   const terminal = terminalContext({
+    ...mouse,
     element: container,
     options: { mouseScrollSpeed: options.mouseScrollSpeed ?? 1 },
-    engine: options.engine ?? engineIn({}),
+    engine: { ...mouse.engine, ...(options.engine ?? engineIn({})) },
     renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
     rows: 10,
   });
-  const mouse = { encode: ({ button }: MouseEventReport) => options.encoded ?? `<${button}>` };
   const pacer = {
     push: (seq: string, dir: number, count: number, pace: Pace) =>
       pushed.push([seq, dir, count, pace]),
     cancel: () => log.push('cancel'),
     answered: () => log.push('answered'),
   };
-  const controller = new WheelController(terminal, mouse, pacer);
+  const controller = new WheelController(terminal, pacer);
   return { controller, container, pushed, log };
 }
 
@@ -100,7 +101,7 @@ describe('WheelController listener', () => {
       renderer: { getMetrics: () => ({ width: 10, height: 20 }) },
       send: (data) => void sent.push(data),
     });
-    const controller = new WheelController(terminal, { encode: () => '' });
+    const controller = new WheelController(terminal);
     controller.handle(wheelEvent(2).event);
     expect(sent).toEqual(['\x1b[B\x1b[B']);
     controller.dispose();
@@ -191,7 +192,7 @@ describe('WheelController routing', () => {
 
 describe('WheelController in mouse-tracking apps', () => {
   // A 10 px x 20 px CSS cell at DPR 1, the grid at (5, 5) in a container at (0, 0); the
-  // ticks are encoded by a MouseController on a real engine.
+  // ticks are encoded by a real engine.
   async function wheelTerm(modes: string) {
     const loaded = await loadEngine();
     const term: EngineTerminal = loaded.createTerminal(40, 10);
@@ -209,8 +210,7 @@ describe('WheelController in mouse-tracking apps', () => {
       rows: 10,
       send: (data) => void sent.push(data),
     });
-    const mouse = new MouseController(terminal, {} as MouseTargets);
-    const wheel = new WheelController(terminal, mouse);
+    const wheel = new WheelController(terminal);
     // The app answers each event's ticks at once, so the next ones go (ADR 069)
     const send = (deltaY: number, clientX: number, clientY: number, mods: object = {}) => {
       wheel.handle(wheelEvent(deltaY, { clientX, clientY, ...mods }).event);

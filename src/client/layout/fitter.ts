@@ -2,15 +2,15 @@
 // (service, ADR 033, ADR 042, ADR 060). Every resize signal goes through schedule(),
 // which coalesces them into one fit per frame; font zoom calls fit() directly.
 
-import { type Disposable, toDisposable } from '../terminal';
-import { fitGrid } from './fit-grid';
-import { computeInsets } from './fit-insets';
-import { terminalCanvas } from './terminal-canvas';
+import { type Disposable, toDisposable } from '../lifecycle/disposable-store';
+import { computeInsets, fitGrid } from './fit-grid';
 
 /** What the fitter reads from and resizes: the `Terminal` in production. */
 export interface FitterHost {
   readonly cols: number;
   readonly rows: number;
+  /** The terminal's element, which the padding goes around. */
+  readonly canvas: HTMLElement;
   resize(cols: number, rows: number): void;
   /** Sends the cell size in device pixels for Ghostty's size reports (ADR 042). */
   syncCellPixelSize(): void;
@@ -38,7 +38,7 @@ export class Fitter implements Disposable {
   ) {}
 
   /**
-   * Runs `hook` after every fit that found the canvas, after the padding is placed: the
+   * Runs `hook` after every fit that had a size to fit to, after the padding is placed: the
    * edge strips, then smooth scroll, which both read the new layout.
    */
   onFitted(hook: () => void): Disposable {
@@ -66,8 +66,7 @@ export class Fitter implements Disposable {
     // sent the new cell pixels with resize; this sends them when only the pixels
     // changed, for Ghostty's size reports (ADR 042).
     this.term.syncCellPixelSize();
-    const canvas = terminalCanvas(this.container);
-    if (!canvas) return;
+    const { canvas } = this.term;
     const insets = computeInsets(
       Math.max(0, this.container.clientWidth - canvas.offsetWidth),
       Math.max(0, this.container.clientHeight - canvas.offsetHeight),

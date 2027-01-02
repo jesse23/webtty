@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { watchDevicePixelRatio, wholeDevicePixelRatio } from './device-pixel-ratio';
+import {
+  cellDevicePixels,
+  deviceCellPixels,
+  pageDevicePixelRatio,
+  watchDevicePixelRatio,
+  wholeDevicePixelRatio,
+} from './device-pixel-ratio';
 
-// The whole drawing ratio and the re-armed resolution query that follows ratio changes.
+// The whole drawing ratio, the re-armed resolution query that follows ratio changes, and a
+// cell in device pixels.
 
 describe('wholeDevicePixelRatio', () => {
   test.each([
@@ -97,5 +104,43 @@ describe('watchDevicePixelRatio', () => {
       throw new Error('never called');
     });
     expect(() => stop()).not.toThrow();
+  });
+});
+
+describe('deviceCellPixels', () => {
+  test('is the CSS cell at the device pixel ratio, in whole pixels', () => {
+    expect(deviceCellPixels(9, 2)).toBe(18);
+    expect(deviceCellPixels(8.4, 1.25)).toBe(11);
+    expect(deviceCellPixels(19.2, 1.5)).toBe(29);
+    expect(deviceCellPixels(9.6, 2)).toBe(19);
+  });
+
+  test('never reports less than one pixel', () => {
+    expect(deviceCellPixels(0, 2)).toBe(1);
+    expect(deviceCellPixels(0.2, 1)).toBe(1);
+  });
+});
+
+describe('cellDevicePixels', () => {
+  test('is both sides of the cell in whole device pixels', () => {
+    expect(cellDevicePixels({ width: 9.6, height: 19.2 }, 1.25)).toEqual({ width: 12, height: 24 });
+  });
+
+  test("defaults to the page's ratio, which is 1 without a window", () => {
+    expect(pageDevicePixelRatio()).toBe(1);
+    expect(cellDevicePixels({ width: 8, height: 16 })).toEqual({ width: 8, height: 16 });
+  });
+
+  test("reads the window's ratio, 1 when it reports none", () => {
+    const g = globalThis as Record<string, unknown>;
+    const saved = g.window;
+    try {
+      g.window = { devicePixelRatio: 2 };
+      expect(pageDevicePixelRatio()).toBe(2);
+      g.window = { devicePixelRatio: 0 };
+      expect(pageDevicePixelRatio()).toBe(1);
+    } finally {
+      g.window = saved;
+    }
   });
 });

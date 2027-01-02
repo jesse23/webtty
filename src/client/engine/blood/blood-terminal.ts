@@ -25,20 +25,13 @@ import { BloodContext, type BloodExports, NONE } from './blood-context';
 import { BloodEffects } from './blood-effects';
 import { BloodMarks } from './blood-marks';
 import { BloodMouse, type MouseProtocol } from './blood-mouse';
+import { paletteOf } from './blood-palette';
 import { BloodScreen } from './blood-screen';
 import { BloodSearch } from './blood-search';
 import { BloodSelection } from './blood-selection';
-import {
-  DEFAULT_SCROLLBACK_LINES,
-  FALLBACK_BACKGROUND,
-  FALLBACK_FOREGROUND,
-} from './engine-defaults';
 
-/** Ghostty's ANSI colours, for the ones that a theme leaves unset. */
-const ANSI = [
-  0x1d1f21, 0xcc6666, 0xb5bd68, 0xf0c674, 0x81a2be, 0xb294bb, 0x8abeb7, 0xc5c8c6, 0x666666,
-  0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea,
-];
+/** History in lines when the config gives none (ADR 046, ADR 047). */
+const DEFAULT_SCROLLBACK_LINES = 10000;
 const CURSOR_SHAPES = { block: 0, underline: 1, bar: 2 } as const;
 
 /** A terminal on Blood's pkg/vt. */
@@ -123,12 +116,8 @@ export class BloodTerminal implements EngineTerminal {
   }
 
   setColors(colors: ConfigColors): void {
-    const fg = (colors.fgColor ?? FALLBACK_FOREGROUND) & 0xffffff;
-    const bg = (colors.bgColor ?? FALLBACK_BACKGROUND) & 0xffffff;
-    const all = ANSI.map((color, i) => colors.palette?.[i] ?? color);
-    all.push(fg, bg, colors.cursorColor ?? fg);
-    const bytes = all.flatMap((color) => [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff]);
-    this.ctx.callWith('vtw_palette', Uint8Array.from(bytes));
+    const { fg, bg, bytes } = paletteOf(colors);
+    this.ctx.callWith('vtw_palette', bytes);
     this.screen.setConfigured(fg, bg);
     this.ctx.generation++;
   }

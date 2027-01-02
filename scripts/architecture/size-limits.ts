@@ -2,7 +2,6 @@
 // (constants + util, ADR 059).
 
 import {
-  BLOOD_ROOT,
   ENGINE_ROOT,
   isTestFile,
   lineCount,
@@ -31,10 +30,6 @@ export const OWN_LIMITS: Record<string, number> = {
   'src/client/index.ts': 20,
   [`${TERMINAL_ROOT}terminal.ts`]: 600,
   [`${ENGINE_ROOT}engine-types.ts`]: 400,
-  // Until they are split
-  [`${TERMINAL_ROOT}render/renderer.ts`]: 400,
-  [`${TERMINAL_ROOT}render/cell-painter.ts`]: 310,
-  [`${BLOOD_ROOT}blood-terminal.ts`]: 310,
 };
 
 /** The limit that applies to `file`. */

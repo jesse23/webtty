@@ -1,29 +1,19 @@
-// Cell and device-pixel geometry of placed images (util, pure, ADR 032): the whole-pixel
-// cell size Ghostty reports, the per-axis CSS-to-device scale, and how many cells an
-// image covers.
+// Cell and device-pixel geometry of placed images (util, pure, ADR 032): the per-axis
+// CSS-to-device scale, and how many cells an image covers.
 
+import { deviceCellPixels } from '../../../terminal';
 import { type KittyKeys, num } from './apc-command';
-
-/**
- * A cell's size in whole device pixels. Ghostty reports it to programs (CSI 16t,
- * from its `deviceCellPixels`, which computes the same) and they size
- * frames as cols x this, so it has to be an integer even though the CSS cell size
- * (and devicePixelRatio, e.g. 1.25 or 1.5 on Windows) is not.
- */
-export function deviceCellSize(cssCell: number, dpr: number): number {
-  return Math.max(1, Math.round(cssCell * dpr));
-}
 
 /**
  * Device pixels per CSS pixel along one axis, derived from the whole-pixel cell
  * size rather than from devicePixelRatio directly. A frame of `cols` cells is
- * `cols * deviceCellSize` pixels wide; dividing by this scale draws it exactly
+ * `cols * deviceCellPixels` pixels wide; dividing by this scale draws it exactly
  * `cols * cssCell` CSS pixels wide, however the rounding fell. Dividing by the
  * raw devicePixelRatio would drift by up to half a pixel per column, which
  * leaves the image off the terminal grid at fractional scales.
  */
 export function axisScale(cssCell: number, dpr: number): number {
-  return cssCell > 0 ? deviceCellSize(cssCell, dpr) / cssCell : dpr;
+  return cssCell > 0 ? deviceCellPixels(cssCell, dpr) / cssCell : dpr;
 }
 
 /** The cells an image covers, as `cellSpan` computes them. */

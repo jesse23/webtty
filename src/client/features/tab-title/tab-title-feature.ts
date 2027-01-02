@@ -6,7 +6,7 @@
 // `visibilitychange` listener (it attends the title and the notifier, in that order).
 
 import type { ClientContext, Feature } from '../../app/client-context';
-import { DisposableStore, listen } from '../../terminal';
+import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import type { TabTitle } from './tab-title';
 
 /** What the tab title feature needs besides the context. */

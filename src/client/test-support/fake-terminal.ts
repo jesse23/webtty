@@ -2,13 +2,8 @@
 // ADR 064): its emitters can be fired by the test, its subscriptions are logged in order
 // for the client root's order test, and its commands are recorded instead of run.
 
-import {
-  type DesktopNotification,
-  EventEmitter,
-  type IEvent,
-  type Pace,
-  type Terminal,
-} from '../terminal';
+import { EventEmitter, type IEvent } from '../lifecycle/event-emitter';
+import type { DesktopNotification, Pace, Terminal } from '../terminal';
 
 /** What `onFindChange` reports, taken from the real terminal so the two cannot drift. */
 export type FindState = Parameters<Parameters<Terminal['onFindChange']>[0]>[0];
@@ -31,7 +26,6 @@ export type TerminalEventName = keyof TerminalEvents;
 
 /** The slice of the renderer the layout uses; its calls go to the terminal's `calls`. */
 export interface FakeRenderer {
-  render(buffer: object, forceAll: boolean, viewportY: number): void;
   remeasureFont(): void;
   getMetrics(): { width: number; height: number };
   setScrollOffset(offset: number): void;
@@ -44,6 +38,8 @@ export class FakeTerminal {
   cols = 80;
   rows = 24;
   viewportY = 0;
+  /** Where the terminal's canvas is in the container; a test that reads it puts its own here. */
+  canvas: object = { offsetLeft: 0, offsetTop: 0, offsetWidth: 0, offsetHeight: 0 };
   options: Record<string, unknown> = {};
   /** The engine, an empty normal screen; a test gives it the calls it needs. */
   engine: object = {
@@ -76,8 +72,6 @@ export class FakeTerminal {
   readonly subscriptions: TerminalEventName[] = [];
 
   readonly renderer: FakeRenderer = {
-    render: (_buffer, forceAll, viewportY) =>
-      this.calls.push(`render:${forceAll ? 'all' : 'dirty'}@${viewportY}`),
     remeasureFont: () => this.calls.push('remeasureFont'),
     getMetrics: () => ({ width: 8, height: 16 }),
     setScrollOffset: () => {},
@@ -158,6 +152,10 @@ export class FakeTerminal {
 
   reset(): void {
     this.calls.push('reset');
+  }
+
+  repaint(): void {
+    this.calls.push('repaint');
   }
 
   syncCellPixelSize(): void {

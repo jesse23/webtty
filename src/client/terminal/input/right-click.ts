@@ -1,7 +1,10 @@
 // webtty (ADR 051), not from upstream.
-// Who a mouse press and a right-click belong to (util): the app, while it tracks the mouse,
-// or webtty (selection, menu, copy, paste). Shift is the bypass, as in Ghostty, kitty,
-// WezTerm, xterm, Windows Terminal and VS Code.
+// Who a mouse press and a right-click belong to (util and controller): the app, while it
+// tracks the mouse, or webtty (selection, menu, copy, paste). Shift is the bypass, as in
+// Ghostty, kitty, WezTerm, xterm, Windows Terminal and VS Code.
+
+import { type Disposable, DisposableStore, listen } from '../../lifecycle/disposable-store';
+import type { TerminalContext } from '../terminal-context';
 
 /** What a right-click does when the app does not take it (the config's `rightClickBehavior`). */
 export type RightClickBehavior = 'contextMenu' | 'copyPaste' | 'paste' | 'none';
@@ -75,4 +78,69 @@ export class MenuSource {
     this.armed = false;
     return !fromButton;
   }
+}
+
+/** The selection calls a right-click makes (SelectionManager, ADR 051). */
+export interface MenuSelection {
+  getSelection(): string;
+  copySelection(): boolean;
+  clearSelection(): void;
+  /** Readies the textarea under the pointer so the browser menu offers Copy. */
+  prepareContextMenu(e: MouseEvent): void;
+}
+
+/** The context menu, on the container's press, key and contextmenu, before the app's own. */
+export class RightClickMenu implements Disposable {
+  // Whether a contextmenu came from a button or the keyboard
+  private readonly source = new MenuSource();
+  private readonly listeners = new DisposableStore();
+
+  /** `requestPaste` is a right-click that asks to paste (onPasteRequest). */
+  constructor(
+    private readonly terminal: TerminalContext,
+    private readonly selection: MenuSelection,
+    private readonly requestPaste: () => void,
+  ) {
+    const { listeners, source } = this;
+    const container = terminal.element;
+    const capture = { capture: true };
+    listeners.add(listen(container, 'mousedown', (e) => source.press(e), capture));
+    listeners.add(listen(container, 'keydown', () => source.key(), capture));
+    listeners.add(listen(container, 'contextmenu', this.open, capture));
+  }
+
+  /** Removes the listeners. Calling it again does nothing. */
+  dispose(): void {
+    this.listeners.dispose();
+  }
+
+  /**
+   * The one place a right-click or a keyboard menu is handled. A right button the app
+   * takes (it tracks the mouse, Shift is up) is the app's: its press and release were
+   * reported, and the menu is cancelled. Otherwise `rightClickBehavior` decides: the
+   * browser menu, copy and clear the selection, paste, or nothing. (webtty: upstream
+   * always showed the menu, from the selection manager, ADR 051)
+   */
+  private readonly open = (e: MouseEvent): void => {
+    const { selection } = this;
+    const behavior = this.terminal.options.rightClickBehavior;
+    const action = rightClickAction({
+      tracking: this.terminal.engine.hasMouseTracking(),
+      shiftKey: e.shiftKey,
+      fromKeyboard: this.source.fromKeyboard(e),
+      behavior,
+      hasSelection: behavior === 'copyPaste' && selection.getSelection() !== '',
+    });
+    if (action === 'menu') {
+      selection.prepareContextMenu(e);
+      return;
+    }
+    e.preventDefault();
+    if (action === 'copy') {
+      selection.copySelection();
+      selection.clearSelection();
+    } else if (action === 'paste') {
+      this.requestPaste();
+    }
+  };
 }

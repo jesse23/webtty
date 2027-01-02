@@ -14,6 +14,7 @@ function setup() {
   const term = {
     cols: 80,
     rows: 24,
+    canvas: {} as HTMLCanvasElement,
     resize(cols: number, rows: number) {
       log.push(`resize ${cols}x${rows}${resize.applying ? '' : ' (tell)'}`);
       this.cols = cols;

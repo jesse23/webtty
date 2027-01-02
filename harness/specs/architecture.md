@@ -32,7 +32,8 @@ src/client:
          └► features/*   ──► connection/, layout/, app/ (context, platform, client-config)
                                    ├► terminal/  (the barrel index.ts only)
                                    │        └► terminal/** ──► engine/, lifecycle/
-                                   └► engine/blood/  (blood.ts only) ──► engine/
+                                   ├► engine/blood/  (blood.ts only) ──► engine/
+                                   └► lifecycle/
 ```
 
 | Rule | Checked by |
@@ -40,7 +41,7 @@ src/client:
 | `src/client/**` imports no `node:*` module and nothing from outside `src/client`, not even a type: the page is built from that folder alone. | `scripts/check-architecture.ts` |
 | The page uses nothing that only Bun or Node has, such as `Buffer` or `process`: the tests run under Bun and would not notice. | `tsconfig.page.json`, which knows a browser with ES2022 only, in `bun run lint`; `tsconfig.json` checks the page, its tests and the scripts with Bun's types |
 | `src/client/terminal/**` imports nothing outside itself but `engine/` and `lifecycle/`, and nothing of `engine/blood/`. `engine/blood/**` imports nothing outside itself but `engine/`, which imports neither of the two: the terminal sees its engine only through that interface (ADR 079). `lifecycle/**` imports nothing outside itself. | same |
-| The rest of the page, the app code, imports `terminal/` and `engine/` only through `terminal/index.ts` (the barrel) and `engine/blood/blood.ts`, never a deep path. Tests may deep-import. | same |
+| The rest of the page, the app code, imports `terminal/` and `engine/` only through `terminal/index.ts` (the barrel) and `engine/blood/blood.ts`, never a deep path. `lifecycle/` is for the whole page and has no barrel. Tests may deep-import. | same |
 | `src/client/features/<a>/**` never imports `src/client/features/<b>/**`. Features reach each other only through handles the composition root passes in. | same |
 | `src/client/app/**` (except the composition root `app/start-client.ts`), `connection/**` and `layout/**` never import `src/client/features/**`: they sit below the features, so a feature importing them cannot reach another feature through them. | same |
 | Inside `terminal/`, the parts import narrow interfaces (`engine/engine-types.ts`, `terminal-context.ts`, `render/renderable.ts`) with `import type`. Only `terminal.ts` and the barrel import a facade (`terminal.ts`, `render/renderer.ts`, `input/input-handler.ts`, `selection/selection-manager.ts`), not even as a type elsewhere, so a part depends on no facade class and no runtime import cycle can form. `Terminal` passes itself to its parts as their `TerminalContext`. | same (any import of a facade from a part, and any runtime cycle), plus review |
@@ -63,10 +64,9 @@ src/
       start-client.ts           composition root: bootstrap, install features in the documented order, connect
       connect-pty.ts            wiring: step 7, the PtyConnection's host (created, open, output, close) and its per-socket ack
       browser-env.ts            adapter: ClientEnv, everything start-client touches outside its own objects (see below)
-      client-context.ts         types: ClientContext, Feature, Disposable
+      client-context.ts         types: ClientContext, Feature
       client-config.ts          service + types: ClientConfig, Theme, KeyboardBinding, …, loadClientConfig(fetch)
-      terminal-config.ts        util (pure): toTerminalOptions(config, theme, engine)
-      terminal-theme.ts         util (pure): toTerminalTheme (was theme.ts)
+      terminal-config.ts        util (pure): toTerminalOptions(config, theme, engine) and toTerminalTheme (was theme.ts)
       client-theme.ts           object: ClientTheme, the light or dark theme in use and its changes (ADR 078)
       platform.ts               util: detectMac(navigator), isTerminalFocused(doc, container)
     connection/
@@ -82,18 +82,16 @@ src/
       fitter.ts                 service: Fitter { fit(), schedule(), onFitted } (rAF coalesced)
       conpty-resize.ts          object: ConptyResize, the fitter's terminal behind ConPTY: resizes it where the output shows that ConPTY did (ADR 077)
       repaint-start.ts          util (pure): repaintStart, where ConPTY's repaint starts in the text on the screen (ADR 077)
-      fit-grid.ts               util (pure): fitGrid, the grid that fits the container
-      fit-insets.ts             util (pure): computeInsets (was fit.ts)
+      fit-grid.ts               util (pure): fitGrid, the grid that fits the container, and computeInsets, the padding around it
       layout-feature.ts         feature: ResizeObserver, window resize, fonts.ready, DPR watch, padding colour (theme or program)
       repaint-on-visible.ts     feature: the Chromium canvas repaint on visibility (ADR 031)
-      terminal-canvas.ts        constants + util: the canvas selectors (today's exact strings) and terminalCanvas()
       edge-rects.ts             util (pure): computeEdgeRects
       edge-extender.ts          view: EdgeExtender (+ dispose)
     features/
       tab-title/                tab-title.ts (object), tab-title-feature.ts
       notifications/            desktop-notifier.ts (object), browser-notifications.ts (adapter + activates), notifications-feature.ts
       clipboard/                clipboard-writer.ts (object, was clipboard-write.ts), clipboard-feature.ts
-      paste/                    non-text-paste.ts (util), paste-service.ts (service), paste-feature.ts
+      paste/                    paste-service.ts (service), paste-feature.ts
       find/                     find-bar.ts (view), find-format.ts (util), find-keys.ts (util; takes the shortcut lookup, never imports keyboard/), find-feature.ts
       keyboard/                 key-bindings.ts, shortcut-map.ts (was shortcuts.ts), shortcut-commands.ts, screen-clear.ts (Cmd+K), font-zoom.ts, key-dispatcher.ts (feature), font-zoom-feature.ts
       compose/                  composer.ts (view + dispose), composer-geometry.ts (util)
@@ -161,22 +159,23 @@ scripts/
 
 ```
 terminal/
-  index.ts              public barrel: the only path app code imports (adds Glide, Pace, watchDevicePixelRatio, DisposableStore, listen)
+  index.ts              public barrel: the only path app code imports (adds Glide, Pace, watchDevicePixelRatio, deviceCellPixels)
   terminal.ts           facade: Terminal (its API and events; makes its parts)              (≤ 600)
   terminal-options.ts   the options a page gives
   terminal-context.ts   what the parts see of the Terminal; they import this, never terminal.ts
-  option-mapping.ts  dom-setup.ts  terminal-geometry.ts  cell-range.ts
+  option-mapping.ts  dom-setup.ts  pointer-cell.ts  cell-range.ts
   viewport.ts  focus-tracker.ts  find-controller.ts  write-pipeline.ts  render-loop.ts  scrollbar-controller.ts
   sync-hold.ts (painting held during an app's synchronized update)  sync-scan.ts  glide.ts
-  render/               renderer.ts   facade: CanvasRenderer                                (≤ 400 until it is split)
-                        renderable.ts  default-theme.ts  device-pixel-ratio.ts  row-band.ts  font-metrics.ts  cell-painter.ts  cell-shapes.ts
+  render/               renderer.ts   facade: CanvasRenderer
+                        renderable.ts  default-theme.ts  device-pixel-ratio.ts  row-band.ts  font-metrics.ts  cell-painter.ts  cell-colors.ts  cell-shapes.ts
+                        overscan-band.ts (which lines the canvas rows hold)  drawing-canvas.ts (the canvas they are drawn on)  context-2d.ts
                         row-repainter.ts  cursor-painter.ts  scrollbar-geometry.ts  scrollbar-painter.ts  decoration-tracker.ts  viewport-clip.ts
                         search-highlights.ts  app-colors.ts (the default colours a program changed, ADR 073)
   input/                input-handler.ts   facade: InputHandler
-                        key-encoding.ts  text-input.ts (SentText)  mouse-report.ts  mouse-controller.ts  right-click.ts  wheel.ts  wheel-controller.ts
+                        key-encoding.ts  text-input.ts (SentText)  mouse-report.ts  right-click.ts  wheel-controller.ts  wheel-ticks.ts  tick-pacer.ts
   selection/            selection-manager.ts   facade: SelectionManager state + API
                         selection-coords.ts  auto-scroll.ts  context-menu-textarea.ts  clipboard-copy.ts
-  links/                find-link.ts
+  links/                find-link.ts  link-hover.ts
 ```
 
 The engine is beside it, so that either side can change without the other (ADR 079):
@@ -189,7 +188,7 @@ engine/                 no wasm call, no DOM, nothing of the engine or the termi
     blood.ts            facade: Blood factory class, the TerminalEngine
     blood-terminal.ts (facade)  blood-context.ts (wasm calls)  blood-screen.ts  blood-marks.ts  blood-selection.ts  blood-search.ts
     blood-mouse.ts  blood-effects.ts  blood-clipboard.ts  blood-clipboard-write.ts  blood-base64.ts  blood-key-codes.ts  blood-key-encoder.ts
-    row-ref.ts (a decoded row)  engine-defaults.ts  read-wasm.ts  text-mime.ts  key-protocol-reply.ts
+    blood-palette.ts  row-ref.ts (a decoded row)  read-wasm.ts
 ```
 
 ## Module kinds and patterns
@@ -204,9 +203,9 @@ Every file is one of these kinds, named in its header comment.
 | **service** | A class doing I/O through injected collaborators | constructor injection with production defaults | `PtyConnection`, `PasteService` |
 | **object** | Pure state machine or value object | class, no I/O | `ReplayWindow`, `OutputAck`, `Glide` |
 | **view** | A DOM widget; takes its `document` | builds its DOM in the constructor, `dispose()` removes it | `FindBar`, `Composer`, `EdgeExtender` |
-| **util** | Pure functions on one subject | functions only | `close-policy.ts`, `fit-insets.ts` |
+| **util** | Pure functions on one subject | functions only | `close-policy.ts`, `fit-grid.ts` |
 | **adapter** | Wraps one browser or Node API behind a narrow interface | function returning the interface | `browser-notifications.ts`, `browser-env.ts` |
-| **constants** | Named values with their ADR | `const` exports | `close-codes.ts`, `engine-defaults.ts` |
+| **constants** | Named values with their ADR | `const` exports | `close-codes.ts`, `default-theme.ts` |
 | **types** | Interfaces and type aliases only | `export type` / `interface` | `client-context.ts`, `engine-types.ts` |
 | **facade** | A public class that composes collaborators and keeps a stable API | delegation; collaborators created in one place | `Terminal`, `BloodTerminal`, `CanvasRenderer` |
 
@@ -290,7 +289,6 @@ Counted in lines of `.ts` source (not `*.d.ts`), comments and blank lines includ
 | Source, of the page and of scripts | ≤ 200 | 300 |
 | `terminal/terminal.ts` (one method for each thing the page asks of the terminal) | | 600 |
 | `engine/engine-types.ts` (the interface of an engine, types only) | | 400 |
-| `terminal/render/renderer.ts`, and `cell-painter.ts` beside it and `engine/blood/blood-terminal.ts`, until they are split | | 400, and 310 |
 | Test files | ≤ 600 | 800 |
 | Functions | ≤ 60 lines | not checked; hot paths (`decodeRow`, `render`) say why when longer |
 
@@ -298,7 +296,7 @@ The checker carries a **ratchet allowlist** (`scripts/architecture/ratchet-allow
 
 ## Naming
 
-- **Files** are kebab-case and named after their main export: `class OutputAck` → `output-ack.ts`, `findBinding` → `key-bindings.ts`. Classes and services are nouns (`PtyConnection`); pure helper files are named for their subject (`close-policy.ts`, `fit-insets.ts`).
+- **Files** are kebab-case and named after their main export: `class OutputAck` → `output-ack.ts`, `findBinding` → `key-bindings.ts`. Classes and services are nouns (`PtyConnection`); pure helper files are named for their subject (`close-policy.ts`, `fit-grid.ts`).
 - **Feature installers** are `<name>-feature.ts` exporting `install<Name>`.
 - **Narrow collaborator interfaces** are `<Thing>Host` (what an object needs from its owner) or `<Thing>Source` (what it reads).
 - **Constants** sit at the top of the one module that uses them; a `*-constants.ts` file exists only when several modules share them.

@@ -1,7 +1,7 @@
 // webtty (ADR 040, ADR 043, ADR 061), not from upstream.
-// The viewport clip (object): places the drawing canvas over the terminal's canvas
-// element, moves it up and clips it to the element's box so the viewport's rows show at a
-// pixel offset, and reports the part in view.
+// The viewport clip (object): moves the drawing canvas up and clips it to the box of the
+// terminal's canvas element, so the viewport's rows show at a pixel offset, and reports the
+// part in view.
 
 import { isPowerline } from './cell-shapes';
 import type { RowAt } from './row-repainter';
@@ -20,26 +20,6 @@ export interface VisibleArea {
   endsInRow: boolean;
   /** Changes whenever the canvas is drawn on, so a copy of its pixels can tell it is stale. */
   version: number;
-}
-
-/**
- * Creates the canvas the rows are drawn on, inserted before `element`. Positioned with no
- * offsets, it sits where the element's box starts (its static position), wherever padding
- * moves it. Positioned, it paints over the element, and lets the mouse through to it.
- * (webtty, ADR 043)
- */
-export function createDrawingCanvas(
-  doc: Pick<Document, 'createElement'>,
-  element: HTMLCanvasElement,
-): HTMLCanvasElement {
-  const canvas = doc.createElement('canvas');
-  canvas.style.position = 'absolute';
-  canvas.style.pointerEvents = 'none';
-  canvas.style.display = 'block';
-  // Excluded from the lookups of the terminal canvas, like the edge strips
-  canvas.dataset.edge = 'true';
-  element.parentNode?.insertBefore(canvas, element);
-  return canvas;
 }
 
 /**

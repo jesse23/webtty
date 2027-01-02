@@ -7,7 +7,6 @@ import { browserClock, type Clock } from '../../lifecycle/clock';
 import { DisposableStore, listen } from '../../lifecycle/disposable-store';
 import type { TerminalContext } from '../terminal-context';
 import { isPrintableKey, plainKeySequence } from './key-encoding';
-import type { MouseController } from './mouse-controller';
 import { MouseReporter } from './mouse-report';
 import { beforeInputText, removeCompositionText, SentText } from './text-input';
 
@@ -20,8 +19,6 @@ export interface InputTargets {
   send: InputSink;
   /** Copies the selection for Cmd+C; true when there was one. */
   copySelection(): boolean;
-  /** Encodes the mouse reports. */
-  readonly mouse: Pick<MouseController, 'encode'>;
 }
 
 /**
@@ -46,21 +43,12 @@ export class InputHandler {
     this.keyText = new SentText(now);
     this.composedText = new SentText(now);
     this.insertedText = new SentText(now);
-    this.mouse = new MouseReporter(
-      terminal.element,
-      {
-        hasMouseTracking: () => terminal.engine.hasMouseTracking(),
-        encode: (event) => targets.mouse.encode(event),
-      },
-      targets.send,
-    );
+    this.mouse = new MouseReporter(terminal, targets.send);
     this.attach(terminal);
   }
 
   /** Adds the listeners, in upstream's order. */
   private attach({ element: container, textarea }: TerminalContext): void {
-    // No default focus outline on the container, which prepareContainer made focusable
-    container.style.outline = 'none';
     // Move and release are heard on the document, so a drag keeps reporting past the
     // terminal's edge (webtty, ADR 049)
     const doc = container.ownerDocument;

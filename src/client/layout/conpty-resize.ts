@@ -83,6 +83,10 @@ export class ConptyResize implements FitterHost {
     return (this.next ?? this.sent ?? this.term).rows;
   }
 
+  get canvas(): HTMLElement {
+    return this.term.canvas;
+  }
+
   syncCellPixelSize(): void {
     this.term.syncCellPixelSize();
   }

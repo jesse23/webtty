@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { EngineRow } from '../../engine/cell-types';
-import { createDrawingCanvas, ViewportClip } from './viewport-clip';
+import { ViewportClip } from './viewport-clip';
 
 /** A canvas whose style records each write. */
 function canvas() {
@@ -14,31 +14,6 @@ function canvas() {
   });
   return { canvas: { style } as unknown as HTMLCanvasElement, writes };
 }
-
-describe('createDrawingCanvas', () => {
-  test('inserts a positioned canvas the mouse passes through before the element', () => {
-    const inserted: unknown[] = [];
-    const made = { style: {}, dataset: {} } as HTMLCanvasElement;
-    const element = {
-      parentNode: { insertBefore: (node: unknown, before: unknown) => inserted.push(node, before) },
-    } as unknown as HTMLCanvasElement;
-    const result = createDrawingCanvas({ createElement: () => made } as never, element);
-    expect(result).toBe(made);
-    expect({ ...made.style }).toEqual({
-      position: 'absolute',
-      pointerEvents: 'none',
-      display: 'block',
-    } as CSSStyleDeclaration);
-    expect(made.dataset.edge).toBe('true');
-    expect(inserted).toEqual([made, element]);
-  });
-
-  test('an element outside the document is left alone', () => {
-    const made = { style: {}, dataset: {} } as HTMLCanvasElement;
-    const element = { parentNode: null } as unknown as HTMLCanvasElement;
-    expect(createDrawingCanvas({ createElement: () => made } as never, element)).toBe(made);
-  });
-});
 
 describe('ViewportClip', () => {
   test('moves the canvas up and clips it to the rows in view, writing only changes', () => {

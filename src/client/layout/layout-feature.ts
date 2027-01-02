@@ -5,7 +5,8 @@
 
 import type { Theme } from '../app/client-config';
 import type { ClientContext, Feature } from '../app/client-context';
-import { DisposableStore, listen, toDisposable, watchDevicePixelRatio } from '../terminal';
+import { DisposableStore, listen, toDisposable } from '../lifecycle/disposable-store';
+import { watchDevicePixelRatio } from '../terminal';
 import { Fitter, type FitterHost } from './fitter';
 
 /** Anything that re-reads the layout after a fit. */

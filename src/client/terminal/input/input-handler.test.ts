@@ -1,11 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { TerminalEngine } from '../../engine/engine-types';
+import type { MouseInput, TerminalEngine } from '../../engine/engine-types';
 import { createDomWindow, type DomWindow } from '../../test-support/dom-window';
-import { terminalContext } from '../../test-support/fake-terminal-context';
+import { mouseTracking, terminalContext } from '../../test-support/fake-terminal-context';
 import { ManualClock } from '../../test-support/manual-clock';
 import { loadEngine } from '../../test-support/wasm';
 import { InputHandler, type InputSink } from './input-handler';
-import type { MouseEventReport, MouseTrackingConfig } from './mouse-report';
 
 // The InputHandler facade (ADR 061): its listeners, and what keys, IME compositions,
 // beforeinput and mouse events send through it.
@@ -40,20 +39,21 @@ interface Options {
   encodeKey?: TerminalEngine['encodeKey'];
   onData?: InputSink;
   onCopy?: () => boolean;
-  mouseConfig?: MouseTrackingConfig;
+  /** The app tracks the mouse, and what the encoder was asked is added here. */
+  encoded?: MouseInput[];
   clock?: ManualClock;
 }
 
 /** An InputHandler on the test's container and textarea, recording what it sends. */
-function handler({ appCursor = false, mouseConfig, ...options }: Options = {}): InputHandler {
+function handler({ appCursor = false, encoded, ...options }: Options = {}): InputHandler {
+  const text = ({ action, button }: MouseInput) => `<${action}:${button}>`;
+  const mouse = mouseTracking(encoded ?? [], text, () => encoded !== undefined);
   const terminal = terminalContext({
+    ...mouse,
     element: container,
     textarea,
     options: { engine: options.encodeKey ? { ...engine, encodeKey: options.encodeKey } : engine },
-    engine: {
-      getMode: (mode) => mode === 1 && appCursor,
-      hasMouseTracking: () => mouseConfig?.hasMouseTracking() ?? false,
-    },
+    engine: { ...mouse.engine, getMode: (mode) => mode === 1 && appCursor },
   });
   const record: InputSink = (data, mouseReport) => {
     sent.push(data);
@@ -62,7 +62,6 @@ function handler({ appCursor = false, mouseConfig, ...options }: Options = {}): 
   const targets = {
     send: options.onData ?? record,
     copySelection: options.onCopy ?? (() => false),
-    mouse: { encode: (event: MouseEventReport) => mouseConfig?.encode(event) ?? '' },
   };
   return new InputHandler(terminal, targets, options.clock);
 }
@@ -105,12 +104,6 @@ function composition(type: string, data = ''): void {
 }
 
 describe('InputHandler set-up and teardown', () => {
-  test('leaves the focused container without an outline', () => {
-    handler();
-    // happy-dom reads the shorthand back as 'none none'
-    expect(container.style.outline).toStartWith('none');
-  });
-
   test('dispose() removes every listener, and a second call does nothing', () => {
     const add = [
       spyOn(container, 'addEventListener'),
@@ -463,18 +456,6 @@ describe('InputHandler composition', () => {
 });
 
 describe('InputHandler mouse', () => {
-  function tracking(): MouseTrackingConfig & { encoded: MouseEventReport[] } {
-    const encoded: MouseEventReport[] = [];
-    return {
-      encoded,
-      hasMouseTracking: () => true,
-      encode: (event) => {
-        encoded.push(event);
-        return `<${event.action}:${event.button}>`;
-      },
-    };
-  }
-
   function mouse(target: EventTarget, type: string, init: MouseEventInit = {}): void {
     target.dispatchEvent(
       new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, ...init }),
@@ -482,21 +463,21 @@ describe('InputHandler mouse', () => {
   }
 
   test('presses on the container, moves and releases on the document, as mouse reports', () => {
-    const config = tracking();
-    handler({ mouseConfig: config });
+    const encoded: MouseInput[] = [];
+    handler({ encoded });
     mouse(container, 'mousedown', { button: 0, buttons: 1 });
     mouse(dom.document.body, 'mousemove', { buttons: 1, clientX: -40 });
     mouse(dom.document.body, 'mouseup', { button: 0 });
     expect(sent).toEqual(['<press:left>', '<motion:left>', '<release:left>']);
     expect(reports).toEqual([true, true, true]);
-    expect(config.encoded[1]).toMatchObject({ clientX: -40, anyButtonPressed: true });
+    expect(encoded[1]).toMatchObject({ x: -40, anyButtonPressed: true });
   });
 
   // The terminal's own wheel listener, paced, is the only wheel path: one here also fired
   // for a wheel over the padding, where the container is the target, and sent the tick
   // twice.
   test('sends nothing for a wheel event on the container, even with mouse tracking', () => {
-    handler({ mouseConfig: tracking() });
+    handler({ encoded: [] });
     container.dispatchEvent(new dom.window.WheelEvent('wheel', { deltaY: 40, bubbles: true }));
     expect(sent).toEqual([]);
   });

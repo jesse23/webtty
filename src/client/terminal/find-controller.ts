@@ -3,9 +3,8 @@
 // milliseconds a frame by the render loop, its matches handed to the renderer, and the
 // view taken to and kept on the selected match (ADR 055). Moved out of terminal.ts (ADR 061).
 
-import type { SearchState } from '../engine/engine-types';
+import type { ScreenRange, SearchState } from '../engine/engine-types';
 import { browserClock, type Clock } from '../lifecycle/clock';
-import { type FindAnchor, keptViewportY, viewportYToShow } from './render/search-highlights';
 import type { TerminalContext } from './terminal-context';
 
 /** The time the search may take in a frame, in milliseconds. */
@@ -16,6 +15,45 @@ const FIND_STEP_MS = 4;
  * times the last read took.
  */
 export const FIND_READ_BACKOFF = 10;
+
+/**
+ * The `viewportY` that shows `match` as Ghostty's search does: none (null) when any of
+ * its rows is in view, otherwise the one with its first row at the top, clamped to the
+ * scrollback.
+ */
+export function viewportYToShow(
+  match: ScreenRange,
+  scrollback: number,
+  viewportY: number,
+  rows: number,
+): number | null {
+  const top = scrollback - Math.floor(viewportY);
+  if (match.end.row >= top && match.start.row < top + rows) return null;
+  return Math.max(0, Math.min(scrollback, scrollback - match.start.row));
+}
+
+/** Where the selected match was when the view last followed it. */
+interface FindAnchor {
+  row: number;
+  scrollback: number;
+}
+
+/**
+ * The `viewportY` that keeps a scrolled view on its rows after output: it moves by the
+ * lines that scrolled into the scrollback, what it grew by plus what was pruned from its
+ * top (the rows the anchor's row moved up by).
+ */
+export function keptViewportY(
+  viewportY: number,
+  anchor: FindAnchor,
+  row: number,
+  scrollback: number,
+): number {
+  return Math.max(
+    0,
+    Math.min(scrollback, viewportY + (scrollback - anchor.scrollback) + (anchor.row - row)),
+  );
+}
 
 /**
  * Ghostty's `search`, `navigate_search` and `end_search` on one terminal. The search runs

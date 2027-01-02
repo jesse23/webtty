@@ -3,12 +3,8 @@
 // happy-dom window, so the whole root runs without a browser.
 
 import { Blood } from '../engine/blood/blood';
-import {
-  type ITerminalOptions,
-  type ListenerTarget,
-  Terminal,
-  type TerminalEngine,
-} from '../terminal';
+import type { ListenerTarget } from '../lifecycle/disposable-store';
+import { type ITerminalOptions, Terminal, type TerminalEngine } from '../terminal';
 
 /** The window as the root uses it: its URL, pixel ratio, close and focus, and its listeners. */
 export interface ClientWindow

@@ -1,0 +1,6 @@
+# Commits that `git blame` skips, since they only change how the code looks. GitHub and a new
+# git read this file by themselves. An older one needs:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# The formatter and the linter on src/client/terminal/, with their limits (#96)
+1779d95044f2ac1ab47c685f6c7ec29535ce5030

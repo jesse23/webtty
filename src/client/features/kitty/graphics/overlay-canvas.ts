@@ -4,8 +4,7 @@
 // one ends (ADR 067), and frees its backing store while there is nothing to draw. Images shown
 // by Unicode placeholders are found in the text whenever it changed (ADR 075).
 
-import { TERMINAL_CANVAS_UNDER_OVERLAY, terminalCanvas } from '../../../layout/terminal-canvas';
-import { DisposableStore, listen, toDisposable } from '../../../terminal';
+import { DisposableStore, listen, toDisposable } from '../../../lifecycle/disposable-store';
 import {
   type CellSize,
   cellSize,
@@ -56,7 +55,7 @@ export class OverlayCanvas {
 
   constructor(
     private readonly term: KittyTerminal,
-    private readonly container: HTMLElement,
+    container: HTMLElement,
     private readonly source: OverlaySource,
     private readonly deps: OverlayDeps,
   ) {
@@ -117,8 +116,7 @@ export class OverlayCanvas {
   private paint(): void {
     const { placements, virtual } = this.source;
     if (placements.size === 0 && virtual.size === 0 && !this.canvas.width) return;
-    const canvas = terminalCanvas(this.container, TERMINAL_CANVAS_UNDER_OVERLAY);
-    if (!canvas) return;
+    const { canvas } = this.term;
     const cell = cellSize(this.term);
     const view = [
       scrollbackLength(this.term),
@@ -170,7 +168,7 @@ export class OverlayCanvas {
     return placeholderBlocks(first, (engine.rows ?? 0) - 1, cellsAt);
   }
 
-  private draw(canvas: HTMLCanvasElement, cell: CellSize, tiles: Tile[]): void {
+  private draw(canvas: HTMLElement, cell: CellSize, tiles: Tile[]): void {
     const dpr = this.deps.window.devicePixelRatio || 1;
     const w = canvas.offsetWidth;
     const h = canvas.offsetHeight;

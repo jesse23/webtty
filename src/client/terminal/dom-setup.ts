@@ -9,7 +9,7 @@ import {
   listen,
   toDisposable,
 } from '../lifecycle/disposable-store';
-import { mouseCursorFor, setStylePx } from './terminal-geometry';
+import { mouseCursorFor } from './links/link-hover';
 
 /** The container's role and label for screen readers and extensions, and that it is editable. */
 const CONTAINER_ATTRIBUTES = {
@@ -31,6 +31,8 @@ export function prepareContainer(container: HTMLElement): Disposable {
   for (const [name, value] of Object.entries(CONTAINER_ATTRIBUTES)) {
     container.setAttribute(name, value);
   }
+  // No default outline while it has the focus
+  container.style.outline = 'none';
   const noEditing = listen(container, 'beforeinput', (e) => {
     if (e.target === container) e.preventDefault();
   });
@@ -103,6 +105,42 @@ export function focusTextareaOnPress(
     }),
   );
   return listeners;
+}
+
+/**
+ * The cursor cell's top-left corner, in CSS pixels relative to the container's
+ * padding box. `cursor.y` is relative to the bottom screen; when scrolled back by
+ * `viewportY` lines the cursor moves down by that many rows, and it is kept on the
+ * last visible row once it scrolls out of view. A pending-wrap cursor is kept on
+ * the last column. (webtty: the input textarea is anchored here so the OS places
+ * IME and dictation panels at the cursor.)
+ */
+export function cursorCellOffset(
+  cursor: { x: number; y: number },
+  viewportY: number,
+  grid: { cols: number; rows: number },
+  cell: { width: number; height: number },
+  canvas: { left: number; top: number },
+): { left: number; top: number } {
+  const col = Math.min(Math.max(0, cursor.x), Math.max(0, grid.cols - 1));
+  const row = Math.min(Math.max(0, cursor.y + Math.floor(viewportY)), Math.max(0, grid.rows - 1));
+  return {
+    left: canvas.left + col * cell.width,
+    top: canvas.top + row * cell.height,
+  };
+}
+
+/** The box styles setStylePx writes. */
+type BoxStyleProp = 'left' | 'top' | 'width' | 'height';
+
+/** Sets a pixel style only when it changed, so a per-frame update writes nothing. (webtty) */
+export function setStylePx(
+  el: { readonly style: Record<BoxStyleProp, string> },
+  prop: BoxStyleProp,
+  value: number,
+): void {
+  const px = `${value}px`;
+  if (el.style[prop] !== px) el.style[prop] = px;
 }
 
 /**

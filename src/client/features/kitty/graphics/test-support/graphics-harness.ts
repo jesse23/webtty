@@ -159,7 +159,16 @@ export function graphicsHarness(
   const sent: string[] = [];
   const cursor = { x: 2, y: 3 };
   const view = { viewportY: 0, scrollOffset: 0 };
+  const dom = createDomWindow();
+  open.push(dom);
+  const container = dom.document.createElement('div');
+  dom.document.body.append(container);
+  const counts = { reads: 0, repaints: 0, drawn: 0 };
+  const canvas = dom.document.createElement('canvas');
+  countedLayout(canvas, counts);
+  container.append(canvas);
   const term: KittyTerminal = {
+    canvas,
     get viewportY() {
       return view.viewportY;
     },
@@ -179,14 +188,6 @@ export function graphicsHarness(
       },
     },
   };
-  const dom = createDomWindow();
-  open.push(dom);
-  const container = dom.document.createElement('div');
-  dom.document.body.append(container);
-  const counts = { reads: 0, repaints: 0, drawn: 0 };
-  const terminalCanvas = dom.document.createElement('canvas');
-  countedLayout(terminalCanvas, counts);
-  container.append(terminalCanvas);
   const clock = new ManualClock();
   const decoder = new FakeDecoder();
   const win = {

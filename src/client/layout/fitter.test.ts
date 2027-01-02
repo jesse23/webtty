@@ -23,6 +23,7 @@ function setup(padding = 0) {
   const host = {
     cols: 80,
     rows: 25,
+    canvas,
     resize(cols: number, rows: number) {
       calls.push(`resize:${cols}x${rows}`);
       this.cols = cols;
@@ -36,7 +37,7 @@ function setup(padding = 0) {
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
   });
-  return { container, canvas, calls, cell, clock, fitter };
+  return { container, calls, cell, clock, fitter };
 }
 
 function padding(el: HTMLElement): string[] {
@@ -79,16 +80,6 @@ describe('Fitter', () => {
     const { fitter, container } = setup(2);
     fitter.fit();
     expect(padding(container)).toEqual(['2px', '7px', '5px', '2px']);
-  });
-
-  test('without a terminal canvas the padding stays uniform and no hook runs', () => {
-    const { fitter, container, canvas } = setup(3);
-    canvas.dataset.edge = 'true';
-    let hooks = 0;
-    fitter.onFitted(() => hooks++);
-    fitter.fit();
-    expect(padding(container)).toEqual(['3px', '3px', '3px', '3px']);
-    expect(hooks).toBe(0);
   });
 
   test('hooks run after the padding is placed, in the order added', () => {

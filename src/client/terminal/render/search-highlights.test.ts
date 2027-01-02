@@ -1,14 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  highlightAt,
-  highlightRows,
-  keptViewportY,
-  matchesInRows,
-  spansKey,
-  viewportYToShow,
-} from './search-highlights';
+import { highlightAt, highlightRows, matchesInRows, spansKey } from './search-highlights';
 
-// Find (ADR 055): highlights from the engine's newest-to-oldest matches, and the view.
+// Find (ADR 055): highlights from the engine's newest-to-oldest matches.
 
 /** Matches as [start col, start row, end col, end row], newest first. */
 const list = (...m: number[][]) => Int32Array.from(m.flat());
@@ -84,42 +77,5 @@ describe('highlightAt and spansKey', () => {
     expect(spansKey(spans)).toBe('0-2*,5-6');
     expect(spansKey(undefined)).toBe('');
     expect(spansKey([{ ...spans[0], selected: false }])).not.toBe(spansKey([spans[0]]));
-  });
-});
-
-describe('viewportYToShow', () => {
-  const at = (start: number, end = start) => ({
-    start: { col: 0, row: start },
-    end: { col: 0, row: end },
-  });
-  // 100 scrollback lines, 10 rows: at the bottom the view shows rows 100-109
-
-  test('does not move when any row of the match is in view', () => {
-    expect(viewportYToShow(at(105), 100, 0, 10)).toBeNull();
-    expect(viewportYToShow(at(99, 100), 100, 0, 10)).toBeNull();
-    expect(viewportYToShow(at(60), 100, 45, 10)).toBeNull();
-  });
-
-  test("puts the match's first row at the top, as Ghostty does", () => {
-    expect(viewportYToShow(at(40, 41), 100, 0, 10)).toBe(60);
-    expect(viewportYToShow(at(0), 100, 0, 10)).toBe(100);
-  });
-
-  test('a match on the screen below the view scrolls down to it, clamped to the bottom', () => {
-    expect(viewportYToShow(at(108), 100, 30, 10)).toBe(0);
-  });
-});
-
-describe('keptViewportY', () => {
-  test('moves with lines that scrolled into the scrollback', () => {
-    expect(keptViewportY(20, { row: 50, scrollback: 100 }, 50, 103)).toBe(23);
-  });
-
-  test('moves with lines pruned from the top of a full scrollback', () => {
-    expect(keptViewportY(20, { row: 50, scrollback: 100 }, 47, 100)).toBe(23);
-  });
-
-  test('stays within the scrollback', () => {
-    expect(keptViewportY(99, { row: 5, scrollback: 100 }, 0, 100)).toBe(100);
   });
 });

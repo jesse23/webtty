@@ -5,8 +5,10 @@ import {
   anchorTextarea,
   createInputTextarea,
   createTerminalCanvas,
+  cursorCellOffset,
   focusTextareaOnPress,
   prepareContainer,
+  setStylePx,
 } from './dom-setup';
 
 // The DOM a Terminal builds, on a happy-dom document.
@@ -28,7 +30,9 @@ describe('the container', () => {
     const { container } = setup();
     const prepared = prepareContainer(container);
     const attributes = () =>
-      Object.fromEntries([...container.attributes].map((a) => [a.name, a.value]));
+      Object.fromEntries(
+        [...container.attributes].filter((a) => a.name !== 'style').map((a) => [a.name, a.value]),
+      );
     expect(attributes()).toEqual({
       tabindex: '0',
       contenteditable: 'true',
@@ -36,6 +40,8 @@ describe('the container', () => {
       'aria-label': 'Terminal input',
       'aria-multiline': 'true',
     });
+    // happy-dom reads the shorthand back as 'none none'
+    expect(container.style.outline).toStartWith('none');
     prepared.dispose();
     expect(attributes()).toEqual({ tabindex: '0' });
   });
@@ -161,5 +167,62 @@ describe('anchorTextarea', () => {
     textarea.style.left = '300px';
     anchorTextarea(textarea, { left: 16, top: 32 }, 16);
     expect([textarea.style.position, textarea.style.left]).toEqual(['fixed', '300px']);
+  });
+});
+
+describe('cursorCellOffset', () => {
+  const grid = { cols: 80, rows: 24 };
+  const cell = { width: 9, height: 18 };
+  const canvas = { left: 0, top: 0 };
+
+  test('puts the spot at the cursor cell', () => {
+    expect(cursorCellOffset({ x: 10, y: 5 }, 0, grid, cell, canvas)).toEqual({
+      left: 90,
+      top: 90,
+    });
+  });
+
+  test('offsets by the canvas position inside the padding', () => {
+    expect(cursorCellOffset({ x: 0, y: 0 }, 0, grid, cell, { left: 12, top: 8 })).toEqual({
+      left: 12,
+      top: 8,
+    });
+  });
+
+  test('moves down with the scrollback offset', () => {
+    expect(cursorCellOffset({ x: 0, y: 5 }, 3, grid, cell, canvas).top).toBe(8 * 18);
+  });
+
+  test('stays on the last row once the cursor scrolls out of view', () => {
+    expect(cursorCellOffset({ x: 0, y: 20 }, 100, grid, cell, canvas).top).toBe(23 * 18);
+  });
+
+  test('clamps a pending-wrap cursor to the last column', () => {
+    expect(cursorCellOffset({ x: 80, y: 0 }, 0, grid, cell, canvas).left).toBe(79 * 9);
+  });
+});
+
+describe('setStylePx', () => {
+  /** An element whose style records each write. */
+  function element() {
+    const writes: string[] = [];
+    const style = new Proxy(
+      { left: '', top: '', width: '', height: '' },
+      {
+        set: (target, prop, value) => {
+          writes.push(`${String(prop)}=${value}`);
+          return Reflect.set(target, prop, value);
+        },
+      },
+    );
+    return { el: { style }, writes };
+  }
+
+  test('writes a changed value in pixels, and an unchanged one not at all', () => {
+    const { el, writes } = element();
+    setStylePx(el, 'left', 12);
+    setStylePx(el, 'left', 12);
+    setStylePx(el, 'height', 18.5);
+    expect(writes).toEqual(['left=12px', 'height=18.5px']);
   });
 });

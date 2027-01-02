@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { Disposable } from '../terminal';
+import type { Disposable } from '../lifecycle/disposable-store';
 import { type FakeClientEnv, fakeClientEnv } from '../test-support/fake-client-env';
 import { measure } from '../test-support/layout-box';
 import type { ListenerRecord } from '../test-support/recording-target';
